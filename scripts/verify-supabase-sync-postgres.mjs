@@ -199,9 +199,9 @@ try {
   await client.query(`
     create table private.qa_default_privilege_probe(id integer);
     create function private.qa_default_function_probe()
-    returns integer language sql as $ select 1 $;
+    returns integer language sql as $body$ select 1 $body$;
     create function public.qa_default_function_probe()
-    returns integer language sql as $ select 1 $;
+    returns integer language sql as $body$ select 1 $body$;
   `);
   const { rows: defaultRows } = await client.query(`
     select
@@ -209,6 +209,7 @@ try {
       has_table_privilege('authenticated', 'private.qa_default_privilege_probe', 'SELECT') as auth_table_read,
       has_function_privilege('anon', 'private.qa_default_function_probe()', 'EXECUTE') as anon_function_execute,
       has_function_privilege('authenticated', 'private.qa_default_function_probe()', 'EXECUTE') as auth_function_execute,
+      has_function_privilege('service_role', 'private.qa_default_function_probe()', 'EXECUTE') as service_function_execute,
       has_function_privilege('anon', 'public.qa_default_function_probe()', 'EXECUTE') as anon_public_function_execute,
       has_function_privilege('authenticated', 'public.qa_default_function_probe()', 'EXECUTE') as auth_public_function_execute
   `);
@@ -217,6 +218,7 @@ try {
     auth_table_read: false,
     anon_function_execute: false,
     auth_function_execute: false,
+    service_function_execute: false,
     anon_public_function_execute: true,
     auth_public_function_execute: true
   });
