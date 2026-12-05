@@ -1,5 +1,5 @@
-const CACHE_NAME = "mila-yaelnet-v50";
-const FSRS_ADAPTER_URL = "/static/fsrs-engine.mjs?v=2";
+const CACHE_NAME = "mila-yaelnet-v51";
+const FSRS_ADAPTER_URL = "/static/fsrs-engine.mjs?v=3";
 const FSRS_CDN_URL = "https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm";
 const CORE_ASSETS = [
   "/",
