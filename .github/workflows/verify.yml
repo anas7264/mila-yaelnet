@@ -45,3 +45,5 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Verify browser ESM import and FSRS review lifecycle
         run: node scripts/verify-fsrs-browser.mjs
+      - name: Verify full platform boot and stage quiz flows
+        run: node scripts/verify-platform-browser.mjs
