@@ -25,12 +25,18 @@ test("learning answer events survive state sanitization with bounded validated p
   assert.deepEqual(clean.learningEvents["answer:event-1"], {
     eventId: "event-1",
     wordId: "word-1",
+    kind: "answer",
+    rating: null,
     correct: false,
     selectedWordId: "word-2",
     source: "التدريب التكيفي",
     at: 1730000000000,
     date: "2026-11-23",
-    direction: "ar-he"
+    direction: "ar-he",
+    section: "adaptive",
+    mode: "",
+    scope: "",
+    sessionId: null
   });
   assert.equal(clean.learningEvents["answer:bad"], undefined);
   assert.equal(Object.keys(clean.learningEvents).length, 1);
@@ -53,7 +59,45 @@ test("learning answer event journal is bounded to the latest 2048 events", () =>
 test("answer recording attaches event payload and adaptive direction metadata", () => {
   const app = fs.readFileSync(path.join(__dirname, "..", "static/app.js"), "utf8");
   assert.match(app, /state\.learningEvents\[ledgerKey\] = \{/);
-  assert.match(app, /direction: metadata\?\.direction/);
-  assert.match(app, /recordAnswer\(wordId, event\.correct, null, "التدريب التكيفي", eventId, \{ direction: event\.direction, at: event\.at \}\)/);
+  assert.match(app, /^\s*direction,$/m);
+  assert.match(app, /kind: scheduleOnly \? "review-rating" : "answer"/);
+  assert.match(app, /rating: requestedRating/);
+  assert.match(app, /recordAnswer\(wordId, event\.correct, null, "التدريب التكيفي", eventId, \{/);
+  assert.match(app, /sessionId: event\.sessionId/);
+assert.match(app, /section: "adaptive"/);
+assert.match(app, /const answerEvents = Object\.values\(state\.learningEvents \|\| \{\}\)/);
+assert.match(app, /توزيع الإجابات حسب أقسام الموقع/);
+assert.match(app, /آخر الإجابات المسجلة/);
   assert.match(app, /state\.learningEvents = previousLearningEvents/);
+});
+
+test("learning event analytics metadata survives sanitization for all sections", () => {
+  const state = STORE.createDefaultState();
+  state.learningEvents = {
+    "answer:adaptive": {
+      eventId: "adaptive", wordId: "w1", correct: true, at: 100,
+      source: "التدريب التكيفي", direction: "he-ar",
+      section: "adaptive", mode: "adaptive-he-ar", scope: "adaptive",
+      sessionId: "adaptive-session"
+    },
+    "answer:flashcard": {
+      eventId: "flashcard", wordId: "w2", correct: false, at: 200,
+      source: "جلسة البطاقات", direction: "ar-he",
+      section: "flashcards", mode: "flashcards", scope: "due",
+      sessionId: "session-2"
+    },
+    "answer:review": {
+      eventId: "review", wordId: "w3", correct: true, at: 300,
+      kind: "review-rating", rating: "easy", section: "review"
+    }
+  };
+  const clean = STORE.sanitizeState(state);
+  assert.equal(clean.learningEvents["answer:adaptive"].section, "adaptive");
+  assert.equal(clean.learningEvents["answer:adaptive"].mode, "adaptive-he-ar");
+  assert.equal(clean.learningEvents["answer:adaptive"].scope, "adaptive");
+  assert.equal(clean.learningEvents["answer:adaptive"].sessionId, "adaptive-session");
+  assert.equal(clean.learningEvents["answer:flashcard"].section, "flashcards");
+  assert.equal(clean.learningEvents["answer:flashcard"].mode, "flashcards");
+  assert.equal(clean.learningEvents["answer:review"].section, "review");
+  assert.equal(clean.learningEvents["answer:review"].kind, "review-rating");
 });

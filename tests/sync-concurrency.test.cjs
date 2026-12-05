@@ -26,3 +26,10 @@ test("failed requests retain their original mutation and schedule a retry", () =
   assert.match(sync, /if\(!stored\|\|stored\.mutationId===mutation\.mutationId\)/);
   assert.match(sync, /timer=setTimeout\(flush,3000\)/);
 });
+
+
+test("auto-merge rollback restores the exact prior persisted pending mutation", () => {
+  assert.match(sync, /const previousPendingRaw=localStorage\.getItem\(PENDING\)/);
+  assert.match(sync, /localStorage\.removeItem\(PENDING\);\s*if\(previousPendingRaw!==null\)localStorage\.setItem\(PENDING,previousPendingRaw\)/);
+  assert.match(sync, /pending=previousPending;[\s\S]{0,250}previousPendingRaw/);
+});
