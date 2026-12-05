@@ -103,7 +103,7 @@ try {
     "utf8"
   );
   const closePublicExecuteMigration = await readFile(
-    new URL("../supabase/migrations/20261205120500_close_public_default_function_execute.sql", import.meta.url),
+    new URL("../supabase/migrations/20261205120516_close_public_default_function_execute.sql", import.meta.url),
     "utf8"
   );
   await client.query(syncMigration);
