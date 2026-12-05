@@ -1,0 +1,160 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { extname, resolve, sep } from "node:path";
+import { chromium } from "playwright";
+
+const root = resolve(".");
+const mimeTypes = {
+  ".css": "text/css; charset=utf-8",
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml"
+};
+
+const server = createServer(async (request, response) => {
+  try {
+    const url = new URL(request.url || "/", "http://127.0.0.1");
+    let pathname = decodeURIComponent(url.pathname);
+
+    if (pathname === "/sync-config.js") {
+      response.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
+      response.end("window.__MILA_SYNC_CONFIG__ = {};");
+      return;
+    }
+    if (pathname === "/api/monitoring-config") {
+      response.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+      response.end(JSON.stringify({ enabled: false }));
+      return;
+    }
+    if (pathname === "/manifest") {
+      response.writeHead(200, { "content-type": "application/manifest+json; charset=utf-8" });
+      response.end(JSON.stringify({ name: "Mila YAELNet Offline Test", short_name: "Mila", start_url: "/", display: "standalone" }));
+      return;
+    }
+    if (pathname === "/health") {
+      response.writeHead(200, { "content-type": "application/json; charset=utf-8" });
+      response.end(JSON.stringify({ ok: true }));
+      return;
+    }
+    if (pathname === "/sw.js") pathname = "/static/sw.js";
+    if (pathname === "/") pathname = "/index.html";
+
+    const relative = pathname.replace(/^\/+/, "");
+    const filePath = resolve(root, relative);
+    if (filePath !== root && !filePath.startsWith(root + sep)) {
+      response.writeHead(403);
+      response.end("Forbidden");
+      return;
+    }
+
+    const body = await readFile(filePath);
+    response.writeHead(200, {
+      "content-type": mimeTypes[extname(filePath)] || "application/octet-stream",
+      "cache-control": "no-store",
+      ...(pathname === "/static/sw.js" ? { "service-worker-allowed": "/" } : {})
+    });
+    response.end(body);
+  } catch (error) {
+    response.writeHead(error?.code === "ENOENT" ? 404 : 500);
+    response.end(error?.code === "ENOENT" ? "Not found" : "Test server error");
+  }
+});
+
+const browser = await chromium.launch({ headless: true });
+const pageErrors = [];
+try {
+  await new Promise((resolveListen, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolveListen);
+  });
+
+  const address = server.address();
+  const baseUrl = "http://127.0.0.1:" + address.port;
+  const context = await browser.newContext({
+    serviceWorkers: "allow",
+    viewport: { width: 1366, height: 900 }
+  });
+
+  const onlinePage = await context.newPage();
+  onlinePage.on("pageerror", error => pageErrors.push("online: " + error.message));
+  await onlinePage.goto(baseUrl + "/", { waitUntil: "domcontentloaded" });
+  await onlinePage.waitForFunction(() =>
+    Boolean(window.MilaFSRSReady && window.MilaFSRS && document.querySelector("#appView .page-title")),
+    undefined,
+    { timeout: 60000 }
+  );
+
+  const registration = await onlinePage.evaluate(async () => {
+    const ready = await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller) {
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("service worker did not control the page")), 15000);
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+          clearTimeout(timer);
+          resolve();
+        }, { once: true });
+      });
+    }
+    const cache = await caches.open("mila-yaelnet-v51");
+    return {
+      active: ready.active?.state,
+      controlled: Boolean(navigator.serviceWorker.controller),
+      shell: Boolean(await cache.match("/")),
+      adapter: Boolean(await cache.match("/static/fsrs-engine.mjs?v=3")),
+      runtime: Boolean(await cache.match("https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm")),
+      app: Boolean(await cache.match("/static/app.js"))
+    };
+  });
+
+  assert.equal(registration.active, "activated");
+  assert.equal(registration.controlled, true);
+  assert.equal(registration.shell, true, "offline shell must be cached");
+  assert.equal(registration.adapter, true, "pinned FSRS adapter must be cached");
+  assert.equal(registration.runtime, true, "pinned FSRS CDN runtime must be cached");
+  assert.equal(registration.app, true, "application entry point must be cached");
+
+  await context.setOffline(true);
+  const offlinePage = await context.newPage();
+  offlinePage.on("pageerror", error => pageErrors.push("offline: " + error.message));
+  await offlinePage.goto(baseUrl + "/", { waitUntil: "domcontentloaded" });
+  await offlinePage.waitForFunction(() =>
+    Boolean(window.MilaFSRSReady && window.MilaFSRS && document.querySelector("#appView .page-title")),
+    undefined,
+    { timeout: 60000 }
+  );
+
+  const offlineChecks = await offlinePage.evaluate(async () => {
+    const [appResponse, adapterResponse, runtimeResponse] = await Promise.all([
+      fetch("/static/app.js", { cache: "no-store" }),
+      fetch("/static/fsrs-engine.mjs?v=3", { cache: "no-store" }),
+      fetch("https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm", { cache: "no-store" })
+    ]);
+    return {
+      onlineFlag: navigator.onLine,
+      controlled: Boolean(navigator.serviceWorker.controller),
+      appStatus: appResponse.status,
+      adapterStatus: adapterResponse.status,
+      runtimeStatus: runtimeResponse.status,
+      heading: document.querySelector("#appView .page-title")?.innerText || "",
+      hasFSRS: typeof window.MilaFSRS?.reviewCardState === "function"
+    };
+  });
+
+  assert.equal(offlineChecks.onlineFlag, false);
+  assert.equal(offlineChecks.controlled, true);
+  assert.equal(offlineChecks.appStatus, 200);
+  assert.equal(offlineChecks.adapterStatus, 200);
+  assert.equal(offlineChecks.runtimeStatus, 200);
+  assert.ok(offlineChecks.heading.length > 0, "application UI must render offline");
+  assert.equal(offlineChecks.hasFSRS, true, "FSRS engine must initialize offline from its pinned cache");
+  assert.deepEqual(pageErrors, [], "offline boot must not throw uncaught JavaScript exceptions");
+
+  await context.close();
+  console.log("PWA offline integration passed: service worker activation, shell/adapter/CDN cache verification, offline navigation, offline asset fetches, and FSRS initialization.");
+} finally {
+  await browser.close();
+  await new Promise(resolveClose => server.close(resolveClose));
+}
