@@ -403,7 +403,7 @@
     if (ui.stageTab === "words") {
       const search = ui.stageSearch || "";
       const filtered = ENGINE.filterWords(words, state.progress, { stageId: stage.id, search });
-      body = `<div class="toolbar"><div class="search-control"><input class="control" data-input="stage-search" value="${esc(search)}" placeholder="ابحث في كلمات هذه المرحلة فقط"></div><div class="toolbar-group"><button class="button button-secondary button-small" data-action="practice-stage-source" data-stage-id="${esc(stage.id)}" data-source="all">اختبار مفردات المرحلة</button><button class="button button-soft button-small" data-action="stage-tab" data-tab="favorites">المفضلة</button></div></div>${wordListMarkup(filtered)}</div>`;
+      body = `<div class="toolbar"><div class="search-control"><input class="control" data-input="stage-search" value="${esc(search)}" placeholder="ابحث في كلمات هذه المرحلة فقط"></div><div class="toolbar-group"><button class="button button-secondary button-small" data-action="practice-stage-source" data-stage-id="${esc(stage.id)}">اختبار مفردات المرحلة</button><button class="button button-soft button-small" data-action="stage-tab" data-tab="favorites">المفضلة</button></div></div>${wordListMarkup(filtered)}</div>`;
     } else if (ui.stageTab === "study") {
       const word = words[ui.studyIndex % Math.max(1, words.length)];
       body = words.length ? `<div class="flashcard"><div class="question-kicker">STAGE ${stage.number} · STUDY CARD ${ui.studyIndex + 1} / ${words.length}</div><div class="question-prompt">${esc(word.he)}</div>${ui.studyFlipped ? `<div class="flashcard-back">${esc(word.ar)}</div><span class="badge badge-green">المعنى الصحيح</span>` : '<p class="question-hint">حاول تذكر المعنى قبل إظهاره</p>'}<div class="form-actions"><button class="button button-secondary" data-action="flip-card">${ui.studyFlipped ? "إخفاء المعنى" : "إظهار المعنى"}</button><button class="button button-primary" data-action="next-card">البطاقة التالية →</button><button class="icon-action ${progressOf(word.id).favorite ? "is-active" : ""}" data-action="toggle-favorite" data-word-id="${esc(word.id)}">★</button><button class="icon-action" data-action="speak" data-word-id="${esc(word.id)}">◖</button></div></div>` : emptyState("◇","لا توجد مفردات","أضف مفردات المرحلة أولًا.");
@@ -1740,10 +1740,18 @@
       case "flip-card": ui.studyFlipped=!ui.studyFlipped;renderStage();break;
       case "next-card": ui.studyIndex=(ui.studyIndex+1)%stageWords(ui.stageId).length;ui.studyFlipped=false;renderStage();break;
       case "practice-stage-source": {
-        const stageId=target.dataset.stageId || ui.stageId;
-        const source=target.dataset.source || "stage";
-        ui.stageId=stageId;
-        startStudioSession({...ui.studioDraft,source,stageId,stageIds:[stageId],scopeStageOnly:source!=="stage",count:"all"});
+        const stageId = target.dataset.stageId || ui.stageId;
+        ui.stageId = stageId;
+        // A stage-page action must always create a stage-scoped session.
+        // Do not derive the session label from the generic "all" source.
+        startStudioSession({
+          ...ui.studioDraft,
+          source: "stage",
+          stageId,
+          stageIds: [stageId],
+          scopeStageOnly: false,
+          count: "all"
+        });
         break;
       }
       case "practice-source": ui.studioDraft.source=target.dataset.source;startStudioSession({...ui.studioDraft,source:target.dataset.source,count:"all"});break;
