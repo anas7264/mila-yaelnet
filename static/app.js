@@ -1741,15 +1741,17 @@
       case "next-card": ui.studyIndex=(ui.studyIndex+1)%stageWords(ui.stageId).length;ui.studyFlipped=false;renderStage();break;
       case "practice-stage-source": {
         const stageId = target.dataset.stageId || ui.stageId;
+        const requestedSource = target.dataset.source || "stage";
+        // The generic "all" source is never valid for a stage-page quiz.
+        // Preserve stage-local due/mistake filters when those buttons are used.
+        const source = requestedSource === "all" ? "stage" : requestedSource;
         ui.stageId = stageId;
-        // A stage-page action must always create a stage-scoped session.
-        // Do not derive the session label from the generic "all" source.
         startStudioSession({
           ...ui.studioDraft,
-          source: "stage",
+          source,
           stageId,
           stageIds: [stageId],
-          scopeStageOnly: false,
+          scopeStageOnly: source !== "stage",
           count: "all"
         });
         break;
