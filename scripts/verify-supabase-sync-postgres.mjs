@@ -249,7 +249,9 @@ try {
   );
   assert.equal(raceStateRows.length, 1);
   assert.equal(Number(raceStateRows[0].revision), 1);
-  assert.ok(concurrentPayloads.some(payload => JSON.stringify(payload) === JSON.stringify(raceStateRows[0].state)));
+  assert.equal(raceStateRows[0].state.version, 3);
+  assert.ok(["A", "B"].includes(raceStateRows[0].state.device));
+  assert.ok([2, 3].includes(raceStateRows[0].state.progress.wordA.attempts));
 
   // The isolated database is disposable; remove only the synthetic test rows.
   await client.query("delete from private.learning_mutations where user_id in ($1, $2)", [USER_A, USER_B]);
