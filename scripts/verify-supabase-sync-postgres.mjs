@@ -1,0 +1,215 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { Client } from "pg";
+
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) throw new Error("DATABASE_URL is required for the isolated PostgreSQL sync test.");
+
+const USER_A = "10000000-0000-4000-8000-000000000001";
+const USER_B = "10000000-0000-4000-8000-000000000002";
+const DEVICE_A = "20000000-0000-4000-8000-000000000001";
+const DEVICE_B = "20000000-0000-4000-8000-000000000002";
+const MUTATION_A = "30000000-0000-4000-8000-000000000001";
+const MUTATION_B = "30000000-0000-4000-8000-000000000002";
+const MUTATION_C = "30000000-0000-4000-8000-000000000003";
+
+const client = new Client({ connectionString, connectionTimeoutMillis: 10000 });
+
+async function setSubject(subject) {
+  await client.query("select set_config('request.jwt.claim.sub', $1, true)", [subject]);
+}
+
+async function callSync(state, expectedRevision, mutationId, deviceId) {
+  const { rows } = await client.query(
+    "select public.sync_learning_state($1::jsonb, $2::bigint, $3::uuid, $4::uuid, $5::integer) as result",
+    [JSON.stringify(state), expectedRevision, mutationId, deviceId, 1]
+  );
+  return rows[0].result;
+}
+
+async function expectSqlState(promise, code, message) {
+  await assert.rejects(promise, error => {
+    assert.equal(error.code, code, message || error.message);
+    return true;
+  });
+}
+
+try {
+  await client.connect();
+
+  // Minimal Supabase-compatible schema fixture. This database is ephemeral CI
+  // PostgreSQL, not the connected production Supabase project.
+  await client.query(`
+    create role anon nologin;
+    create role authenticated nologin;
+    create role service_role nologin bypassrls;
+
+    create schema auth;
+    create schema private authorization postgres;
+
+    create table auth.users (id uuid primary key);
+
+    create or replace function auth.uid()
+    returns uuid
+    language sql
+    stable
+    as $$
+      select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+    $$;
+
+    grant usage on schema auth to public;
+    grant execute on function auth.uid() to public;
+    grant usage on schema public to anon, authenticated, service_role;
+
+    create table public.learning_state (
+      user_id uuid primary key references auth.users(id) on delete cascade,
+      state jsonb not null default '{}'::jsonb check (jsonb_typeof(state) = 'object'),
+      schema_version integer not null default 1 check (schema_version > 0),
+      revision bigint not null default 0 check (revision >= 0),
+      updated_at timestamptz not null default now(),
+      updated_by_device_id uuid,
+      last_mutation_id uuid
+    );
+    alter table public.learning_state enable row level security;
+    create policy "Users can read their own learning state"
+      on public.learning_state for select to authenticated
+      using ((select auth.uid()) = user_id);
+
+    create table private.learning_mutations (
+      user_id uuid not null references auth.users(id) on delete cascade,
+      mutation_id uuid not null,
+      revision bigint not null check (revision > 0),
+      device_id uuid,
+      payload_hash text not null check (payload_hash ~ '^[0-9a-f]{32}$'),
+      created_at timestamptz not null default now(),
+      primary key (user_id, mutation_id)
+    );
+    alter table private.learning_mutations enable row level security;
+
+    insert into auth.users(id) values
+      ('10000000-0000-4000-8000-000000000001'::uuid),
+      ('10000000-0000-4000-8000-000000000002'::uuid);
+  `);
+
+  const syncMigration = await readFile(
+    new URL("../supabase/migrations/20261205093133_secure_learning_state_sync_entrypoint.sql", import.meta.url),
+    "utf8"
+  );
+  const defaultPrivilegesMigration = await readFile(
+    new URL("../supabase/migrations/20261205113601_harden_private_schema_default_privileges.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(syncMigration);
+  await client.query(defaultPrivilegesMigration);
+
+  const { rows: aclRows } = await client.query(`
+    select
+      has_function_privilege('authenticated', 'public.sync_learning_state(jsonb,bigint,uuid,uuid,integer)', 'EXECUTE') as authenticated_public_rpc,
+      has_function_privilege('anon', 'public.sync_learning_state(jsonb,bigint,uuid,uuid,integer)', 'EXECUTE') as anon_public_rpc,
+      has_function_privilege('authenticated', 'private.sync_learning_state_internal(jsonb,bigint,uuid,uuid,integer)', 'EXECUTE') as authenticated_internal_rpc,
+      has_function_privilege('anon', 'private.sync_learning_state_internal(jsonb,bigint,uuid,uuid,integer)', 'EXECUTE') as anon_internal_rpc,
+      has_table_privilege('authenticated', 'public.learning_state', 'INSERT') as authenticated_direct_insert,
+      has_table_privilege('authenticated', 'public.learning_state', 'UPDATE') as authenticated_direct_update,
+      has_table_privilege('authenticated', 'private.learning_mutations', 'SELECT') as authenticated_ledger_read,
+      has_table_privilege('authenticated', 'private.learning_mutations', 'INSERT') as authenticated_ledger_insert,
+      (select prosecdef from pg_proc where oid = 'public.sync_learning_state(jsonb,bigint,uuid,uuid,integer)'::regprocedure) as public_security_definer,
+      (select prosecdef from pg_proc where oid = 'private.sync_learning_state_internal(jsonb,bigint,uuid,uuid,integer)'::regprocedure) as internal_security_definer,
+      (select proconfig @> array['search_path=""'] from pg_proc where oid = 'private.sync_learning_state_internal(jsonb,bigint,uuid,uuid,integer)'::regprocedure) as internal_empty_search_path
+  `);
+  const acl = aclRows[0];
+  assert.equal(acl.authenticated_public_rpc, true);
+  assert.equal(acl.anon_public_rpc, false);
+  assert.equal(acl.authenticated_internal_rpc, true);
+  assert.equal(acl.anon_internal_rpc, false);
+  assert.equal(acl.authenticated_direct_insert, false);
+  assert.equal(acl.authenticated_direct_update, false);
+  assert.equal(acl.authenticated_ledger_read, false);
+  assert.equal(acl.authenticated_ledger_insert, false);
+  assert.equal(acl.public_security_definer, false);
+  assert.equal(acl.internal_security_definer, true);
+  assert.equal(acl.internal_empty_search_path, true);
+
+  await client.query("begin");
+  await client.query("set local role authenticated");
+  await setSubject(USER_A);
+
+  const payloadA = { version: 3, progress: { wordA: { attempts: 1, correct: 1 } } };
+  const saved = await callSync(payloadA, 0, MUTATION_A, DEVICE_A);
+  assert.equal(saved.status, "saved");
+  assert.equal(Number(saved.revision), 1);
+  assert.deepEqual(saved.state, payloadA);
+
+  const duplicate = await callSync(payloadA, 0, MUTATION_A, DEVICE_A);
+  assert.equal(duplicate.status, "duplicate");
+  assert.equal(Number(duplicate.revision), 1);
+
+  await client.query("savepoint reused_mutation");
+  await expectSqlState(
+    callSync({ version: 3, changed: true }, 1, MUTATION_A, DEVICE_A),
+    "22023",
+    "reusing a mutation ID with a different payload must fail"
+  );
+  await client.query("rollback to savepoint reused_mutation");
+
+  const stale = await callSync({ version: 3, stale: true }, 0, MUTATION_B, DEVICE_A);
+  assert.equal(stale.status, "conflict");
+  assert.equal(Number(stale.revision), 1);
+  assert.deepEqual(stale.state, payloadA);
+
+  await setSubject(USER_B);
+  const savedB = await callSync({ version: 3, progress: { wordB: { attempts: 1 } } }, 0, MUTATION_C, DEVICE_B);
+  assert.equal(savedB.status, "saved");
+  const ownRowsB = await client.query("select user_id from public.learning_state order by user_id");
+  assert.equal(ownRowsB.rowCount, 1);
+  assert.equal(ownRowsB.rows[0].user_id, USER_B);
+
+  await setSubject(USER_A);
+  const ownRowsA = await client.query("select user_id from public.learning_state");
+  assert.equal(ownRowsA.rowCount, 1);
+  assert.equal(ownRowsA.rows[0].user_id, USER_A);
+
+  await client.query("savepoint missing_subject");
+  await setSubject("");
+  await expectSqlState(
+    callSync({ version: 3 }, 0, "30000000-0000-4000-8000-000000000004", DEVICE_A),
+    "42501",
+    "the internal function must reject a missing authenticated subject"
+  );
+  await client.query("rollback to savepoint missing_subject");
+  await client.query("rollback");
+
+  await client.query("begin");
+  await client.query("set local role anon");
+  await setSubject(USER_A);
+  await expectSqlState(
+    callSync({ version: 3 }, 0, "30000000-0000-4000-8000-000000000005", DEVICE_A),
+    "42501",
+    "anon must not have EXECUTE on the public sync RPC"
+  );
+  await client.query("rollback");
+
+  await client.query(`
+    create table private.qa_default_privilege_probe(id integer);
+    create function private.qa_default_function_probe()
+    returns integer language sql as $$ select 1 $$;
+  `);
+  const { rows: defaultRows } = await client.query(`
+    select
+      has_table_privilege('anon', 'private.qa_default_privilege_probe', 'SELECT') as anon_table_read,
+      has_table_privilege('authenticated', 'private.qa_default_privilege_probe', 'SELECT') as auth_table_read,
+      has_function_privilege('anon', 'private.qa_default_function_probe()', 'EXECUTE') as anon_function_execute,
+      has_function_privilege('authenticated', 'private.qa_default_function_probe()', 'EXECUTE') as auth_function_execute
+  `);
+  assert.deepEqual(defaultRows[0], {
+    anon_table_read: false,
+    auth_table_read: false,
+    anon_function_execute: false,
+    auth_function_execute: false
+  });
+  await client.query("drop function private.qa_default_function_probe()");
+  await client.query("drop table private.qa_default_privilege_probe");
+
+  console.log("Supabase sync PostgreSQL integration passed: invoker/definer boundary, auth.uid enforcement, idempotency, revision conflict, RLS account isolation, direct-write denial, and private-schema default privileges.");
+} finally {
+  await client.end();
+}
