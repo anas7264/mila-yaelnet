@@ -12,7 +12,7 @@ const CORE_ASSETS = [
   "/static/academic-stage-data.js?v=1",
   "/static/stage-vocabulary.js?v=1",
   "/static/quiz-engine.js",
-  "/static/fsrs-engine.mjs?v=2",
+  "/static/fsrs-engine.mjs?v=3",
   "/static/storage.js",
   "/static/app.js",
   "/static/adaptive.css",
