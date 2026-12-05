@@ -11,7 +11,7 @@ const html = `<!doctype html>
 <script type="module">
   try {
     const [adapter, library] = await Promise.all([
-      import("/static/fsrs-engine.mjs?v=2"),
+      import("/static/fsrs-engine.mjs?v=3"),
       import("https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm")
     ]);
     const engine = await adapter.createFSRSEngine(library);
