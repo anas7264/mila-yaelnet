@@ -21,10 +21,12 @@ test("stage-page quiz always uses the stage source and cannot be labeled as the 
   assert.ok(actionStart >= 0 && actionEnd > actionStart);
   const action = app.slice(actionStart, actionEnd);
 
-  assert.match(action, /source:\s*"stage"/);
+  assert.match(action, /const requestedSource = target\.dataset\.source \|\| "stage"/);
+  assert.match(action, /const source = requestedSource === "all" \? "stage" : requestedSource/);
   assert.match(action, /stageId,/);
-  assert.match(action, /scopeStageOnly:\s*false/);
-  assert.doesNotMatch(action, /target\.dataset\.source/);
+  assert.match(action, /scopeStageOnly: source !== "stage"/);
+  assert.match(action, /source,/);
+  assert.match(action, /count: "all"/);
 });
 
 test("stage source selects only the selected stage and uses the stage-specific label", () => {
