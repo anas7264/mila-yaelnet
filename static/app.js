@@ -107,7 +107,10 @@
     const correct = records.reduce((n, p) => n + (Number(p.correct) || 0), 0);
     return { attempted, correct, accuracy: attempted ? Math.round(correct / attempted * 100) : 0 };
   };
-  const dueWords = (source = allWords(), direction = (state.settings?.defaultMode === "ar-he" ? "ar-he" : "he-ar")) => {
+  const dueWords = (source = allWords(), direction = window.MilaFSRS.directionForMode(
+    ui.studioDraft?.mode,
+    state.settings?.defaultMode === "ar-he" ? "ar-he" : "he-ar"
+  )) => {
     const now = Date.now();
     return source.filter((word) => {
       const dueAt = window.MilaFSRS.getDueAt(progressOf(word.id), direction);
@@ -1122,10 +1125,10 @@
     const source = config.source || "all";
     let targets = selectWordsForSource(source, config.stageId);
     if (source === "due") {
-      const selectedMode = config.mode || state.settings?.defaultMode || "he-ar";
-      const direction = selectedMode === "ar-he" || selectedMode === "typed-ar-he" ? "ar-he"
-        : selectedMode === "he-ar" || selectedMode === "typed-he-ar" ? "he-ar"
-          : (state.settings?.defaultMode === "ar-he" ? "ar-he" : "he-ar");
+      const direction = window.MilaFSRS.directionForMode(
+        config.mode,
+        state.settings?.defaultMode === "ar-he" ? "ar-he" : "he-ar"
+      );
       targets = dueWords(allWords(), direction);
     }
     if (source === "stage") {
