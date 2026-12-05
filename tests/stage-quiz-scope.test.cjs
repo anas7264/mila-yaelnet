@@ -15,6 +15,8 @@ test("stage-page quiz always uses the stage source and cannot be labeled as the 
 
   assert.match(stageRenderer, /data-action="practice-stage-source" data-stage-id="\$\{esc\(stage\.id\)\}"/);
   assert.doesNotMatch(stageRenderer, /data-action="practice-stage-source"[^>]*data-source="all"/);
+  assert.match(stageRenderer, /data-action="practice-stage-source"[^>]*data-source="due"/);
+  assert.match(stageRenderer, /data-action="practice-stage-source"[^>]*data-source="mistakes"/);
 
   const actionStart = app.indexOf('case "practice-stage-source":');
   const actionEnd = app.indexOf('case "practice-source":', actionStart);
@@ -42,4 +44,6 @@ test("stage source selects only the selected stage and uses the stage-specific l
   const labels = app.slice(labelStart, labelEnd);
   assert.match(labels, /stage:\s*"مرحلة محددة"/);
   assert.match(labels, /all:\s*"كل المكتبة"/);
+  assert.match(labels, /due:\s*"مراجعات مستحقة"/);
+  assert.match(labels, /mistakes:\s*"أخطاء سابقة"/);
 });
