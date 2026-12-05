@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
-import { chromium } from "playwright";
+import { chromium, firefox, webkit } from "playwright";
 
 const root = resolve(".");
 const mimeTypes = {
@@ -62,7 +62,10 @@ const server = createServer(async (request, response) => {
   }
 });
 
-const browser = await chromium.launch({ headless: true });
+const browserName = process.env.PLAYWRIGHT_BROWSER || "chromium";
+const browserType = { chromium, firefox, webkit }[browserName];
+if (!browserType) throw new Error("Unsupported PLAYWRIGHT_BROWSER: " + browserName);
+const browser = await browserType.launch({ headless: true });
 const pageErrors = [];
 try {
   await new Promise((resolveListen, reject) => {
