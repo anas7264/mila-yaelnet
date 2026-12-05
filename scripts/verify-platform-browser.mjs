@@ -131,6 +131,55 @@ try {
   await assertStageQuiz(secondPage, secondStage, true);
   await secondPage.close();
 
+  // Exercise the actual responsive layout at phone, tablet, laptop, and wide
+  // desktop widths. Assert document-level overflow, not just the app container.
+  const responsivePage = await openApp();
+  for (const viewport of [
+    { width: 360, height: 800 },
+    { width: 390, height: 844 },
+    { width: 768, height: 1024 },
+    { width: 1366, height: 900 },
+    { width: 1920, height: 1080 }
+  ]) {
+    await responsivePage.setViewportSize(viewport);
+    await responsivePage.locator("#appView .page-title").waitFor();
+    const dimensions = await responsivePage.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      document: document.documentElement.scrollWidth,
+      body: document.body.scrollWidth
+    }));
+    assert.ok(
+      dimensions.document <= dimensions.viewport + 1 && dimensions.body <= dimensions.viewport + 1,
+      "horizontal overflow at " + viewport.width + "px: " + JSON.stringify(dimensions)
+    );
+  }
+
+  // The hidden file input must accept a malformed JSON file and reject it
+  // without opening the destructive restore confirmation or changing storage.
+  await responsivePage.locator('#mainNav button[data-view="settings"]').click();
+  await responsivePage.locator("#backupFile").waitFor({ state: "attached" });
+  const beforeInvalidImport = await responsivePage.evaluate(() =>
+    Object.fromEntries(Object.keys(localStorage).sort().map(key => [key, localStorage.getItem(key)]))
+  );
+  await responsivePage.locator("#backupFile").setInputFiles({
+    name: "invalid-backup.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("{ definitely not valid JSON")
+  });
+  await responsivePage.locator("#toast:not([hidden])").waitFor();
+  const invalidImportMessage = await responsivePage.locator("#toast").innerText();
+  assert.match(invalidImportMessage, /JSON صالح|غير صالحة|تعذرت قراءة/);
+  assert.equal(
+    await responsivePage.locator("#modalRoot").innerText(),
+    "",
+    "invalid backup must not open the restore confirmation modal"
+  );
+  const afterInvalidImport = await responsivePage.evaluate(() =>
+    Object.fromEntries(Object.keys(localStorage).sort().map(key => [key, localStorage.getItem(key)]))
+  );
+  assert.deepEqual(afterInvalidImport, beforeInvalidImport, "invalid backup must not mutate local learner data");
+  await responsivePage.close();
+
   assert.deepEqual(pageErrors, [], "the application must not throw uncaught browser exceptions");
   await context.close();
   console.log("Mila platform Chromium smoke test passed: app boot, stage navigation, both stage quiz entry points, correct source label, and stage-owned first question.");
