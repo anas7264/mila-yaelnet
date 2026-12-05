@@ -3,6 +3,12 @@
 const DIRECTIONS = Object.freeze(["he-ar", "ar-he"]);
 const RATINGS = Object.freeze(["again", "hard", "good", "easy"]);
 
+function directionForMode(mode, fallback = "he-ar") {
+  if (mode === "ar-he" || mode === "typed-ar-he") return "ar-he";
+  if (mode === "he-ar" || mode === "typed-he-ar") return "he-ar";
+  return DIRECTIONS.includes(fallback) ? fallback : "he-ar";
+}
+
 function asDate(value, label) {
   const date = value instanceof Date ? new Date(value.getTime()) : new Date(value);
   if (!Number.isFinite(date.getTime())) throw new TypeError(label + " must be a valid date.");
@@ -146,5 +152,5 @@ export async function createFSRSEngine(library) {
     return DIRECTIONS.includes(preferred) ? preferred : "he-ar";
   }
 
-  return Object.freeze({ reviewCardState, getDueAt, isDue, preferredDirection });
+  return Object.freeze({ reviewCardState, getDueAt, isDue, preferredDirection, directionForMode });
 }
