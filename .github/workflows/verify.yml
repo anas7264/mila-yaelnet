@@ -14,7 +14,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm test
+      - name: Install the exact FSRS runtime used by the application
+        run: npm install --no-save --package-lock=false ts-fsrs@6.0.1
+      - name: Run unit and real-FSRS merge regression tests
+        run: npm test
 
 
   fsrs-v6-runtime:
