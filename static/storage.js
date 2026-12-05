@@ -224,7 +224,7 @@
         mastered: Boolean(item.mastered),
         fsrs: (() => {
           const cards = sanitizeFSRSProgress(item.fsrs, id);
-          if (!Object.keys(cards).length) {
+          if (!cards[legacyDirection]) {
             const legacyCard = createLegacyDueCard(id, legacyDirection, item.dueAt);
             if (legacyCard) cards[legacyDirection] = legacyCard;
           }
