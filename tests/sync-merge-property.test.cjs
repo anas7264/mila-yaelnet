@@ -148,6 +148,27 @@ test("randomized two-device merges replay the real pinned FSRS scheduler lossles
   }
 });
 
+
+test("large two-device history replays 1,000 real FSRS reviews without truncation", () => {
+  const base = baseState();
+  const events = Array.from({ length: 1000 }, (_, index) => makeEvent(
+    "bulk-" + index,
+    BASE_TIME + index * 60_000,
+    index % 3 === 0 ? "ar-he" : "he-ar",
+    index % 5 !== 0
+  ));
+  const local = applyEvents(base, events.filter((_, index) => index % 2 === 0));
+  const remote = applyEvents(base, events.filter((_, index) => index % 2 === 1));
+  const merged = mergeSnapshots(snapshot(base), snapshot(local), snapshot(remote), { reviewFSRS });
+
+  assert.equal(merged.ok, true, merged.conflicts.join(", "));
+  const actual = mainStateFrom(merged.snapshot);
+  const expected = applyEvents(base, events);
+  assert.equal(Object.keys(actual.learningEvents).length, 1000);
+  assert.equal(actual.progress["word-1"].attempts, 1000);
+  assert.deepEqual(actual.progress["word-1"].fsrs, expected.progress["word-1"].fsrs);
+});
+
 test("same event observed on both devices is replayed exactly once by real FSRS", () => {
   const base = baseState();
   const sharedEvent = makeEvent("shared", BASE_TIME, "he-ar", true);
