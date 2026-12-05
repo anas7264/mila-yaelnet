@@ -21,7 +21,7 @@ function memoryStorage(seed = {}) {
       values.set(key, String(value));
     },
     removeItem(key) { values.delete(key); },
-    dump() { return Object.fromEntries(values); },
+    dump(key) { return key === undefined ? Object.fromEntries(values) : (values.get(key) ?? null); },
     failWrites(key, count = 1) { failKey = key; failCount = count; }
   };
 }
