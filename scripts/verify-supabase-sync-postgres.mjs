@@ -19,8 +19,8 @@ async function setSubject(subject) {
   await client.query("select set_config('request.jwt.claim.sub', $1, true)", [subject]);
 }
 
-async function callSync(state, expectedRevision, mutationId, deviceId) {
-  const { rows } = await client.query(
+async function callSync(state, expectedRevision, mutationId, deviceId, connection = client) {
+  const { rows } = await connection.query(
     "select public.sync_learning_state($1::jsonb, $2::bigint, $3::uuid, $4::uuid, $5::integer) as result",
     [JSON.stringify(state), expectedRevision, mutationId, deviceId, 1]
   );
@@ -164,6 +164,14 @@ try {
   assert.equal(Number(stale.revision), 1);
   assert.deepEqual(stale.state, payloadA);
 
+  await client.query("savepoint direct_write_denial");
+  await expectSqlState(
+    client.query("update public.learning_state set state = '{}'::jsonb where user_id = $1", [USER_A]),
+    "42501",
+    "authenticated clients must not write directly to learning_state"
+  );
+  await client.query("rollback to savepoint direct_write_denial");
+
   await setSubject(USER_B);
   const savedB = await callSync({ version: 3, progress: { wordB: { attempts: 1 } } }, 0, MUTATION_C, DEVICE_B);
   assert.equal(savedB.status, "saved");
@@ -196,6 +204,57 @@ try {
   );
   await client.query("rollback");
 
+  // Two independent authenticated device connections race the same revision.
+  // Advisory locking plus optimistic revision checks must allow exactly one
+  // write and return a conflict for the other.
+  const concurrentPayloads = [
+    { version: 3, device: "A", progress: { wordA: { attempts: 2 } } },
+    { version: 3, device: "B", progress: { wordA: { attempts: 3 } } }
+  ];
+  const raceIds = [
+    "30000000-0000-4000-8000-000000000006",
+    "30000000-0000-4000-8000-000000000007"
+  ];
+  const raceDevices = [DEVICE_A, DEVICE_B];
+
+  async function sendFromDevice(index) {
+    const connection = new Client({ connectionString, connectionTimeoutMillis: 10000 });
+    await connection.connect();
+    try {
+      await connection.query("begin");
+      await connection.query("set local role authenticated");
+      await connection.query("select set_config('request.jwt.claim.sub', $1, true)", [USER_A]);
+      const result = await callSync(
+        concurrentPayloads[index], 0, raceIds[index], raceDevices[index], connection
+      );
+      await connection.query("commit");
+      return result;
+    } catch (error) {
+      await connection.query("rollback");
+      throw error;
+    } finally {
+      await connection.end();
+    }
+  }
+
+  const raceResults = await Promise.all([sendFromDevice(0), sendFromDevice(1)]);
+  assert.deepEqual(
+    raceResults.map(result => result.status).sort(),
+    ["conflict", "saved"],
+    "only one concurrent mutation can consume a given revision"
+  );
+  const { rows: raceStateRows } = await client.query(
+    "select revision, state from public.learning_state where user_id = $1",
+    [USER_A]
+  );
+  assert.equal(raceStateRows.length, 1);
+  assert.equal(Number(raceStateRows[0].revision), 1);
+  assert.ok(concurrentPayloads.some(payload => JSON.stringify(payload) === JSON.stringify(raceStateRows[0].state)));
+
+  // The isolated database is disposable; remove only the synthetic test rows.
+  await client.query("delete from private.learning_mutations where user_id in ($1, $2)", [USER_A, USER_B]);
+  await client.query("delete from public.learning_state where user_id in ($1, $2)", [USER_A, USER_B]);
+
   await client.query(`
     create table private.qa_default_privilege_probe(id integer);
     create function private.qa_default_function_probe()
@@ -226,7 +285,7 @@ try {
   await client.query("drop function public.qa_default_function_probe()");
   await client.query("drop table private.qa_default_privilege_probe");
 
-  console.log("Supabase sync PostgreSQL integration passed: invoker/definer boundary, auth.uid enforcement, idempotency, revision conflict, RLS account isolation, direct-write denial, and private-schema default privileges.");
+  console.log("Supabase sync PostgreSQL integration passed: invoker/definer boundary, auth.uid enforcement, idempotency, revision conflict, concurrent two-device race, RLS account isolation, direct-write denial, and private-schema default privileges.");
 } finally {
   await client.end();
 }
