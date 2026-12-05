@@ -125,3 +125,14 @@ test("FSRS Relearning state survives serialization and subsequent reviews", asyn
   assert.equal(recovered.card.state, 2);
   assert.equal(recovered.card.reps, 3);
 });
+
+test("review direction resolver matches quiz modes and falls back consistently", async () => {
+  const engine = await createFSRSEngine(fakeLibrary());
+  assert.equal(engine.directionForMode("he-ar", "ar-he"), "he-ar");
+  assert.equal(engine.directionForMode("typed-he-ar", "ar-he"), "he-ar");
+  assert.equal(engine.directionForMode("ar-he", "he-ar"), "ar-he");
+  assert.equal(engine.directionForMode("typed-ar-he", "he-ar"), "ar-he");
+  assert.equal(engine.directionForMode("flashcards", "ar-he"), "ar-he");
+  assert.equal(engine.directionForMode("matching", "he-ar"), "he-ar");
+  assert.equal(engine.directionForMode("unknown", "invalid"), "he-ar");
+});
