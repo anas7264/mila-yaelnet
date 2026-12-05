@@ -15,6 +15,52 @@ const words = [
   { id: "w6", he: "יתרון", ar: "ميزة" }
 ];
 const fixedRandom = () => 0;
+function createFakeFSRS() {
+  return {
+    reviewCardState(previous, wordId, direction, rating, at = Date.now()) {
+      if (previous && (previous.wordId !== wordId || previous.direction !== direction)) {
+        throw new Error("FSRS state does not belong to this word and direction");
+      }
+      const time = Number(at) || Date.now();
+      const prior = previous?.card || {};
+      const reps = (Number(prior.reps) || 0) + 1;
+      return {
+        version: 1, wordId, direction,
+        card: {
+          cardId: wordId + "::" + direction,
+          dueAt: new Date(time + (rating === "again" ? 60000 : 86400000)).toISOString(),
+          lastReviewAt: new Date(time).toISOString(),
+          stabilityFast: (Number(prior.stabilityFast) || 0) + 1,
+          stability: (Number(prior.stability) || 0) + 1,
+          difficulty: 5,
+          reps,
+          lapses: (Number(prior.lapses) || 0) + (rating === "again" ? 1 : 0),
+          scheduledDays: rating === "again" ? 0 : reps * 3,
+          state: rating === "again" ? 1 : 2,
+          scheduleStatus: rating === "again" ? "learning" : "review"
+        }
+      };
+    },
+    getDueAt(progress, direction) {
+      const dueAt = Date.parse(progress?.fsrs?.[direction]?.card?.dueAt);
+      return Number.isFinite(dueAt) ? dueAt : 0;
+    },
+    isDue(progress, now = Date.now()) {
+      return ["he-ar", "ar-he"].some(direction => {
+        const dueAt = Date.parse(progress?.fsrs?.[direction]?.card?.dueAt);
+        return Number.isFinite(dueAt) && dueAt <= Number(now);
+      });
+    },
+    preferredDirection(progress, preferred = "he-ar", now = Date.now()) {
+      const due = ["he-ar", "ar-he"].map(direction => ({
+        direction, dueAt: Date.parse(progress?.fsrs?.[direction]?.card?.dueAt)
+      })).filter(item => Number.isFinite(item.dueAt) && item.dueAt <= Number(now))
+        .sort((a, b) => a.dueAt - b.dueAt);
+      return due[0]?.direction || (preferred === "ar-he" ? "ar-he" : "he-ar");
+    }
+  };
+}
+
 function start(direction = "he-ar", pool = words) {
   return Engine.startSession(Engine.createState(), pool, direction, fixedRandom);
 }
@@ -231,6 +277,7 @@ test("academic words are official stage words and the main bridge records them o
     setTimeout, clearTimeout
   };
   context.window = context;
+  context.MilaFSRS = createFakeFSRS();
   vm.createContext(context);
   for (const file of files) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context, { filename: file });
@@ -270,7 +317,7 @@ test("academic words are official stage words and the main bridge records them o
   assert.equal(main.progress["academic-001"].incorrect, 1);
   assert.equal(main.mistakes.filter(item => item.wordId === "academic-001").length, 1);
   assert.equal(main.daily.completed, 1);
-  assert.ok(main.progress["academic-001"].dueAt > 1000);
+  assert.ok(Date.parse(main.progress["academic-001"].fsrs["he-ar"].card.dueAt) > 1000);
 
   const summary = {
     sessionId: "session-one", direction: "he-ar", startedAt: 500,
@@ -329,6 +376,7 @@ test("returnToPlatform renders newly saved adaptive answers and analytics in the
     addEventListener() {}, scrollTo() {}, setTimeout, clearTimeout, setInterval, clearInterval
   };
   context.window = context;
+  context.MilaFSRS = createFakeFSRS();
   vm.createContext(context);
   for (const file of files) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context, { filename: file });
@@ -473,7 +521,7 @@ test("adaptive controls dispatch in capture phase and protect touch interactions
 
 test("service worker cache is versioned so updated scripts replace stale cached assets", () => {
   const sw = fs.readFileSync(path.join(__dirname, "../static/sw.js"), "utf8");
-  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v45"/);
+  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v50"/);
   assert.match(sw, /cache\.add\(asset\)/);
   assert.match(sw, /key !== CACHE_NAME\)\.map\(\(key\) => caches\.delete\(key\)\)/);
   assert.match(sw, /await self\.skipWaiting\(\)/);
@@ -589,7 +637,7 @@ test("stage workspace eyebrow interpolates the numeric stage and has no quoted p
 });
 
 
-test("main learning progress auto-masters after three spaced successes and keeps mastery on a later miss", () => {
+test("main learning progress uses directional FSRS and preserves spaced-success mastery", () => {
   const files = ["static/catalog.js", "static/word-index.js", "static/quiz-engine.js", "static/storage.js"];
   const values = new Map();
   const storage = {
@@ -610,6 +658,7 @@ test("main learning progress auto-masters after three spaced successes and keeps
     addEventListener() {}, scrollTo() {}, setTimeout, clearTimeout
   };
   context.window = context;
+  context.MilaFSRS = createFakeFSRS();
   vm.createContext(context);
   for (const file of files) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context, { filename: file });
@@ -622,20 +671,31 @@ test("main learning progress auto-masters after three spaced successes and keeps
   assert.ok(word?.id);
 
   for (let i = 0; i < 3; i += 1) {
-    const result = bridge.recordAdaptiveAnswer({ eventId: "mastery-correct-" + i, wordId: word.id, correct: true });
+    const result = bridge.recordAdaptiveAnswer({
+      eventId: "fsrs-correct-" + i, wordId: word.id, correct: true,
+      direction: "he-ar", at: 1000 + i * 1000
+    });
     assert.equal(result.accepted, true);
   }
   let saved = JSON.parse(values.get("mila-yaelnet-studio-v3"));
-  assert.equal(saved.progress[word.id].repetitions, 3);
-  assert.ok(saved.progress[word.id].intervalDays >= 6);
+  assert.equal(saved.progress[word.id].fsrs["he-ar"].card.reps, 3);
+  assert.equal(saved.progress[word.id].fsrs["ar-he"], undefined);
   assert.equal(saved.progress[word.id].mastered, true);
+  assert.equal(saved.progress[word.id].dueAt, undefined);
+  assert.equal(saved.progress[word.id].intervalDays, undefined);
+  assert.equal(saved.progress[word.id].repetitions, undefined);
 
   const restored = context.YaelStorage.loadState(storage, context.YaelCatalog.officialWords());
+  assert.equal(restored.progress[word.id].fsrs["he-ar"].card.reps, 3);
   assert.equal(restored.progress[word.id].mastered, true);
 
-  const laterMiss = bridge.recordAdaptiveAnswer({ eventId: "mastery-later-miss", wordId: word.id, correct: false });
+  const laterMiss = bridge.recordAdaptiveAnswer({
+    eventId: "fsrs-later-miss", wordId: word.id, correct: false,
+    direction: "ar-he", at: 9000
+  });
   assert.equal(laterMiss.accepted, true);
   saved = JSON.parse(values.get("mila-yaelnet-studio-v3"));
+  assert.equal(saved.progress[word.id].fsrs["ar-he"].card.lapses, 1);
   assert.equal(saved.progress[word.id].mastered, true);
 });
 
@@ -661,6 +721,7 @@ test("beginSession creates the declared config, defers end feedback, and saves c
     addEventListener() {}, scrollTo() {}, setTimeout, clearTimeout, setInterval, clearInterval
   };
   context.window = context;
+  context.MilaFSRS = createFakeFSRS();
   vm.createContext(context);
   for (const file of ["static/catalog.js", "static/word-index.js", "static/quiz-engine.js", "static/storage.js"]) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context, { filename: file });
@@ -724,6 +785,7 @@ test("adaptive answer bridge bounds persisted idempotency history to prevent loc
     addEventListener() {}, scrollTo() {}, setTimeout, clearTimeout
   };
   context.window = context;
+  context.MilaFSRS = createFakeFSRS();
   vm.createContext(context);
   for (const file of files) vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context, { filename: file });
   let appSource = fs.readFileSync(path.join(__dirname, "../static/app.js"), "utf8");

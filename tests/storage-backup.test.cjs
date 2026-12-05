@@ -82,3 +82,56 @@ test("adaptive write failure rolls back the main learning state", () => {
   assert.equal(storage.dump("mila-yaelnet-studio-v3"), previousMain);
   assert.equal(storage.dump(ADAPTIVE_KEY), previousAdaptive);
 });
+
+test("main backups preserve directional FSRS state and discard legacy scheduler fields", () => {
+  const state = STORE.createDefaultState();
+  const reviewedAt = new Date("2026-12-01T10:00:00.000Z");
+  state.progress["word-fsrs"] = {
+    attempts: 3, correct: 2, incorrect: 1, mistakes: 1,
+    favorite: true, mastered: false,
+    dueAt: 123, intervalDays: 4, repetitions: 2, ease: 2.3,
+    lastReviewedAt: reviewedAt.getTime(),
+    fsrs: {
+      "he-ar": {
+        version: 1, wordId: "word-fsrs", direction: "he-ar",
+        card: {
+          cardId: "word-fsrs::he-ar", dueAt: "2026-12-02T10:00:00.000Z",
+          lastReviewAt: reviewedAt.toISOString(), stabilityFast: 1.9,
+          stability: 2.4, difficulty: 5.2, reps: 2, lapses: 1,
+          scheduledDays: 0.5, state: 3, scheduleStatus: "learning"
+        }
+      },
+      "ar-he": {
+        version: 1, wordId: "word-fsrs", direction: "ar-he",
+        card: {
+          cardId: "mismatched-card-id", dueAt: "2026-12-02T10:00:00.000Z",
+          lastReviewAt: reviewedAt.toISOString(), stabilityFast: 0.8,
+          stability: 1, difficulty: 5, reps: 1, lapses: 0,
+          scheduledDays: 1, state: 2, scheduleStatus: "review"
+        }
+      }
+    }
+  };
+  state.learningEvents["answer:review-1"] = {
+    eventId: "review-1", wordId: "word-fsrs", kind: "review-rating",
+    rating: "easy", correct: true, at: reviewedAt.getTime(),
+    date: "2026-12-01", direction: "he-ar"
+  };
+
+  const clean = STORE.sanitizeState(state);
+  assert.equal(clean.progress["word-fsrs"].fsrs["he-ar"].card.reps, 2);
+  assert.equal(clean.progress["word-fsrs"].fsrs["he-ar"].card.state, 3);
+  assert.equal(clean.progress["word-fsrs"].fsrs["ar-he"], undefined);
+  assert.equal(clean.progress["word-fsrs"].dueAt, undefined);
+  assert.equal(clean.progress["word-fsrs"].intervalDays, undefined);
+  assert.equal(clean.progress["word-fsrs"].repetitions, undefined);
+  assert.equal(clean.learningEvents["answer:review-1"].kind, "review-rating");
+  assert.equal(clean.learningEvents["answer:review-1"].rating, "easy");
+
+  const backup = STORE.exportBackup(clean);
+  const restored = STORE.validateBackup(backup);
+  assert.equal(restored.ok, true);
+  assert.equal(restored.state.progress["word-fsrs"].fsrs["he-ar"].card.reps, 2);
+  assert.equal(restored.state.progress["word-fsrs"].fsrs["he-ar"].card.state, 3);
+  assert.equal(restored.state.progress["word-fsrs"].dueAt, undefined);
+});

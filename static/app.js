@@ -107,10 +107,13 @@
     const correct = records.reduce((n, p) => n + (Number(p.correct) || 0), 0);
     return { attempted, correct, accuracy: attempted ? Math.round(correct / attempted * 100) : 0 };
   };
-  const dueWords = (source = allWords()) => source.filter((w) => {
-    const p = progressOf(w.id);
-    return p.dueAt && Number(p.dueAt) <= Date.now();
-  });
+  const dueWords = (source = allWords(), direction = (state.settings?.defaultMode === "ar-he" ? "ar-he" : "he-ar")) => {
+    const now = Date.now();
+    return source.filter((word) => {
+      const dueAt = window.MilaFSRS.getDueAt(progressOf(word.id), direction);
+      return dueAt > 0 && dueAt <= now;
+    });
+  };
   const weakWords = (source = allWords()) => source.filter((w) => {
     const p = progressOf(w.id);
     const a = Number(p.attempts) || 0;
@@ -608,6 +611,48 @@
       console.warn("Adaptive analytics unavailable:", error);
     }
     const directionLabels = { "he-ar": "من العبرية إلى العربية", "ar-he": "من العربية إلى العبرية" };
+    const sectionLabels = { adaptive: "التدريب التكيفي", studio: "مختبر التدريب", flashcards: "البطاقات التعليمية", review: "المراجعة" };
+    const scopeLabels = {
+      all: "كل المكتبة", stage: "مرحلة محددة", "selected-stages": "مراحل مختارة",
+      extra: "كلمات شخصية", weak: "الكلمات الضعيفة", due: "المراجعات المستحقة",
+      mistakes: "سجل الأخطاء", favorites: "المفضلة", new: "كلمات جديدة",
+      adaptive: "قائمة التدريب التكيفي"
+    };
+    const answerEvents = Object.values(state.learningEvents || {})
+      .filter(event => event && event.kind !== "review-rating" && typeof event.correct === "boolean")
+      .sort((a, b) => (Number(a.at) || 0) - (Number(b.at) || 0));
+    const reviewEvents = Object.values(state.learningEvents || {})
+      .filter(event => event?.kind === "review-rating");
+    const answerGroups = new Map();
+    for (const event of answerEvents) {
+      const scope = String(event.scope || "all");
+      const section = ["adaptive", "studio", "flashcards", "review"].includes(event.section)
+        ? event.section : event.source === "التدريب التكيفي" ? "adaptive" : ["due", "mistakes", "weak", "favorites"].includes(scope) ? "review" : "studio";
+      const mode = String(event.mode || event.direction || "غير محدد");
+      const key = section + "|" + scope + "|" + mode;
+      const group = answerGroups.get(key) || { section, scope, mode, attempts: 0, correct: 0, incorrect: 0 };
+      group.attempts += 1;
+      if (event.correct) group.correct += 1; else group.incorrect += 1;
+      answerGroups.set(key, group);
+    }
+    const answerGroupRows = [...answerGroups.values()]
+      .sort((a, b) => b.attempts - a.attempts)
+      .map(group => {
+        const accuracy = Math.round(group.correct / Math.max(1, group.attempts) * 100);
+        const modeLabel = directionLabels[group.mode] || ({
+          "typed-he-ar": "كتابة: عبري إلى عربي", "typed-ar-he": "كتابة: عربي إلى عبري",
+          "flashcards": "بطاقات تعليمية", "matching": "مطابقة",
+          "adaptive-he-ar": "تكيفي: عبري إلى عربي", "adaptive-ar-he": "تكيفي: عربي إلى عبري"
+        }[group.mode] || group.mode);
+        return `<tr><td>${esc(sectionLabels[group.section] || group.section)}</td><td>${esc(scopeLabels[group.scope] || group.scope)}</td><td>${esc(modeLabel)}</td><td>${group.attempts}</td><td>${group.correct}</td><td>${group.incorrect}</td><td>${accuracy}%</td></tr>`;
+      }).join("");
+    const recentAnswerRows = answerEvents.slice(-20).reverse().map(event => {
+      const word = wordMap().get(event.wordId);
+      const section = ["adaptive", "studio", "flashcards", "review"].includes(event.section)
+        ? event.section : event.source === "التدريب التكيفي" ? "adaptive" : "studio";
+      const direction = directionLabels[event.direction] || "اتجاه غير محدد";
+      return `<tr><td>${word ? esc(word.he) : esc(event.wordId)}</td><td>${esc(sectionLabels[section] || section)}</td><td>${esc(scopeLabels[event.scope] || event.scope || "كل المكتبة")}</td><td>${esc(direction)}</td><td><span class="badge ${event.correct ? "badge-green" : "badge-red"}">${event.correct ? "صحيحة" : "خاطئة"}</span></td><td>${formatDate(event.at)}</td></tr>`;
+    }).join("");
     const adaptiveDirectionCards = adaptive.directions.map(direction => {
       const topWords = direction.priorityWords.slice(0, 5);
       return `<section class="panel-card adaptive-analytics-direction" dir="rtl">
@@ -628,7 +673,16 @@
 
     $("appView").innerHTML = `
       ${pageHead("LEARNING ANALYTICS", "التحليلات والأداء", "راقب السلوك الفعلي للتعلم: الدقة، الكلمات الصعبة، التقدم المرحلي وسجل الجلسات.")}
-      <section class="stats-grid">${statCard("الإجابات",s.attempted,"✓","إجمالي المحاولات")}${statCard("الدقة",s.accuracy+"%","◎","المجموع الحالي")}${statCard("الكلمات المتقنة",s.mastered,"✦","معلّمة كمتقنة")}${statCard("جلسات التدريب",s.sessions,"◷","جلسات مكتملة")}</section>
+      <section class="stats-grid">${statCard("الإجابات",s.attempted,"✓","كل الأقسام بما فيها التدريب التكيفي")}${statCard("الدقة",s.accuracy+"%","◎","الإجابات التعليمية الصحيحة من الإجمالي")}${statCard("الكلمات المتقنة",s.mastered,"✦","معلّمة كمتقنة")}${statCard("جلسات التدريب",s.sessions,"◷","كل الجلسات المكتملة بما فيها التكيفية")}</section>
+      <section class="panel-card" style="margin-bottom:16px" dir="rtl">
+        <div class="panel-heading"><div><h2>توزيع الإجابات حسب أقسام الموقع</h2><p>الإجمالي أعلى الصفحة تراكمي لكل الأقسام. التفصيل التالي مبني على سجل آخر ${Object.keys(state.learningEvents || {}).length} أحداث محفوظة؛ لا يضاعف إجابات التدريب التكيفي.</p></div><span class="badge badge-gold">ALL SECTIONS</span></div>
+        <div class="table-wrap"><table class="data-table"><thead><tr><th>القسم</th><th>نطاق الكلمات</th><th>النمط / الاتجاه</th><th>المحاولات</th><th>صحيحة</th><th>خاطئة</th><th>الدقة</th></tr></thead><tbody>${answerGroupRows || '<tr><td colspan="7">لا توجد إجابات مسجلة في سجل التفاصيل بعد.</td></tr>'}</tbody></table></div>
+        <p class="helper-note" style="margin-top:10px">تقييمات Again / Hard / Good / Easy الخاصة بموعد المراجعة ليست إجابات اختبار، ولذلك تُعرض منفصلة: ${reviewEvents.length} تقييمًا محفوظًا.</p>
+      </section>
+      <section class="panel-card" style="margin-bottom:16px" dir="rtl">
+        <div class="panel-heading"><div><h2>آخر الإجابات المسجلة</h2><p>من جميع أقسام الموقع، بما فيها التدريب التكيفي والبطاقات التعليمية.</p></div><span class="badge badge-neutral">${Math.min(20, answerEvents.length)} / ${answerEvents.length}</span></div>
+        <div class="table-wrap"><table class="data-table"><thead><tr><th>الكلمة</th><th>القسم</th><th>نطاق الكلمات</th><th>الاتجاه</th><th>النتيجة</th><th>التاريخ</th></tr></thead><tbody>${recentAnswerRows || '<tr><td colspan="6">لا توجد إجابات محفوظة بعد.</td></tr>'}</tbody></table></div>
+      </section>
       <div class="analytics-grid">
         <section class="panel-card"><div class="panel-heading"><div><h2>دقة آخر الجلسات</h2><p>آخر 7 جلسات محفوظة، من جميع أوضاع التدريب</p></div><span class="badge badge-gold">TREND</span></div>
           ${recent.length ? '<div class="chart-bars">' + bars + '</div>' : emptyState("▥","لا توجد بيانات بعد","أكمل جلسات التدريب لعرض منحنى الدقة.")}
@@ -737,35 +791,67 @@
   function recordAnswer(wordId, correct, selectedWordId = null, source = null, eventId = null, metadata = null) {
     const ledgerKey = eventId ? "answer:" + String(eventId).slice(0, 180) : "";
     if (ledgerKey && state.adaptiveEventIds?.[ledgerKey]) return progressOf(wordId);
+
     const previous = progressOf(wordId);
-    const now = Date.now();
+    const now = Number(metadata?.at) > 0 ? Number(metadata.at) : Date.now();
+    const scheduleOnly = metadata?.scheduleOnly === true;
+    const sessionDirection = ui.session?.direction ||
+      (state.settings?.defaultMode === "ar-he" ? "ar-he" : "he-ar");
+    const direction = metadata?.direction === "he-ar" || metadata?.direction === "ar-he"
+      ? metadata.direction
+      : (sessionDirection === "ar-he" ? "ar-he" : "he-ar");
+    const requestedRating = ["again", "hard", "good", "easy"].includes(metadata?.rating)
+      ? metadata.rating
+      : correct ? "good" : "again";
+    const fsrsState = window.MilaFSRS.reviewCardState(
+      previous.fsrs?.[direction] || null,
+      wordId,
+      direction,
+      requestedRating,
+      now
+    );
     const next = {
       ...previous,
-      attempts: (Number(previous.attempts) || 0) + 1,
-      correct: (Number(previous.correct) || 0) + (correct ? 1 : 0),
-      incorrect: (Number(previous.incorrect) || 0) + (correct ? 0 : 1),
-      mistakes: (Number(previous.mistakes) || 0) + (correct ? 0 : 1),
-      consecutiveCorrect: correct ? (Number(previous.consecutiveCorrect) || 0) + 1 : 0,
-      lastAnswerAt: now
+      fsrs: { ...(previous.fsrs || {}), [direction]: fsrsState }
     };
-    const schedule = ENGINE.scheduleReview(previous, correct ? "good" : "again", now);
-    Object.assign(next, schedule);
-    if (correct && next.repetitions >= 3 && next.intervalDays >= 6) next.mastered = true;
+
+    if (!scheduleOnly) {
+      next.attempts = (Number(previous.attempts) || 0) + 1;
+      next.correct = (Number(previous.correct) || 0) + (correct ? 1 : 0);
+      next.incorrect = (Number(previous.incorrect) || 0) + (correct ? 0 : 1);
+      next.mistakes = (Number(previous.mistakes) || 0) + (correct ? 0 : 1);
+      next.consecutiveCorrect = correct ? (Number(previous.consecutiveCorrect) || 0) + 1 : 0;
+      next.lastAnswerAt = now;
+      if (correct && fsrsState.card.reps >= 3 && fsrsState.card.scheduledDays >= 6) {
+        next.mastered = true;
+      }
+    }
     state.progress[wordId] = next;
+
     if (ledgerKey) {
       if (!state.adaptiveEventIds || typeof state.adaptiveEventIds !== "object") state.adaptiveEventIds = {};
       if (!state.learningEvents || typeof state.learningEvents !== "object") state.learningEvents = {};
-      const eventAt = Number(metadata?.at) > 0 ? Number(metadata.at) : now;
-      state.adaptiveEventIds[ledgerKey] = eventAt;
+      state.adaptiveEventIds[ledgerKey] = now;
       state.learningEvents[ledgerKey] = {
         eventId: String(eventId).slice(0, 180),
         wordId: String(wordId).slice(0, 120),
+        kind: scheduleOnly ? "review-rating" : "answer",
+        rating: requestedRating,
         correct: Boolean(correct),
         selectedWordId: selectedWordId ? String(selectedWordId).slice(0, 120) : null,
         source: String(source || ui.session?.title || "جلسة تدريب").slice(0, 100),
-        at: eventAt,
-        date: localDate(new Date(eventAt)),
-        direction: metadata?.direction === "he-ar" || metadata?.direction === "ar-he" ? metadata.direction : null
+        at: now,
+        date: localDate(new Date(now)),
+        direction,
+        section: ["adaptive", "studio", "flashcards", "review"].includes(metadata?.section)
+          ? metadata.section
+          : scheduleOnly ? "review"
+            : (source === "التدريب التكيفي" ? "adaptive"
+              : ui.session?.mode === "flashcards" ? "flashcards"
+                : ["due", "mistakes", "weak", "favorites"].includes(ui.session?.config?.source) ? "review" : "studio"),
+        mode: String(metadata?.mode || ui.session?.mode || (source === "التدريب التكيفي" ? "adaptive-" + direction : direction)).slice(0, 40),
+        scope: String(metadata?.scope || ui.session?.config?.source || (source === "التدريب التكيفي" ? "adaptive" : "all")).slice(0, 40),
+        sessionId: String(metadata?.sessionId || ui.session?.id || "").slice(0, 120) || null
       };
       const eventIds = Object.keys(state.adaptiveEventIds);
       if (eventIds.length > ADAPTIVE_EVENT_LIMIT) {
@@ -776,11 +862,12 @@
         }
       }
     }
-    if (!correct) {
+
+    if (!scheduleOnly && !correct) {
       state.mistakes.push({ id: uid(), wordId, selectedWordId, createdAt: now, source: source || ui.session?.title || "جلسة تدريب" });
       if (state.mistakes.length > 500) state.mistakes.splice(0, state.mistakes.length - 500);
     }
-    updateDailyStreak();
+    if (!scheduleOnly) updateDailyStreak();
     return next;
   }
 
@@ -813,7 +900,11 @@
     const previousMistakes = state.mistakes.slice();
     const previousAdaptiveEventIds = { ...state.adaptiveEventIds };
     const previousLearningEvents = { ...(state.learningEvents || {}) };
-    recordAnswer(wordId, event.correct, null, "التدريب التكيفي", eventId, { direction: event.direction, at: event.at });
+    recordAnswer(wordId, event.correct, null, "التدريب التكيفي", eventId, {
+      direction: event.direction, at: event.at, section: "adaptive",
+      mode: "adaptive-" + (event.direction === "ar-he" ? "ar-he" : "he-ar"),
+      scope: "adaptive", sessionId: event.sessionId
+    });
     rememberAdaptiveEvent(ledgerKey);
     if (!persist()) {
       if (previousProgress) state.progress[wordId] = previousProgress; else delete state.progress[wordId];
@@ -926,9 +1017,26 @@
   });
 
   function setReviewRating(wordId, rating) {
-    const previous = progressOf(wordId);
-    state.progress[wordId] = { ...previous, ...ENGINE.scheduleReview(previous, rating, Date.now()) };
-    persist();
+    if (!["again", "hard", "good", "easy"].includes(rating)) return;
+    const checkpoint = captureLearningCheckpoint([wordId]);
+    const direction = window.MilaFSRS.preferredDirection(
+      progressOf(wordId),
+      state.settings?.defaultMode === "ar-he" ? "ar-he" : "he-ar",
+      Date.now()
+    );
+    recordAnswer(
+      wordId,
+      rating !== "again",
+      null,
+      "تقييم المراجعة",
+      createAnswerEventId("manual-review", uid(), wordId),
+      { rating, direction, scheduleOnly: true }
+    );
+    if (!persist()) {
+      restoreLearningCheckpoint(checkpoint);
+      toast("تعذر حفظ موعد المراجعة. لم يتغير تقدمك.", "error");
+      return;
+    }
     toast("تم تحديث موعد المراجعة.");
     if (ui.view === "session") renderSession(); else render();
   }
@@ -939,7 +1047,9 @@
       return;
     }
     const mode = config.mode || "he-ar";
-    const engineMode = mode === "ar-he" || mode === "typed-ar-he" ? "ar-he" : "he-ar";
+    const defaultDirection = state.settings?.defaultMode === "ar-he" ? "ar-he" : "he-ar";
+    const engineMode = mode === "ar-he" || mode === "typed-ar-he" ? "ar-he"
+      : mode === "he-ar" || mode === "typed-he-ar" ? "he-ar" : defaultDirection;
     const pool = config.distractorPool || allWords();
     const difficulty = config.difficulty || "medium";
     const adaptiveOptions = difficulty === "easy" ? 2 : difficulty === "medium" ? 3 : difficulty === "hard" ? 5 : difficulty === "adaptive" ? 3 : Number(config.optionCount) || 4;
@@ -984,6 +1094,7 @@
       questions: sessionData.questions,
       targetIds,
       mode,
+      direction: engineMode,
       difficulty,
       results: [],
       current: 0,
@@ -1010,6 +1121,13 @@
   function startStudioSession(config = ui.studioDraft) {
     const source = config.source || "all";
     let targets = selectWordsForSource(source, config.stageId);
+    if (source === "due") {
+      const selectedMode = config.mode || state.settings?.defaultMode || "he-ar";
+      const direction = selectedMode === "ar-he" || selectedMode === "typed-ar-he" ? "ar-he"
+        : selectedMode === "he-ar" || selectedMode === "typed-he-ar" ? "he-ar"
+          : (state.settings?.defaultMode === "ar-he" ? "ar-he" : "he-ar");
+      targets = dueWords(allWords(), direction);
+    }
     if (source === "stage") {
       targets = stageWords(config.stageId || ui.stageId || CATALOG.stages[0]?.id);
     }
@@ -1276,9 +1394,14 @@
     session.answered = true;
     session.feedbackVisible = true;
     session.results[session.current] = { correct: good, targetWordId: q.targetWordId, correctWordId: q.targetWordId };
-    recordAnswer(q.targetWordId, good, null, null, createAnswerEventId(session.id, session.current, q.targetWordId));
-    const p = progressOf(q.targetWordId);
-    state.progress[q.targetWordId] = { ...p, ...ENGINE.scheduleReview(p, rating, Date.now()) };
+    recordAnswer(
+      q.targetWordId,
+      good,
+      null,
+      null,
+      createAnswerEventId(session.id, session.current, q.targetWordId),
+      { rating }
+    );
     if (!persist()) {
       restoreLearningCheckpoint(checkpoint);
       renderSession();
@@ -1788,8 +1911,18 @@
   }
 
   function registerPwa() {
-    if(!("serviceWorker" in navigator))return;
-    window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js",{scope:"/"}).catch(()=>{}),{once:true});
+    if (!("serviceWorker" in navigator)) return;
+    const register = () => {
+      navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch((error) => {
+        console.warn("Service worker registration failed:", error);
+        window.MilaErrorMonitor?.captureException?.(error, {
+          area: "pwa",
+          action: "register-service-worker"
+        });
+      });
+    };
+    if (document.readyState === "complete") register();
+    else window.addEventListener("load", register, { once: true });
   }
 
   function initialize() {

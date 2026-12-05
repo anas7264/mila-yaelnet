@@ -124,10 +124,92 @@
     return state;
   }
 
+  function fsrsIsoDate(value) {
+    if (value === null || value === undefined || value === "") return null;
+    const date = value instanceof Date ? new Date(value.getTime()) : new Date(value);
+    return Number.isFinite(date.getTime()) ? date.toISOString() : null;
+  }
+
+  function sanitizeFSRSState(raw, wordId, direction, allowWordIdRemap = false) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw) || raw.version !== 1 ||
+        raw.direction !== direction || typeof raw.wordId !== "string" ||
+        (!allowWordIdRemap && raw.wordId !== wordId) ||
+        !raw.card || typeof raw.card !== "object" || Array.isArray(raw.card)) return null;
+
+    const source = raw.card;
+    const dueAt = fsrsIsoDate(source.dueAt);
+    const lastReviewAt = source.lastReviewAt == null ? null : fsrsIsoDate(source.lastReviewAt);
+    const numeric = ["stabilityFast", "stability", "difficulty", "reps", "lapses", "scheduledDays", "state"];
+    const scheduleStatus = ["new", "learning", "review"].includes(source.scheduleStatus)
+      ? source.scheduleStatus : null;
+    if (!dueAt || (source.lastReviewAt != null && !lastReviewAt) ||
+        typeof source.cardId !== "string" && typeof source.cardId !== "number" ||
+        (!allowWordIdRemap && String(source.cardId) !== wordId + "::" + direction) ||
+        !scheduleStatus || numeric.some(key => !Number.isFinite(Number(source[key]))) ||
+        !Number.isInteger(Number(source.state)) || Number(source.state) < 0 || Number(source.state) > 3 ||
+        ["stabilityFast", "stability", "difficulty", "reps", "lapses", "scheduledDays"]
+          .some(key => Number(source[key]) < 0)) return null;
+
+    const card = {
+      cardId: allowWordIdRemap ? wordId + "::" + direction : String(source.cardId),
+      dueAt,
+      lastReviewAt,
+      stabilityFast: Math.max(0, Number(source.stabilityFast)),
+      stability: Math.max(0, Number(source.stability)),
+      difficulty: Math.max(0, Number(source.difficulty)),
+      reps: Math.max(0, Math.floor(Number(source.reps))),
+      lapses: Math.max(0, Math.floor(Number(source.lapses))),
+      scheduledDays: Math.max(0, Number(source.scheduledDays)),
+      state: Number(source.state),
+      scheduleStatus
+    };
+    if (source.learningStep !== undefined && source.learningStep !== null) {
+      if (!Number.isFinite(Number(source.learningStep))) return null;
+      card.learningStep = Math.max(0, Math.floor(Number(source.learningStep)));
+    }
+    return { version: 1, wordId, direction, ...(raw.legacyDueOnly === true ? { legacyDueOnly: true } : {}), card };
+  }
+
+  function sanitizeFSRSProgress(raw, wordId, allowWordIdRemap = false) {
+    const result = {};
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return result;
+    for (const direction of ["he-ar", "ar-he"]) {
+      const state = sanitizeFSRSState(raw[direction], wordId, direction, allowWordIdRemap);
+      if (state) result[direction] = state;
+    }
+    return result;
+  }
+
+  function createLegacyDueCard(wordId, direction, dueAt) {
+    const due = Number(dueAt);
+    if (!Number.isFinite(due) || due <= 0 || !Number.isFinite(new Date(due).getTime()) ||
+        !["he-ar", "ar-he"].includes(direction)) return null;
+    return {
+      version: 1,
+      wordId,
+      direction,
+      legacyDueOnly: true,
+      card: {
+        cardId: wordId + "::" + direction,
+        dueAt: new Date(due).toISOString(),
+        lastReviewAt: null,
+        stabilityFast: 0,
+        stability: 0,
+        difficulty: 0,
+        reps: 0,
+        lapses: 0,
+        scheduledDays: 0,
+        state: 0,
+        scheduleStatus: "new"
+      }
+    };
+  }
+
   function sanitizeState(raw) {
     const base = createDefaultState();
     if (!raw || typeof raw !== "object" || Array.isArray(raw) || raw.version !== 3) return null;
     const progress = raw.progress && typeof raw.progress === "object" && !Array.isArray(raw.progress) ? raw.progress : {};
+    const legacyDirection = raw.settings?.defaultMode === "ar-he" ? "ar-he" : "he-ar";
     const cleanedProgress = Object.create(null);
     for (const [id, item] of Object.entries(progress).slice(0, 10000)) {
       if (!id || ["__proto__", "constructor", "prototype"].includes(id) || !item || typeof item !== "object" || Array.isArray(item)) continue;
@@ -136,15 +218,18 @@
         correct: Math.min(1000000, Math.max(0, Number(item.correct) || 0)),
         incorrect: Math.min(1000000, Math.max(0, Number(item.incorrect) || 0)),
         mistakes: Math.min(1000000, Math.max(0, Number(item.mistakes) || 0)),
+        consecutiveCorrect: Math.min(1000000, Math.max(0, Number(item.consecutiveCorrect) || 0)),
+        lastAnswerAt: Math.max(0, Number(item.lastAnswerAt) || 0),
         favorite: Boolean(item.favorite),
         mastered: Boolean(item.mastered),
-        dueAt: Number.isFinite(Number(item.dueAt)) ? Number(item.dueAt) : 0,
-        intervalDays: Math.min(36500, Math.max(0, Number(item.intervalDays) || 0)),
-        repetitions: Math.min(1000000, Math.max(0, Number(item.repetitions) || 0)),
-        ease: Math.min(3, Math.max(1.3, Number(item.ease) || 2.3)),
-        lapses: Math.max(0, Number(item.lapses) || 0),
-        lastReviewedAt: Math.max(0, Number(item.lastReviewedAt) || 0),
-        lastAnswerAt: Math.max(0, Number(item.lastAnswerAt) || 0)
+        fsrs: (() => {
+          const cards = sanitizeFSRSProgress(item.fsrs, id);
+          if (!Object.keys(cards).length) {
+            const legacyCard = createLegacyDueCard(id, legacyDirection, item.dueAt);
+            if (legacyCard) cards[legacyDirection] = legacyCard;
+          }
+          return cards;
+        })()
       };
     }
     const settings = raw.settings && typeof raw.settings === "object" && !Array.isArray(raw.settings) ? raw.settings : {};
@@ -210,12 +295,20 @@
         learningEvents[id] = {
           eventId: String(item.eventId || id.slice(7)).slice(0, 180),
           wordId: item.wordId,
+          kind: item.kind === "review-rating" ? "review-rating" : "answer",
+          rating: ["again", "hard", "good", "easy"].includes(item.rating) ? item.rating : null,
           correct: item.correct,
           selectedWordId: typeof item.selectedWordId === "string" ? item.selectedWordId.slice(0, 120) : null,
           source: typeof item.source === "string" ? item.source.slice(0, 100) : "",
           at: Math.max(0, Number(item.at) || 0),
           date: typeof item.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(item.date) ? item.date : "",
-          direction: item.direction === "he-ar" || item.direction === "ar-he" ? item.direction : null
+          direction: item.direction === "he-ar" || item.direction === "ar-he" ? item.direction : null,
+          section: ["adaptive", "studio", "flashcards", "review"].includes(item.section)
+            ? item.section
+            : (item.source === "التدريب التكيفي" ? "adaptive" : item.kind === "review-rating" ? "review" : "studio"),
+          mode: typeof item.mode === "string" ? item.mode.slice(0, 40) : "",
+          scope: typeof item.scope === "string" ? item.scope.slice(0, 40) : "",
+          sessionId: typeof item.sessionId === "string" ? item.sessionId.slice(0, 120) : null
         };
       }
     }
@@ -282,29 +375,41 @@
       .toLocaleLowerCase("he");
   }
 
-  function mergeProgressWithoutDoubleCounting(...records) {
+  function mergeProgressWithoutDoubleCounting(wordId, legacyDirection = "he-ar", ...records) {
     const valid = records.filter((item) => item && typeof item === "object" && !Array.isArray(item));
     if (!valid.length) return null;
     const latest = valid.reduce((winner, item) => {
-      const winnerAt = Math.max(Number(winner?.lastReviewedAt) || 0, Number(winner?.lastAnswerAt) || 0);
-      const itemAt = Math.max(Number(item?.lastReviewedAt) || 0, Number(item?.lastAnswerAt) || 0);
+      const winnerAt = Number(winner?.lastAnswerAt) || 0;
+      const itemAt = Number(item?.lastAnswerAt) || 0;
       return itemAt >= winnerAt ? item : winner;
     }, valid[0]);
-    const positiveDueDates = valid.map(item => Number(item.dueAt) || 0).filter(value => value > 0);
+    const fsrs = {};
+    for (const direction of ["he-ar", "ar-he"]) {
+      const candidates = valid
+        .map(item => sanitizeFSRSState(item?.fsrs?.[direction], wordId, direction, true) ||
+          (direction === legacyDirection ? createLegacyDueCard(wordId, direction, item?.dueAt) : null))
+        .filter(Boolean);
+      if (!candidates.length) continue;
+      candidates.sort((a, b) => {
+        const aHasHistory = !a.legacyDueOnly && (a.card.reps > 0 || Boolean(a.card.lastReviewAt));
+        const bHasHistory = !b.legacyDueOnly && (b.card.reps > 0 || Boolean(b.card.lastReviewAt));
+        if (aHasHistory !== bHasHistory) return aHasHistory ? -1 : 1;
+        const aAt = Date.parse(a.card.lastReviewAt || a.card.dueAt) || 0;
+        const bAt = Date.parse(b.card.lastReviewAt || b.card.dueAt) || 0;
+        return bAt - aAt;
+      });
+      fsrs[direction] = candidates[0];
+    }
     return {
       attempts: Math.max(0, ...valid.map(item => Number(item.attempts) || 0)),
       correct: Math.max(0, ...valid.map(item => Number(item.correct) || 0)),
       incorrect: Math.max(0, ...valid.map(item => Number(item.incorrect) || 0)),
       mistakes: Math.max(0, ...valid.map(item => Number(item.mistakes) || Number(item.incorrect) || 0)),
+      consecutiveCorrect: Number(latest.consecutiveCorrect) || 0,
+      lastAnswerAt: Math.max(0, ...valid.map(item => Number(item.lastAnswerAt) || 0)),
       favorite: valid.some(item => Boolean(item.favorite)),
       mastered: Boolean(latest.mastered),
-      dueAt: positiveDueDates.length ? Math.min(...positiveDueDates) : 0,
-      intervalDays: Math.max(0, ...valid.map(item => Number(item.intervalDays) || 0)),
-      repetitions: Math.max(0, ...valid.map(item => Number(item.repetitions) || 0)),
-      ease: Number(latest.ease) || Math.max(1.3, ...valid.map(item => Number(item.ease) || 2.3)),
-      lapses: Math.max(0, ...valid.map(item => Number(item.lapses) || 0)),
-      lastReviewedAt: Math.max(0, ...valid.map(item => Number(item.lastReviewedAt) || 0)),
-      lastAnswerAt: Math.max(0, ...valid.map(item => Number(item.lastAnswerAt) || 0))
+      fsrs
     };
   }
 
@@ -353,6 +458,8 @@
       const currentTargetProgress = next.progress[targetId];
       if (oldAcademicProgress || mainAcademicProgress || currentTargetProgress) {
         const merged = mergeProgressWithoutDoubleCounting(
+          targetId,
+          next.settings?.defaultMode === "ar-he" ? "ar-he" : "he-ar",
           currentTargetProgress,
           mainAcademicProgress,
           oldAcademicProgress
@@ -364,6 +471,14 @@
       migratedTargets.add(targetId);
     }
 
+    next.learningEvents = Object.fromEntries(Object.entries(next.learningEvents || {}).map(([key, event]) => [
+      key,
+      {
+        ...event,
+        wordId: idMap.get(event.wordId) || event.wordId,
+        selectedWordId: event.selectedWordId ? (idMap.get(event.selectedWordId) || event.selectedWordId) : null
+      }
+    ]));
     next.mistakes = next.mistakes.map(item => ({
       ...item,
       wordId: idMap.get(item.wordId) || item.wordId,

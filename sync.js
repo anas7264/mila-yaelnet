@@ -1,7 +1,7 @@
 import{createSnapshot,hasSnapshotEntries,isSameSnapshot,isSnapshot,isInternalStorageKey,createSupabaseLoader,createTimeoutFetch,createStatusController,createRealtimeRetryManager,createNetworkLifecycle,withTimeout,createPendingMutation,normalizePendingMutation,isDifferentAccount,hasMeaningfulLearningData}from'./sync-core.mjs?v=9';
 
 import{buildEmailRedirect,isExpiredConfirmation}from'./sync-settings-core.mjs?v=3';
-import{mergeSnapshots}from'./sync-merge-core.mjs?v=4';
+import{mergeSnapshots}from'./sync-merge-core.mjs?v=6';
 const C=window.__MILA_SYNC_CONFIG__||{},P='__mila_sync_',META=P+'meta_v1',PENDING=P+'pending_v1',ACCOUNT_BACKUP_PREFIX=P+'account_backup_v1_',$=id=>document.getElementById(id),parse=s=>{try{return JSON.parse(s)}catch{return null}},uuid=()=>crypto.randomUUID();
 const card$=id=>card.querySelector('#'+id);
 const statusController=createStatusController(()=>card$('mila-sync-status'));
@@ -61,7 +61,7 @@ const autoMerge=async(local,cloud,cloudRevision,baseOverride=null,attempt=0)=>{
 if(hasActiveLearningSession())return deferCloudUpdate(cloud,cloudRevision);
 const storedBase=meta().baseline;
 const base=isSnapshot(baseOverride)?baseOverride:(isSnapshot(storedBase)?storedBase:createSnapshot([]));
-const merged=mergeSnapshots(base,local,cloud,{scheduleReview:window.VocabularyQuizEngine?.scheduleReview});
+const merged=mergeSnapshots(base,local,cloud,{reviewFSRS:window.MilaFSRS?.reviewCardState});
 if(!merged.ok){showConflict(local,cloud,cloudRevision);status('تعذر الدمج التلقائي الآمن لبعض الحقول القديمة أو المتعارضة. لم نستبدل أي بيانات؛ اختر النسخة المعتمدة أو أعد المحاولة بعد مراجعة التعارض.','conflict');return false}
 const mutation=makeMutation(merged.snapshot,cloudRevision,uuid());
 const previousPending=pending;
