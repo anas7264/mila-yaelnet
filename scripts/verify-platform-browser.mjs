@@ -105,10 +105,10 @@ try {
     }
     const launch = page.locator('#appView [data-action="practice-stage-source"][data-stage-id="' + stageId + '"]:not([data-source])').first();
     await launch.click();
-    await page.locator("#appView .session-footnote").waitFor();
+    await page.locator("#appView .session-footnote").first().waitFor();
     await page.locator("#appView .question-prompt").waitFor();
 
-    const sessionLabel = await page.locator("#appView .session-footnote").innerText();
+    const sessionLabel = await page.locator("#appView .session-footnote").first().innerText();
     assert.match(sessionLabel, /مرحلة محددة/, "stage quiz must identify its stage-scoped source");
 
     const prompt = (await page.locator("#appView .question-prompt").first().innerText()).trim();
