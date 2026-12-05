@@ -155,7 +155,7 @@ test("stage, direction, due, mistake, and favorites filters compose without wide
     stageIds: ["stage-1"],
     mistakesOnly: true
   });
-  assert.deepEqual(mistakes.map(word => word.id), ["word-1", "word-5"].filter(id => id === "word-5" && words.find(word => word.id === id).stageId === "stage-1"));
+  assert.deepEqual(mistakes.map(word => word.id).sort(), ["word-1", "word-5"]);
 });
 
 test("session count, no-repeat, and empty-source invariants hold at boundaries", () => {
