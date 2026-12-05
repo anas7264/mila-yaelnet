@@ -135,3 +135,42 @@ test("main backups preserve directional FSRS state and discard legacy scheduler 
   assert.equal(restored.state.progress["word-fsrs"].fsrs["he-ar"].card.state, 3);
   assert.equal(restored.state.progress["word-fsrs"].dueAt, undefined);
 });
+
+
+test("legacy due date is migrated even when only the reverse-direction FSRS card exists", () => {
+  const state = STORE.createDefaultState();
+  const legacyDueAt = Date.parse("2026-12-01T10:00:00.000Z");
+  state.settings.defaultMode = "he-ar";
+  state.progress["word-mixed"] = {
+    attempts: 2,
+    correct: 1,
+    incorrect: 1,
+    dueAt: legacyDueAt,
+    fsrs: {
+      "ar-he": {
+        version: 1,
+        wordId: "word-mixed",
+        direction: "ar-he",
+        card: {
+          cardId: "word-mixed::ar-he",
+          dueAt: "2026-12-03T10:00:00.000Z",
+          lastReviewAt: "2026-12-02T10:00:00.000Z",
+          stabilityFast: 1,
+          stability: 1,
+          difficulty: 5,
+          reps: 1,
+          lapses: 0,
+          scheduledDays: 1,
+          state: 2,
+          scheduleStatus: "review"
+        }
+      }
+    }
+  };
+
+  const clean = STORE.sanitizeState(state);
+  const progress = clean.progress["word-mixed"];
+  assert.equal(progress.fsrs["ar-he"].card.reps, 1);
+  assert.equal(progress.fsrs["he-ar"].legacyDueOnly, true);
+  assert.equal(progress.fsrs["he-ar"].card.dueAt, new Date(legacyDueAt).toISOString());
+});
