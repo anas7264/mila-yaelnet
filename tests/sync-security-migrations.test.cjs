@@ -42,7 +42,7 @@ test("private-schema default privileges stay closed to public API roles", () => 
 
 
 test("private functions do not inherit PostgreSQL PUBLIC EXECUTE by default", () => {
-  const sql = readMigration("20261205120500_close_public_default_function_execute.sql");
+  const sql = readMigration("20261205120516_close_public_default_function_execute.sql");
   assert.match(sql, /alter default privileges for role postgres\\s+revoke execute on functions from public/i);
   assert.match(sql, /alter default privileges for role postgres in schema private\\s+revoke execute on functions from anon, authenticated/i);
 });
