@@ -65,6 +65,7 @@ const merged=mergeSnapshots(base,local,cloud,{reviewFSRS:window.MilaFSRS?.review
 if(!merged.ok){showConflict(local,cloud,cloudRevision);status('تعذر الدمج التلقائي الآمن لبعض الحقول القديمة أو المتعارضة. لم نستبدل أي بيانات؛ اختر النسخة المعتمدة أو أعد المحاولة بعد مراجعة التعارض.','conflict');return false}
 const mutation=makeMutation(merged.snapshot,cloudRevision,uuid());
 const previousPending=pending;
+const previousPendingRaw=localStorage.getItem(PENDING);
 try{
 pending=mutation;
 localStorage.setItem(PENDING,JSON.stringify(mutation));
@@ -72,7 +73,10 @@ apply(merged.snapshot);
 notifyLearningStateApplied();
 }catch(error){
 pending=previousPending;
-try{localStorage.removeItem(PENDING)}catch{}
+try{
+localStorage.removeItem(PENDING);
+if(previousPendingRaw!==null)localStorage.setItem(PENDING,previousPendingRaw);
+}catch{}
 showConflict(local,cloud,cloudRevision);
 status('تعذر تطبيق الدمج محليًا؛ احتفظنا بالنسخة السابقة. '+(error?.message||''),'error');
 return false;
