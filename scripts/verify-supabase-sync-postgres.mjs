@@ -19,10 +19,10 @@ async function setSubject(subject) {
   await client.query("select set_config('request.jwt.claim.sub', $1, true)", [subject]);
 }
 
-async function callSync(state, expectedRevision, mutationId, deviceId, connection = client) {
+async function callSync(state, expectedRevision, mutationId, deviceId, connection = client, schemaVersion = 1) {
   const { rows } = await connection.query(
     "select public.sync_learning_state($1::jsonb, $2::bigint, $3::uuid, $4::uuid, $5::integer) as result",
-    [JSON.stringify(state), expectedRevision, mutationId, deviceId, 1]
+    [JSON.stringify(state), expectedRevision, mutationId, deviceId, schemaVersion]
   );
   return rows[0].result;
 }
@@ -163,6 +163,32 @@ try {
   assert.equal(stale.status, "conflict");
   assert.equal(Number(stale.revision), 1);
   assert.deepEqual(stale.state, payloadA);
+
+  // Reject malformed or abusive RPC arguments before changing the learner row.
+  async function assertInvalidSyncInput(state, expectedRevision, mutationId, schemaVersion = 1) {
+    await client.query("savepoint invalid_sync_input");
+    await expectSqlState(
+      callSync(state, expectedRevision, mutationId, DEVICE_A, client, schemaVersion),
+      "22023",
+      "invalid sync input must be rejected"
+    );
+    await client.query("rollback to savepoint invalid_sync_input");
+  }
+
+  await assertInvalidSyncInput(null, 1, MUTATION_B);
+  await assertInvalidSyncInput([], 1, MUTATION_B);
+  await assertInvalidSyncInput({ version: 3 }, -1, MUTATION_B);
+  await assertInvalidSyncInput({ version: 3 }, null, MUTATION_B);
+  await assertInvalidSyncInput({ version: 3 }, 1, null);
+  await assertInvalidSyncInput({ version: 3 }, 1, MUTATION_B, 0);
+  await assertInvalidSyncInput({ version: 3, oversized: "x".repeat(2_100_000) }, 1, MUTATION_B);
+
+  const { rows: unchangedAfterInvalidInputs } = await client.query(
+    "select revision, state from public.learning_state where user_id = $1",
+    [USER_A]
+  );
+  assert.equal(Number(unchangedAfterInvalidInputs[0].revision), 1);
+  assert.deepEqual(unchangedAfterInvalidInputs[0].state, payloadA);
 
   await client.query("savepoint direct_write_denial");
   await expectSqlState(
