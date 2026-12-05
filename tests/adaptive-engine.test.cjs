@@ -57,6 +57,11 @@ function createFakeFSRS() {
       })).filter(item => Number.isFinite(item.dueAt) && item.dueAt <= Number(now))
         .sort((a, b) => a.dueAt - b.dueAt);
       return due[0]?.direction || (preferred === "ar-he" ? "ar-he" : "he-ar");
+    },
+    directionForMode(mode, fallback = "he-ar") {
+      if (mode === "ar-he" || mode === "typed-ar-he") return "ar-he";
+      if (mode === "he-ar" || mode === "typed-he-ar") return "he-ar";
+      return fallback === "ar-he" ? "ar-he" : "he-ar";
     }
   };
 }
