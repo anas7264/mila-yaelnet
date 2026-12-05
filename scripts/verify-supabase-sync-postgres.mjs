@@ -47,6 +47,9 @@ try {
     create schema auth;
     create schema private authorization postgres;
 
+    alter default privileges for role postgres in schema public
+      grant execute on functions to anon, authenticated, service_role;
+
     create table auth.users (id uuid primary key);
 
     create or replace function auth.uid()
@@ -99,8 +102,13 @@ try {
     new URL("../supabase/migrations/20261205113601_harden_private_schema_default_privileges.sql", import.meta.url),
     "utf8"
   );
+  const closePublicExecuteMigration = await readFile(
+    new URL("../supabase/migrations/20261205120500_close_public_default_function_execute.sql", import.meta.url),
+    "utf8"
+  );
   await client.query(syncMigration);
   await client.query(defaultPrivilegesMigration);
+  await client.query(closePublicExecuteMigration);
 
   const { rows: aclRows } = await client.query(`
     select
@@ -191,22 +199,29 @@ try {
   await client.query(`
     create table private.qa_default_privilege_probe(id integer);
     create function private.qa_default_function_probe()
-    returns integer language sql as $$ select 1 $$;
+    returns integer language sql as $ select 1 $;
+    create function public.qa_default_function_probe()
+    returns integer language sql as $ select 1 $;
   `);
   const { rows: defaultRows } = await client.query(`
     select
       has_table_privilege('anon', 'private.qa_default_privilege_probe', 'SELECT') as anon_table_read,
       has_table_privilege('authenticated', 'private.qa_default_privilege_probe', 'SELECT') as auth_table_read,
       has_function_privilege('anon', 'private.qa_default_function_probe()', 'EXECUTE') as anon_function_execute,
-      has_function_privilege('authenticated', 'private.qa_default_function_probe()', 'EXECUTE') as auth_function_execute
+      has_function_privilege('authenticated', 'private.qa_default_function_probe()', 'EXECUTE') as auth_function_execute,
+      has_function_privilege('anon', 'public.qa_default_function_probe()', 'EXECUTE') as anon_public_function_execute,
+      has_function_privilege('authenticated', 'public.qa_default_function_probe()', 'EXECUTE') as auth_public_function_execute
   `);
   assert.deepEqual(defaultRows[0], {
     anon_table_read: false,
     auth_table_read: false,
     anon_function_execute: false,
-    auth_function_execute: false
+    auth_function_execute: false,
+    anon_public_function_execute: true,
+    auth_public_function_execute: true
   });
   await client.query("drop function private.qa_default_function_probe()");
+  await client.query("drop function public.qa_default_function_probe()");
   await client.query("drop table private.qa_default_privilege_probe");
 
   console.log("Supabase sync PostgreSQL integration passed: invoker/definer boundary, auth.uid enforcement, idempotency, revision conflict, RLS account isolation, direct-write denial, and private-schema default privileges.");
