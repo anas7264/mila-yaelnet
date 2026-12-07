@@ -48,12 +48,12 @@ test("the service worker and document use fresh, matching sync module versions",
 
   assert.match(html, /\/sync\.js\?v=14/);
   assert.match(sync, /\.\/sync-core\.mjs\?v=9/);
-  assert.match(sync, /\.\/sync-merge-core\.mjs\?v=4/);
+  assert.match(sync, /\.\/sync-merge-core\.mjs\?v=6/);
   assert.match(merge, /\.\/sync-core\.mjs\?v=9/);
-  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v45"/);
+  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v51"/);
   assert.ok(sw.includes('"/sync.js?v=14"'));
   assert.ok(sw.includes('"/sync-core.mjs?v=9"'));
-  assert.ok(sw.includes('"/sync-merge-core.mjs?v=4"'));
+  assert.ok(sw.includes('"/sync-merge-core.mjs?v=6"'));
 });
 
 test("Realtime failures remove their channel and retry with capped exponential backoff", async () => {

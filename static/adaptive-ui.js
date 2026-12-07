@@ -260,7 +260,8 @@
         wordId: q.wordId,
         correct: result.correct,
         direction: q.direction,
-        at: result.state.session?.lastResult?.at
+        at: result.state.session?.lastResult?.at,
+        sessionId: result.state.session?.id || state.session?.id || ""
       });
     } catch (error) {
       console.error("Adaptive answer bridge failed:", error);

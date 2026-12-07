@@ -6,8 +6,6 @@
   "use strict";
 
   const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
-  const DAY = 24 * 60 * 60 * 1000;
-  const HOUR = 60 * 60 * 1000;
 
   function normalizeText(value) {
     return String(value ?? "")
@@ -142,7 +140,14 @@
       if (filters.favoritesOnly && !p.favorite) return false;
       if (filters.learnedOnly && !p.mastered) return false;
       if (filters.newOnly && (Number(p.attempts) || 0) > 0) return false;
-      if (filters.dueOnly && (!p.dueAt || Number(p.dueAt) > now)) return false;
+      if (filters.dueOnly) {
+        const directionalCards = p.fsrs && typeof p.fsrs === "object" ? Object.values(p.fsrs) : [];
+        const hasDueCard = directionalCards.some((entry) => {
+          const dueTimestamp = Date.parse(entry?.card?.dueAt);
+          return Number.isFinite(dueTimestamp) && dueTimestamp <= now;
+        });
+        if (!hasDueCard) return false;
+      }
       if (filters.weakOnly) {
         const attempts = Number(p.attempts) || 0;
         const rate = attempts ? (Number(p.correct) || 0) / attempts : 1;
@@ -175,47 +180,6 @@
     };
   }
 
-  function scheduleReview(previous = {}, rating = "good", now = Date.now()) {
-    const allowed = new Set(["again", "hard", "good", "easy"]);
-    const grade = allowed.has(rating) ? rating : "good";
-    const repetitions = Math.max(0, Number(previous.repetitions) || 0);
-    const priorInterval = Math.max(0, Number(previous.intervalDays) || 0);
-    const ease = clamp(Number(previous.ease) || 2.3, 1.3, 3.0);
-    let intervalDays;
-    let nextEase = ease;
-    let nextRepetitions = repetitions + 1;
-    let lapses = Math.max(0, Number(previous.lapses) || 0);
-    let dueAt;
-    if (grade === "again") {
-      intervalDays = 10 / (24 * 60);
-      dueAt = now + 10 * 60 * 1000;
-      nextRepetitions = 0;
-      nextEase = Math.max(1.3, ease - 0.2);
-      lapses += 1;
-    } else if (grade === "hard") {
-      intervalDays = repetitions === 0 ? 0.75 : Math.max(1, priorInterval * 1.2);
-      dueAt = now + intervalDays * DAY;
-      nextEase = Math.max(1.3, ease - 0.15);
-    } else if (grade === "easy") {
-      intervalDays = repetitions === 0 ? 3 : Math.max(3, priorInterval * (ease + 0.4));
-      dueAt = now + intervalDays * DAY;
-      nextEase = Math.min(3.0, ease + 0.15);
-    } else {
-      intervalDays = repetitions === 0 ? 1 : repetitions === 1 ? 3 : Math.max(1, priorInterval * ease);
-      dueAt = now + intervalDays * DAY;
-      nextEase = Math.min(3.0, ease + 0.02);
-    }
-    return {
-      rating: grade,
-      intervalDays: Number(intervalDays.toFixed(3)),
-      dueAt: Math.round(dueAt),
-      repetitions: nextRepetitions,
-      ease: Number(nextEase.toFixed(2)),
-      lapses,
-      lastReviewedAt: now
-    };
-  }
-
   function summarizeSession(results = []) {
     const list = Array.isArray(results) ? results : [];
     const correct = list.filter((item) => item?.correct).length;
@@ -238,7 +202,6 @@
     filterWords,
     checkTypedAnswer,
     gradeAnswer,
-    scheduleReview,
     summarizeSession
   };
 });

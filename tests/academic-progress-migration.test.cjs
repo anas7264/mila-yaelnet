@@ -23,6 +23,51 @@ const uniqueTerm = academicData.terms.find(term => officialWords.some(word =>
   word.id === term.id && normalizeHebrew(word.he) === normalizeHebrew(term.he)
 ));
 
+const fsrsRecord = (wordId, direction, reviewedAt, reps) => ({
+  version: 1, wordId, direction,
+  card: {
+    cardId: wordId + "::" + direction,
+    dueAt: new Date(reviewedAt + 86400000).toISOString(),
+    lastReviewAt: new Date(reviewedAt).toISOString(),
+    stabilityFast: reps * 0.8,
+    stability: reps, difficulty: 5,
+    reps, lapses: 0, scheduledDays: 1,
+    state: 2, scheduleStatus: "review"
+  }
+});
+
+test("legacy due dates migrate to empty FSRS cards without fabricating review history", () => {
+  const wordId = officialWords[0].id;
+  const dueAt = Date.parse("2026-12-20T12:00:00.000Z");
+  const raw = Storage.createDefaultState();
+  raw.settings.defaultMode = "ar-he";
+  raw.progress[wordId] = {
+    attempts: 12, correct: 8, incorrect: 4, mistakes: 4,
+    dueAt, intervalDays: 6, repetitions: 3, ease: 2.3,
+    lastReviewedAt: dueAt - 86400000
+  };
+  const storage = {
+    value: JSON.stringify(raw),
+    getItem() { return this.value; },
+    setItem(key, value) { this.value = value; }
+  };
+  const loaded = Storage.loadState(storage, officialWords);
+  const progress = loaded.progress[wordId];
+
+  assert.equal(progress.attempts, 12);
+  assert.equal(progress.correct, 8);
+  assert.equal(progress.incorrect, 4);
+  assert.equal(progress.dueAt, undefined);
+  assert.equal(progress.intervalDays, undefined);
+  assert.equal(progress.repetitions, undefined);
+  assert.equal(progress.fsrs["ar-he"].legacyDueOnly, true);
+  assert.equal(progress.fsrs["ar-he"].card.dueAt, new Date(dueAt).toISOString());
+  assert.equal(progress.fsrs["ar-he"].card.state, 0);
+  assert.equal(progress.fsrs["ar-he"].card.reps, 0);
+  assert.equal(progress.fsrs["ar-he"].card.lastReviewAt, null);
+  assert.equal(progress.fsrs["he-ar"], undefined);
+});
+
 test("academic migration maps old duplicate IDs to their canonical stage word", () => {
   assert.ok(duplicateTerm, "fixture must include an academic term already present in an earlier stage");
   const canonical = officialWords.find(word => normalizeHebrew(word.he) === normalizeHebrew(duplicateTerm.he));
@@ -30,18 +75,28 @@ test("academic migration maps old duplicate IDs to their canonical stage word", 
   state.progress[canonical.id] = {
     attempts: 9, correct: 7, incorrect: 2, mistakes: 2,
     favorite: false, mastered: false, dueAt: 900,
-    lastAnswerAt: 6000, lastReviewedAt: 5000
+    lastAnswerAt: 6000, lastReviewedAt: 5000,
+    fsrs: { "he-ar": fsrsRecord(canonical.id, "he-ar", 5000, 5) }
   };
   state.progress[duplicateTerm.id] = {
     attempts: 4, correct: 3, incorrect: 1, favorite: true,
-    mastered: true, dueAt: 700, lastReviewedAt: 4000
+    mastered: true, dueAt: 700000000, lastReviewedAt: 4000,
+    fsrs: {
+      "ar-he": fsrsRecord(duplicateTerm.id, "ar-he", 4000, 3)
+    }
+  };
+  state.learningEvents["answer:academic-legacy"] = {
+    eventId: "academic-legacy", wordId: duplicateTerm.id,
+    selectedWordId: uniqueTerm.id, kind: "answer", rating: "good",
+    correct: true, at: 6000, date: "2026-12-05", direction: "he-ar"
   };
   const legacy = {
     version: 1,
     progress: {
       [duplicateTerm.id]: {
         attempts: 6, correct: 5, incorrect: 1, favorite: false,
-        mastered: true, dueAt: 500, lastReviewedAt: 5500
+        mastered: true, dueAt: 500, lastReviewedAt: 5500,
+        fsrs: { "he-ar": fsrsRecord(duplicateTerm.id, "he-ar", 5500, 6) }
       }
     },
     adaptiveEvents: ["old-event-a"]
@@ -56,8 +111,15 @@ test("academic migration maps old duplicate IDs to their canonical stage word", 
   assert.equal(result.state.progress[canonical.id].incorrect, 2);
   assert.equal(result.state.progress[canonical.id].favorite, true);
   assert.equal(result.state.progress[canonical.id].mastered, false);
-  assert.equal(result.state.progress[canonical.id].dueAt, 500);
+  assert.equal(result.state.progress[canonical.id].dueAt, undefined);
+  assert.equal(result.state.progress[canonical.id].fsrs["he-ar"].card.reps, 6);
+  assert.equal(result.state.progress[canonical.id].fsrs["he-ar"].legacyDueOnly, undefined);
+  assert.equal(result.state.progress[canonical.id].fsrs["he-ar"].wordId, canonical.id);
+  assert.equal(result.state.progress[canonical.id].fsrs["ar-he"].card.reps, 3);
+  assert.equal(result.state.progress[canonical.id].fsrs["ar-he"].wordId, canonical.id);
   assert.equal(result.state.progress[duplicateTerm.id], undefined);
+  assert.equal(result.state.learningEvents["answer:academic-legacy"].wordId, canonical.id);
+  assert.equal(result.state.learningEvents["answer:academic-legacy"].selectedWordId, uniqueTerm.id);
 });
 
 test("academic migration keeps unique academic word IDs and combines their two progress stores safely", () => {
@@ -72,7 +134,7 @@ test("academic migration keeps unique academic word IDs and combines their two p
     progress: {
       [uniqueTerm.id]: {
         attempts: 8, correct: 7, incorrect: 1,
-        favorite: true, mastered: true, dueAt: 1500, lastReviewedAt: 2000
+        favorite: true, mastered: true, dueAt: 1500, lastAnswerAt: 2000
       }
     }
   };
@@ -84,7 +146,9 @@ test("academic migration keeps unique academic word IDs and combines their two p
   assert.equal(progress.incorrect, 1);
   assert.equal(progress.favorite, true);
   assert.equal(progress.mastered, true);
-  assert.equal(progress.dueAt, 1200);
+  assert.equal(progress.dueAt, undefined);
+  assert.equal(progress.fsrs["he-ar"].legacyDueOnly, true);
+  assert.equal(progress.fsrs["he-ar"].card.dueAt, new Date(1500).toISOString());
 });
 
 test("academic mistakes and session summaries use canonical stage IDs after migration", () => {

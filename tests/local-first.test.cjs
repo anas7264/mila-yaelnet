@@ -12,19 +12,23 @@ test("app entrypoint loads the automatic sync runtime", () => {
   assert.match(html, /sync-config\.js/);
   assert.match(html, /import\(['"]\/sync\.js\?v=14['"]\)/);
   assert.match(html, /static\/storage\.js/);
-  assert.match(html, /static\/adaptive-ui\.js/);
+  assert.match(html, /MilaFSRSReady/);
+  assert.match(html, /ts-fsrs@6\.0\.1/);
+  assert.match(html, /static\/adaptive-ui\.js\?v=2/);
   assert.match(html, /static\/word-index\.js\?v=1/);
 });
 
 test("service worker precaches sync runtime and local Supabase SDK", () => {
   const sw = read("static/sw.js");
-  assert.match(sw, /mila-yaelnet-v45/);
+  assert.match(sw, /mila-yaelnet-v51/);
   assert.match(sw, /sync-config\.js/);
   assert.match(sw, /sync\.js/);
   assert.match(sw, /sync-core\.mjs/);
   assert.match(sw, /static\/word-index\.js\?v=1/);
-  assert.match(sw, /sync-merge-core\.mjs\?v=3/);
+  assert.match(sw, /sync-merge-core\.mjs\?v=6/);
   assert.match(sw, /static\/vendor\/supabase\.umd\.js/);
+  assert.match(sw, /static\/fsrs-engine\.mjs\?v=3/);
+  assert.match(sw, /ts-fsrs@6\.0\.1\/\+esm/);
 });
 
 test("sync retries persist a stable mutation id and original snapshot", () => {

@@ -9,7 +9,8 @@ Mila is a browser-based Hebrew vocabulary and YAELNET learning workspace. The cu
 - 1,050 supplied vocabulary entries across 21 thematic groups, integrated into the main library, custom practice, typed answers, and adaptive recall. Repeated Hebrew headwords are consolidated into one trainable entry while their topic tags and distinct glosses are retained.
 - 1,250 additional unique Hebrew headwords arranged in 10 progressive learning stages (from daily vocabulary to advanced reading and analytical expressions). The new stages are part of the official stage path, independent stage quizzes, progress, mistakes, review, and adaptive practice.
 - Adaptive active recall in both directions: Hebrew → Arabic and Arabic → Hebrew.
-- Direction-specific adaptive scheduling and short-term retry queue (2–4 intervening questions, at most 3 retries per word per cycle).
+- FSRS-7 long-term spaced repetition through the pinned `ts-fsrs@6.0.1` engine, with independent Hebrew → Arabic and Arabic → Hebrew cards.
+- A separate adaptive short-term retry queue (2–4 intervening questions, at most 3 retries per word per cycle); it does not replace or overwrite FSRS scheduling.
 - Resumable adaptive sessions with duplicate/stale answer protection.
 - Adaptive answers update the canonical learning progress, daily goal, general review/mistakes, and session analytics across every stage, including the former academic vocabulary.
 - The one-time academic-progress migration maps old academic IDs to canonical stage-word IDs, merges overlapping counters without double-counting shared adaptive answers, and records a migration marker in the main store. The original academic storage key is retained.
@@ -22,7 +23,7 @@ The browser uses these local storage namespaces:
 - `mila-yaelnet-academic-v1` — retained as a read-only legacy source until its progress has been migrated into the main stage progress store. It is not deleted, so the original academic records remain recoverable.
 - `mila-yaelnet-adaptive-v1` — direction-specific adaptive scheduling and resumable queue.
 
-The existing Supabase snapshot synchronizer includes all keys beginning with `mila-yaelnet-`. It uses the existing `public.learning_state` table and `sync_learning_state` RPC. No competing sync client, schema migration, RLS change, or database write is introduced by this release.
+The existing Supabase snapshot synchronizer includes all keys beginning with `mila-yaelnet-`. It uses the existing `public.learning_state` table and `sync_learning_state` RPC. This PR hardens that existing RPC boundary, mutation idempotency, and private-schema default privileges; it does not introduce a competing sync client or a replacement learning-state table. SQL migrations must be reviewed and applied independently of a frontend deployment.
 
 The Supabase publishable key in `sync-config.js` is a browser key; never put a service-role key or other secret in client files.
 
@@ -41,17 +42,18 @@ The earlier Flask deployment wrapper served the browser assets. The current rele
 
 The 377 former academic terms are represented in five official stages. After normalized deduplication, 370 unique academic headwords are added as stage words; overlapping entries preserve their additional Arabic gloss and group metadata on the existing canonical word. The additional 1,050 entries remain organized into 21 thematic groups. Neither collection has undergone a complete independent linguistic/editorial review. The adaptive evaluator accepts normalized exact forms and explicitly listed aliases; it does not infer morphology, synonyms, or typo corrections.
 
-The adaptive scheduler is a bounded P0 short-term scheduler, not FSRS. Contextual prompts, written production, validated morphology, and advanced analytics remain outside this release.
+Long-term review intervals are calculated by FSRS-7. The adaptive engine retains a separate bounded short-term retry queue for practice-session flow; it is not a second long-term scheduler. Contextual prompts, written production, validated morphology, and advanced analytics remain outside this release.
 
 ## Verification
 
-Run:
+Install the exact FSRS runtime used by the application, then run the Node test suite:
 
 ```bash
+npm install --no-save --package-lock=false ts-fsrs@6.0.1
 npm test
 ```
 
-The suite uses Node's built-in test runner and checks adaptive scheduling, persistence, bridge idempotency, academic progress, synchronization namespace inclusion, PWA assets, and static route rewrites.
+The suite uses Node's built-in test runner. It includes deterministic merge properties that replay through the real pinned FSRS engine, a 1,000-review two-device stress case, persistence and backup validation, migration checks, and application regressions. The CI workflow additionally runs browser compatibility, offline PWA, FSRS browser-runtime, and isolated PostgreSQL integration checks. Those local browser/database checks require their respective pinned test dependencies and browser/PostgreSQL runtimes.
 
 ## Browser error monitoring
 

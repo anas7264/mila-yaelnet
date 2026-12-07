@@ -6,8 +6,8 @@ const EVENT_LIMIT = 2048;
 const MISSING = Symbol("missing");
 const DERIVED_PROGRESS_FIELDS = new Set([
   "attempts", "correct", "incorrect", "mistakes", "consecutiveCorrect",
-  "dueAt", "intervalDays", "repetitions", "ease", "lapses",
-  "lastReviewedAt", "lastAnswerAt", "mastered", "rating"
+  "lastAnswerAt", "fsrs", "dueAt", "intervalDays", "repetitions",
+  "ease", "lapses", "lastReviewedAt", "rating"
 ]);
 
 const isObject = value => Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -141,27 +141,45 @@ function eventsAddedSince(baseEvents, sideEvents) {
     .filter(event => isObject(event) && typeof event.wordId === "string" && typeof event.correct === "boolean");
 }
 
-function replayMainProgress(baseProgress, events, scheduleReview) {
+function isAdaptiveAnswerEvent(event) {
+  return event?.kind !== "review-rating" && (
+    event?.section === "adaptive" ||
+    String(event?.mode || "").startsWith("adaptive-") ||
+    event?.scope === "adaptive" ||
+    event?.source === "التدريب التكيفي"
+  );
+}
+
+function replayMainProgress(baseProgress, events, reviewFSRS, wordId) {
   let progress = { ...(isObject(baseProgress) ? baseProgress : {}) };
+  const fsrs = isObject(progress.fsrs) ? { ...progress.fsrs } : {};
+  for (const key of ["dueAt", "intervalDays", "repetitions", "ease", "lapses", "lastReviewedAt", "rating"]) {
+    delete progress[key];
+  }
   for (const event of events) {
     const at = safeNumber(event.at);
     if (!at) return null;
-    const previous = progress;
-    const next = {
-      ...previous,
-      attempts: safeNumber(previous.attempts) + 1,
-      correct: safeNumber(previous.correct) + (event.correct ? 1 : 0),
-      incorrect: safeNumber(previous.incorrect) + (event.correct ? 0 : 1),
-      mistakes: safeNumber(previous.mistakes) + (event.correct ? 0 : 1),
-      consecutiveCorrect: event.correct ? safeNumber(previous.consecutiveCorrect) + 1 : 0,
-      lastAnswerAt: at
-    };
-    const schedule = scheduleReview(previous, event.correct ? "good" : "again", at);
-    if (!isObject(schedule)) return null;
-    Object.assign(next, schedule);
-    if (event.correct && next.repetitions >= 3 && next.intervalDays >= 6) next.mastered = true;
-    progress = next;
+    const direction = event.direction === "he-ar" || event.direction === "ar-he" ? event.direction : "he-ar";
+    const rating = ["again", "hard", "good", "easy"].includes(event.rating)
+      ? event.rating : event.correct ? "good" : "again";
+    if (typeof reviewFSRS !== "function") return null;
+    const updatedCard = reviewFSRS(fsrs[direction] || null, wordId, direction, rating, at);
+    if (!isObject(updatedCard)) return null;
+    fsrs[direction] = updatedCard;
+
+    if (event.kind !== "review-rating") {
+      progress = {
+        ...progress,
+        attempts: safeNumber(progress.attempts) + 1,
+        correct: safeNumber(progress.correct) + (event.correct ? 1 : 0),
+        incorrect: safeNumber(progress.incorrect) + (event.correct ? 0 : 1),
+        mistakes: safeNumber(progress.mistakes) + (event.correct ? 0 : 1),
+        consecutiveCorrect: event.correct ? safeNumber(progress.consecutiveCorrect) + 1 : 0,
+        lastAnswerAt: at
+      };
+    }
   }
+  progress.fsrs = fsrs;
   return progress;
 }
 
@@ -199,7 +217,7 @@ function replayAdaptiveCard(baseCard, events) {
   return card;
 }
 
-function mergeProgress(baseProgress, localProgress, remoteProgress, baseEvents, localEvents, remoteEvents, conflicts, scheduleReview, mode) {
+function mergeProgress(baseProgress, localProgress, remoteProgress, baseEvents, localEvents, remoteEvents, conflicts, reviewFSRS, mode) {
   const b = isObject(baseProgress) ? baseProgress : {};
   const l = isObject(localProgress) ? localProgress : {};
   const r = isObject(remoteProgress) ? remoteProgress : {};
@@ -223,7 +241,7 @@ function mergeProgress(baseProgress, localProgress, remoteProgress, baseEvents, 
     const localRecord = valueAt(l, wordId);
     const remoteRecord = valueAt(r, wordId);
     const added = [...allAdded.values()].filter(event => event.wordId === wordId &&
-      (mode === "main" || event.direction === mode));
+      (mode === "main" || (event.direction === mode && isAdaptiveAnswerEvent(event))));
     if (!added.length) {
       if (mode === "main") {
         if (!equal(localRecord, valueAt(b, wordId)) &&
@@ -248,12 +266,12 @@ function mergeProgress(baseProgress, localProgress, remoteProgress, baseEvents, 
     }
 
     if (mode === "main") {
-      if (typeof scheduleReview !== "function") {
-        addConflict(conflicts, "progress." + wordId + ".schedule");
+      if (typeof reviewFSRS !== "function") {
+        addConflict(conflicts, "progress." + wordId + ".fsrs");
         continue;
       }
-      const localCount = localAdded.filter(event => event.wordId === wordId).length;
-      const remoteCount = remoteAdded.filter(event => event.wordId === wordId).length;
+      const localCount = localAdded.filter(event => event.wordId === wordId && event.kind !== "review-rating").length;
+      const remoteCount = remoteAdded.filter(event => event.wordId === wordId && event.kind !== "review-rating").length;
       const expectedLocal = safeNumber(baseRecord.attempts) + localCount;
       const expectedRemote = safeNumber(baseRecord.attempts) + remoteCount;
       if (safeNumber(localRecord === MISSING ? 0 : localRecord?.attempts) !== expectedLocal ||
@@ -262,7 +280,7 @@ function mergeProgress(baseProgress, localProgress, remoteProgress, baseEvents, 
         continue;
       }
       added.sort((a, b) => safeNumber(a.at) - safeNumber(b.at) || String(a.eventId).localeCompare(String(b.eventId)));
-      const replayed = replayMainProgress(baseRecord, added, scheduleReview);
+      const replayed = replayMainProgress(baseRecord, added, reviewFSRS, wordId);
       if (!replayed) {
         addConflict(conflicts, "progress." + wordId + ".replay");
         continue;
@@ -291,14 +309,14 @@ function mergeProgress(baseProgress, localProgress, remoteProgress, baseEvents, 
       const baseCard = baseRecord[cardKey] || {};
       const localCard = localRecord === MISSING ? {} : (localRecord?.[cardKey] || {});
       const remoteCard = remoteRecord === MISSING ? {} : (remoteRecord?.[cardKey] || {});
-      const localCount = localAdded.filter(event => event.wordId === wordId && event.direction === mode).length;
-      const remoteCount = remoteAdded.filter(event => event.wordId === wordId && event.direction === mode).length;
+      const localCount = localAdded.filter(event => event.wordId === wordId && event.direction === mode && isAdaptiveAnswerEvent(event)).length;
+      const remoteCount = remoteAdded.filter(event => event.wordId === wordId && event.direction === mode && isAdaptiveAnswerEvent(event)).length;
       if (safeNumber(localCard.attempts) !== safeNumber(baseCard.attempts) + localCount ||
           safeNumber(remoteCard.attempts) !== safeNumber(baseCard.attempts) + remoteCount) {
         addConflict(conflicts, "adaptive.progress." + wordId + "." + mode + ".missing-event-payload");
         continue;
       }
-      const relevant = added.filter(event => event.direction === mode)
+      const relevant = added.filter(event => event.direction === mode && isAdaptiveAnswerEvent(event))
         .sort((a, b) => safeNumber(a.at) - safeNumber(b.at) || String(a.eventId).localeCompare(String(b.eventId)));
       const replayed = replayAdaptiveCard(baseCard, relevant);
       if (!replayed) {
@@ -324,7 +342,8 @@ function mergeProgress(baseProgress, localProgress, remoteProgress, baseEvents, 
 }
 
 function mergeDaily(baseDaily, localDaily, remoteDaily, newEvents, conflicts) {
-  if (!newEvents.length || newEvents.some(event => !/^\d{4}-\d{2}-\d{2}$/.test(String(event.date || "")))) {
+  const answerEvents = newEvents.filter(event => event.kind !== "review-rating");
+  if (!answerEvents.length || answerEvents.some(event => !/^\d{4}-\d{2}-\d{2}$/.test(String(event.date || "")))) {
     return mergeValue(baseDaily, localDaily, remoteDaily, "daily", conflicts);
   }
   const daily = {
@@ -333,7 +352,7 @@ function mergeDaily(baseDaily, localDaily, remoteDaily, newEvents, conflicts) {
     completed: safeNumber(baseDaily?.completed)
   };
   const groups = new Map();
-  for (const event of newEvents) {
+  for (const event of answerEvents) {
     const date = String(event.date);
     groups.set(date, (groups.get(date) || 0) + 1);
   }
@@ -368,7 +387,7 @@ function defaultAdaptiveState() {
     policy: { minDelay: 2, maxDelay: 6, maxRetries: 3 }, migrations: {} };
 }
 
-function mergeMainState(base, local, remote, scheduleReview, conflicts) {
+function mergeMainState(base, local, remote, reviewFSRS, conflicts) {
   const b = isObject(base) ? base : defaultMainState();
   const l = isObject(local) ? local : defaultMainState();
   const r = isObject(remote) ? remote : defaultMainState();
@@ -386,7 +405,7 @@ function mergeMainState(base, local, remote, scheduleReview, conflicts) {
   }
   out.learningEvents = mergedEvents;
   out.adaptiveEventIds = mergeIdMap(b.adaptiveEventIds, l.adaptiveEventIds, r.adaptiveEventIds);
-  out.progress = mergeProgress(b.progress, l.progress, r.progress, b.learningEvents, l.learningEvents, r.learningEvents, conflicts, scheduleReview, "main");
+  out.progress = mergeProgress(b.progress, l.progress, r.progress, b.learningEvents, l.learningEvents, r.learningEvents, conflicts, reviewFSRS, "main");
   out.daily = mergeDaily(b.daily, l.daily, r.daily, newEvents, conflicts);
   for (const key of ["mistakes", "sessions", "extras", "completedStageIds"]) {
     const merged = mergeValue(valueAt(b, key), valueAt(l, key), valueAt(r, key), "main." + key, conflicts);
@@ -400,10 +419,16 @@ function mergeMainState(base, local, remote, scheduleReview, conflicts) {
   const summaries = [b.lastSessionSummary, l.lastSessionSummary, r.lastSessionSummary, ...sessions].filter(isObject);
   out.lastSessionSummary = summaries.reduce((winner, item) =>
     !winner || safeNumber(item.finishedAt) > safeNumber(winner.finishedAt) ? item : winner, null);
+  for (const record of Object.values(out.progress || {})) {
+    if (!isObject(record)) continue;
+    for (const key of ["dueAt", "intervalDays", "repetitions", "ease", "lapses", "lastReviewedAt", "rating"]) {
+      delete record[key];
+    }
+  }
   return out;
 }
 
-function mergeAdaptiveState(base, local, remote, baseEvents, localEvents, remoteEvents, scheduleReview, conflicts) {
+function mergeAdaptiveState(base, local, remote, baseEvents, localEvents, remoteEvents, reviewFSRS, conflicts) {
   const b = isObject(base) ? base : defaultAdaptiveState();
   const l = isObject(local) ? local : defaultAdaptiveState();
   const r = isObject(remote) ? remote : defaultAdaptiveState();
@@ -415,7 +440,7 @@ function mergeAdaptiveState(base, local, remote, baseEvents, localEvents, remote
   }
   out.progress = {};
   for (const direction of ["he-ar", "ar-he"]) {
-    const progress = mergeProgress(b.progress, l.progress, r.progress, baseEvents, localEvents, remoteEvents, conflicts, scheduleReview, direction);
+    const progress = mergeProgress(b.progress, l.progress, r.progress, baseEvents, localEvents, remoteEvents, conflicts, reviewFSRS, direction);
     for (const [wordId, cardPair] of Object.entries(progress)) {
       if (!out.progress[wordId]) out.progress[wordId] = {};
       const cardKey = direction === "he-ar" ? "heToAr" : "arToHe";
@@ -447,11 +472,6 @@ export function mergeSnapshots(baseSnapshot, localSnapshot, remoteSnapshot, opti
     const b = baseEntries.has(key) ? baseEntries.get(key) : MISSING;
     const l = localEntries.has(key) ? localEntries.get(key) : MISSING;
     const r = remoteEntries.has(key) ? remoteEntries.get(key) : MISSING;
-    if (equal(l, r) || equal(l, b) || equal(r, b)) {
-      const merged = mergeValue(b, l, r, key, conflicts);
-      if (merged !== MISSING) mergedEntries.push([key, String(merged)]);
-      continue;
-    }
     if (key === MAIN_KEY || key === ADAPTIVE_KEY) {
       const parse = value => {
         if (value === MISSING) return key === MAIN_KEY ? defaultMainState() : defaultAdaptiveState();
@@ -462,15 +482,18 @@ export function mergeSnapshots(baseSnapshot, localSnapshot, remoteSnapshot, opti
         addConflict(conflicts, key + ".invalid-json");
         continue;
       }
-      const scheduleReview = options.scheduleReview;
+      const reviewFSRS = options.reviewFSRS;
       const value = key === MAIN_KEY
-        ? mergeMainState(mergedBase, mergedLocal, mergedRemote, scheduleReview, conflicts)
+        ? mergeMainState(mergedBase, mergedLocal, mergedRemote, reviewFSRS, conflicts)
         : mergeAdaptiveState(
             mergedBase, mergedLocal, mergedRemote,
             baseMain.learningEvents || {}, localMain.learningEvents || {}, remoteMain.learningEvents || {},
-            options.scheduleReview, conflicts
+            reviewFSRS, conflicts
           );
       mergedEntries.push([key, JSON.stringify(value)]);
+    } else if (equal(l, r) || equal(l, b) || equal(r, b)) {
+      const merged = mergeValue(b, l, r, key, conflicts);
+      if (merged !== MISSING) mergedEntries.push([key, String(merged)]);
     } else {
       const parsed = value => {
         if (value === MISSING) return MISSING;
@@ -478,6 +501,23 @@ export function mergeSnapshots(baseSnapshot, localSnapshot, remoteSnapshot, opti
       };
       const merged = mergeValue(parsed(b), parsed(l), parsed(r), key, conflicts);
       if (merged !== MISSING) mergedEntries.push([key, typeof merged === "string" ? merged : JSON.stringify(merged)]);
+    }
+  }
+  const mainEntryIndex = mergedEntries.findIndex(([key]) => key === MAIN_KEY);
+  if (mainEntryIndex >= 0) {
+    try {
+      const mainState = JSON.parse(mergedEntries[mainEntryIndex][1]);
+      if (isObject(mainState?.progress)) {
+        for (const record of Object.values(mainState.progress)) {
+          if (!isObject(record)) continue;
+          for (const field of ["dueAt", "intervalDays", "repetitions", "ease", "lapses", "lastReviewedAt", "rating"]) {
+            delete record[field];
+          }
+        }
+      }
+      mergedEntries[mainEntryIndex] = [MAIN_KEY, JSON.stringify(mainState)];
+    } catch {
+      addConflict(conflicts, MAIN_KEY + ".invalid-json");
     }
   }
   if (conflicts.length) return { ok: false, snapshot: null, conflicts };

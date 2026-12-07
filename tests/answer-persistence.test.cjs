@@ -42,3 +42,16 @@ test("session completion is persisted as one transaction with its final answer",
   assert.match(finish, /persistState && !persist\(\)/);
   assert.match(finish, /restoreLearningCheckpoint/);
 });
+
+
+test("flashcard rating is applied exactly once to the canonical FSRS scheduler", () => {
+  const flashcard = section("function rateFlashcard", "function nextQuestion");
+  assert.match(flashcard, /createAnswerEventId\(session\.id, session\.current, q\.targetWordId\),\s*\{ rating \}\s*\)/);
+  assert.doesNotMatch(flashcard, /scheduleReview/,
+    "rateFlashcard must not schedule a second time after recordAnswer");
+  const recorder = section("function recordAnswer", "const ADAPTIVE_EVENT_LIMIT");
+  assert.match(recorder, /metadata\?\.rating/);
+  assert.match(recorder, /window\.MilaFSRS\.reviewCardState/);
+  assert.match(recorder, /fsrs: \{ \.\.\.\(previous\.fsrs \|\| \{\}\), \[direction\]: fsrsState \}/);
+  assert.match(recorder, /kind: scheduleOnly \? "review-rating" : "answer"/);
+});
