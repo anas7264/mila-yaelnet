@@ -339,7 +339,7 @@
       </article>`;
     }).join("");
     $("appView").innerHTML = `
-      ${pageHead("LEARNING PATH", "المراحل التعليمية", "مسار تعلّم يضم ${OFFICIAL.length.toLocaleString("ar")} مفردة موزعة على ${CATALOG.stages.length} مرحلة بحسب النوع اللغوي.", '<button class="button button-primary" data-action="open-studio">✳ مختبر التدريب</button>')}
+      ${pageHead("LEARNING PATH", "المراحل التعليمية", `مسار تعلّم يضم ${OFFICIAL.length.toLocaleString("ar")} مفردة موزعة على ${CATALOG.stages.length} مرحلة بحسب النوع اللغوي.`, '<button class="button button-primary" data-action="open-studio">✳ مختبر التدريب</button>')}
       <section class="stats-grid">
         ${statCard("عدد المراحل", CATALOG.stages.length, "▤", "المراحل المعرفة حاليًا")}
         ${statCard("مفردات المراحل", OFFICIAL.length, "◇", "المفردات الرسمية الموزعة على المراحل")}
@@ -549,7 +549,7 @@
         <div class="form-actions"><button class="button button-primary" type="submit">＋ إضافة الكلمة</button><button class="button button-secondary" type="button" data-action="bulk-import">إضافة مجموعة كلمات</button></div>
       </form>`;
     $("appView").innerHTML = `
-      ${pageHead("WORD LIBRARY", "مكتبة الكلمات", "تضم المكتبة ${OFFICIAL.length.toLocaleString("ar")} مفردة أكاديمية مع المعاني والأمثلة والجذور المتاحة. يمكنك إضافة مفرداتك الشخصية دون تغيير القاموس الرسمي.", '<button class="button button-secondary" data-action="export-csv">تصدير CSV ↓</button>')}
+      ${pageHead("WORD LIBRARY", "مكتبة الكلمات", `تضم المكتبة ${OFFICIAL.length.toLocaleString("ar")} مفردة أكاديمية مع المعاني والأمثلة والجذور المتاحة. يمكنك إضافة مفرداتك الشخصية دون تغيير القاموس الرسمي.`, '<button class="button button-secondary" data-action="export-csv">تصدير CSV ↓</button>')}
       <section class="stats-grid">${statCard("كل الكلمات",allWords().length,"◇","المراحل والإضافات")}${statCard("موسّعة",allWords().filter((w)=>Array.isArray(w.expandedTopics)&&w.expandedTopics.length).length,"✧","التوسعات المستقبلية")}${statCard("مفضلة",favoriteWords().length,"★","محفوظة للمراجعة")}${statCard("متقنة",masteredWords().length,"✓","حسب بيانات التقدم")}</section>
       ${addForm}
       <section class="panel-card" style="margin-top:16px"><div class="toolbar"><div class="search-control"><input class="control" data-input="library-search" value="${esc(q)}" placeholder="ابحث بالعبرية أو العربية"></div><div class="toolbar-group">${filters.map(([id,label]) => `<button class="stage-tab ${ui.libraryFilter===id?"active":""}" data-action="library-filter" data-filter="${id}">${label}</button>`).join("")}</div></div>
