@@ -3,6 +3,7 @@
   if (window.MILA_ADAPTIVE_ENABLED === false) return;
   const Engine = window.MilaAdaptiveEngine;
   if (!Engine) return;
+  const QUICK_ADVANCE = window.MilaQuickAdvance?.create?.();
   const STORAGE_KEY = "mila-yaelnet-adaptive-v1";
   const $ = (id) => document.getElementById(id);
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, ch => ({
@@ -226,6 +227,7 @@
   }
 
   function start(direction) {
+    QUICK_ADVANCE?.cancel();
     if (state.session && !window.confirm("بدء جلسة جديدة سيستبدل طابور الجلسة المحفوظة. هل تريد المتابعة؟")) return;
     try {
       refreshVocabulary(false);
@@ -279,12 +281,35 @@
       return;
     }
     state = result.state;
-    if (!save()) toast("حُفظت النتيجة العامة، لكن تعذر حفظ حالة الطابور التكيفي محليًا.", true);
+    const adaptiveSaved = save();
+    if (!adaptiveSaved) toast("حُفظت النتيجة العامة، لكن تعذر حفظ حالة الطابور التكيفي محليًا.", true);
+    renderSession();
+    const answeredSessionId = state.session?.id;
+    const answeredQuestionId = q.questionId;
+    QUICK_ADVANCE?.schedule({
+      correct: adaptiveSaved && result.correct === true,
+      isCurrent: () => state.session?.id === answeredSessionId &&
+        state.session?.questionId === answeredQuestionId &&
+        state.session?.answered === true && state.session?.paused !== true,
+      advance: () => advanceAdaptiveQuestion()
+    });
+  }
+
+  function advanceAdaptiveQuestion() {
+    QUICK_ADVANCE?.cancel();
+    if (!state.session || !state.session.answered || state.session.paused) return;
+    const result = Engine.advance(state, words);
+    state = result.state;
+    if (!save()) {
+      toast("تعذر حفظ الانتقال إلى السؤال التالي. بقيت الإجابة الحالية محفوظة؛ حاول مجددًا.", true);
+      return;
+    }
     renderSession();
   }
 
   function handleAction(action) {
     if (action === "exit") {
+      QUICK_ADVANCE?.cancel();
       if (state.session) {
         const previousState = state;
         state = Engine.setPaused(state, true);
@@ -321,19 +346,18 @@
       return;
     }
     if (action === "pause") {
+      QUICK_ADVANCE?.cancel();
       state = Engine.setPaused(state, !state.session?.paused);
       save();
       renderSession();
       return;
     }
     if (action === "next") {
-      const result = Engine.advance(state, words);
-      state = result.state;
-      save();
-      renderSession();
+      advanceAdaptiveQuestion();
       return;
     }
     if (action === "end") {
+      QUICK_ADVANCE?.cancel();
       const session = state.session;
       if (!session) return;
       const wrongWordIds = Array.isArray(session.wrongWordIds) ? session.wrongWordIds : [...new Set(session.results.filter(item => !item.correct).map(item => item.wordId))];
@@ -455,6 +479,7 @@
 
   function init() {
     collectWords();
+    window.addEventListener("pagehide", () => QUICK_ADVANCE?.cancel(), { once: true });
     navButton();
     const count = $("adaptiveNavButton")?.querySelector(".nav-chip");
     if (count) count.textContent = String(words.length);
