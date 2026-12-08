@@ -289,11 +289,11 @@
     const dueMarkup = due.length ? `<div class="due-list">${due.map((w) => `<div class="due-item"><span class="hebrew-chip">${esc(w.he)}</span><div class="due-meaning"><strong>${esc(w.ar)}</strong><small>${esc(w.stageTitle || "كلمات إضافية")}</small></div><span class="due-flag">مستحقة</span></div>`).join("")}</div><div class="form-actions"><button class="button button-soft button-small" data-action="practice-source" data-source="due">ابدأ مراجعة المستحق</button></div>` : emptyState("↻", "لا توجد مراجعات مستحقة", "سيظهر هنا ما يحين موعد مراجعته حسب تقدمك.");
     const history = latest.length ? `<div class="history-list">${latest.map((item) => `<div class="history-row"><div><strong>${esc(item.title || "جلسة تدريب")}</strong><small>${formatDate(item.finishedAt)} · ${item.total || 0} سؤال</small></div><span class="badge ${item.accuracy >= 75 ? "badge-green" : "badge-gold"}">${item.accuracy || 0}%</span></div>`).join("")}</div>` : emptyState("◷", "لا توجد جلسات بعد", "ابدأ جلسة قصيرة لتظهر نتائجك وسجلّك هنا.");
     $("appView").innerHTML = `
-      ${pageHead("YOUR LEARNING DESK", "مرحبًا بك في مساحة مילה", "تمت إعادة ضبط مفردات الموقع وبيانات التعلّم. ابدأ بإضافة الكلمات الجديدة إلى مكتبتك.", '<button class="button button-primary" data-action="open-studio">✳ إنشاء تمرين مخصص</button>')}
+      ${pageHead("YOUR LEARNING DESK", "مرحبًا بك في مساحة مילה", "تضم مكتبة مילה الآن 1,400 مفردة أكاديمية مع المعاني والأمثلة والجذور المتاحة. ابدأ من المراحل التعليمية أو استكشف المكتبة كاملة.", '<button class="button button-primary" data-action="open-studio">✳ إنشاء تمرين مخصص</button>')}
       <section class="dashboard-hero"><div class="hero-content">
-        <div class="hero-kicker">YOUR NEXT LEVEL STARTS HERE</div><h2 class="hero-title">مكتبة المفردات فارغة الآن.</h2>
-        <p class="hero-copy">حُذفت الكلمات المدمجة والمحفوظة وسجلات المراجعة السابقة. أضف الكلمات التي تريد دراستها لبناء مكتبتك من جديد.</p>
-        <div class="hero-actions"><button class="button button-primary" data-view="library">أضف كلمات إلى المكتبة ↗</button><button class="button button-secondary" data-view="settings">إعدادات المزامنة</button></div>
+        <div class="hero-kicker">YOUR NEXT LEVEL STARTS HERE</div><h2 class="hero-title">مكتبتك الأكاديمية جاهزة للتعلّم</h2>
+        <p class="hero-copy">بين يديك 1,400 مفردة مرتبة في 18 مرحلة، مع أمثلة بالعبرية وترجمتها العربية. تقدّمك الشخصي يبدأ من الصفر ويُحفظ بشكل مستقل.</p>
+        <div class="hero-actions"><button class="button button-primary" data-view="stages">ابدأ التعلّم من المراحل ↗</button><button class="button button-secondary" data-view="settings">إعدادات المزامنة</button></div>
       </div></section>
       <section class="stats-grid">
         ${statCard("إجمالي المفردات", s.words, "◇", "في المكتبة الحالية")}
