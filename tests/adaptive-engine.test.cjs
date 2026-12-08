@@ -218,7 +218,7 @@ test("short-term retries are bounded and defer when there is not enough spacing 
 
 test("matching wrong-then-correct answers use distinct idempotency events", () => {
   const app = fs.readFileSync(path.join(__dirname, "../static/app.js"), "utf8");
-  assert.match(app, /recordAnswer\(id, true, id, null, createAnswerEventId\(session\.id, idx, id \+ ":matching-correct"\)\)/);
+  assert.match(app, /recordAnswer\(id, true, id, null, createAnswerEventId\(session\.id, idx, id \+ ":matching-correct"\), \{ deferFSRS: true \}\)/);
   assert.match(app, /recordAnswer\(leftId, false, id, null, createAnswerEventId\(session\.id, idx, leftId \+ ":matching-wrong"\)\)/);
 });
 
@@ -376,11 +376,11 @@ test("returnToPlatform renders newly saved adaptive answers and analytics in the
   assert.ok(getNode("appView").innerHTML.includes("التحليلات والأداء"));
 
   const answer = context.MilaLearningBridge.recordAdaptiveAnswer({
-    eventId: "live-answer-one", wordId: word.id, correct: false, at: 1000
+    eventId: "live-answer-one", wordId: word.id, correct: false, rating: "again", at: 1000
   });
   assert.equal(answer.accepted, true);
   const duplicate = context.MilaLearningBridge.recordAdaptiveAnswer({
-    eventId: "live-answer-one", wordId: word.id, correct: false, at: 1000
+    eventId: "live-answer-one", wordId: word.id, correct: false, rating: "again", at: 1000
   });
   assert.equal(duplicate.duplicate, true);
 
@@ -507,7 +507,7 @@ test("adaptive controls dispatch in capture phase and protect touch interactions
 
 test("service worker cache is versioned so updated scripts replace stale cached assets", () => {
   const sw = fs.readFileSync(path.join(__dirname, "../static/sw.js"), "utf8");
-  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v54"/);
+  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v55"/);
   assert.match(sw, /cache\.add\(asset\)/);
   assert.match(sw, /key !== CACHE_NAME\)\.map\(\(key\) => caches\.delete\(key\)\)/);
   assert.match(sw, /await self\.skipWaiting\(\)/);
@@ -669,7 +669,7 @@ test("main learning progress uses directional FSRS and preserves spaced-success 
 
   for (let i = 0; i < 3; i += 1) {
     const result = bridge.recordAdaptiveAnswer({
-      eventId: "fsrs-correct-" + i, wordId: word.id, correct: true,
+      eventId: "fsrs-correct-" + i, wordId: word.id, correct: true, rating: "good",
       direction: "he-ar", at: 1000 + i * 1000
     });
     assert.equal(result.accepted, true);
@@ -687,7 +687,7 @@ test("main learning progress uses directional FSRS and preserves spaced-success 
   assert.equal(restored.progress[word.id].mastered, true);
 
   const laterMiss = bridge.recordAdaptiveAnswer({
-    eventId: "fsrs-later-miss", wordId: word.id, correct: false,
+    eventId: "fsrs-later-miss", wordId: word.id, correct: false, rating: "again",
     direction: "ar-he", at: 9000
   });
   assert.equal(laterMiss.accepted, true);
@@ -727,7 +727,7 @@ test("beginSession creates the declared config, defers end feedback, and saves c
   const originalAppSource = appSource;
   appSource = appSource.replace(
     /  initialize\(\);\r?\n\}\)\(\);/,
-    "  render = () => {}; renderSession = () => {}; renderSessionSummary = () => {}; window.__MilaTestHooks = { beginSession, submitCurrent, finishSession, ui };\n})();"
+    "  render = () => {}; renderSession = () => {}; renderSessionSummary = () => {}; window.__MilaTestHooks = { beginSession, submitCurrent, setReviewRating, finishSession, ui };\n})();"
   );
   assert.notEqual(appSource, originalAppSource, "test hooks must replace app initialization");
   vm.runInContext(appSource, context, { filename: "static/app.js" });
@@ -753,7 +753,8 @@ test("beginSession creates the declared config, defers end feedback, and saves c
 
   const question = session.questions[0];
   hooks.submitCurrent(true, question.correctWordId);
-  assert.equal(session.feedbackVisible, false);
+  assert.equal(session.feedbackVisible, true);
+  hooks.setReviewRating(question.targetWordId, "good");
   hooks.finishSession();
 
   const saved = JSON.parse(values.get("mila-yaelnet-studio-v3"));
@@ -803,7 +804,7 @@ test("adaptive answer bridge bounds persisted idempotency history to prevent loc
   const word = emptyCatalogState.extras[0];
   assert.ok(word?.id);
   for (let i = 0; i < 2100; i += 1) {
-    const result = bridge.recordAdaptiveAnswer({ eventId: "bounded-event-" + i, wordId: word.id, correct: true, at: i + 1 });
+    const result = bridge.recordAdaptiveAnswer({ eventId: "bounded-event-" + i, wordId: word.id, correct: true, rating: "good", at: i + 1 });
     assert.equal(result.accepted, true);
   }
   const saved = JSON.parse(values.get("mila-yaelnet-studio-v3"));
@@ -815,5 +816,6 @@ test("adaptive answer bridge bounds persisted idempotency history to prevent loc
 test("adaptive answer UI distinguishes a missing platform bridge from a failed storage write", () => {
   const ui = fs.readFileSync(path.join(__dirname, "../static/adaptive-ui.js"), "utf8");
   assert.match(ui, /typeof bridge\.recordAdaptiveAnswer\s*!==\s*"function"/);
-  assert.match(ui, /main-progress-save-failed/);
+  assert.match(ui, /record-fsrs-rating/);
+  assert.match(ui, /تعذر حفظ تقييم FSRS-7/);
 });

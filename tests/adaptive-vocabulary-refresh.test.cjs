@@ -71,7 +71,7 @@ test("adaptive entry and new-session creation refresh the word pool before use",
   const submitStart = adaptive.indexOf("function submitAdaptiveAnswer(", startStart);
   assert.ok(openStart >= 0 && startStart > openStart && submitStart > startStart);
   assert.match(adaptive.slice(openStart, startStart), /refreshVocabulary\(false\)/);
-  assert.match(adaptive.slice(startStart, submitStart), /refreshVocabulary\(false\)[\s\S]*?Engine\.startSession\(state, words, direction\)/);
+  assert.match(adaptive.slice(startStart, submitStart), /refreshVocabulary\(false\)[\s\S]*?Engine\.startSession\(state, words, direction, Math\.random, scheduleFor\)/);
   assert.match(adaptive, /event\.key === "mila-yaelnet-studio-v3"[\s\S]*?refreshVocabulary\(\)/);
 });
 

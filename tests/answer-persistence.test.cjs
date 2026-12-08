@@ -52,6 +52,8 @@ test("flashcard rating is applied exactly once to the canonical FSRS scheduler",
   const recorder = section("function recordAnswer", "const ADAPTIVE_EVENT_LIMIT");
   assert.match(recorder, /metadata\?\.rating/);
   assert.match(recorder, /window\.MilaFSRS\.reviewCardState/);
-  assert.match(recorder, /fsrs: \{ \.\.\.\(previous\.fsrs \|\| \{\}\), \[direction\]: fsrsState \}/);
+  assert.match(recorder, /deferFSRS = metadata\?\.deferFSRS === true/);
+  assert.match(recorder, /fsrsState \? \{ fsrs: \{ \.\.\.\(previous\.fsrs \|\| \{\}\), \[direction\]: fsrsState \} \} : \{\}/);
+  assert.match(recorder, /schedulePending: deferFSRS/);
   assert.match(recorder, /kind: scheduleOnly \? "review-rating" : "answer"/);
 });

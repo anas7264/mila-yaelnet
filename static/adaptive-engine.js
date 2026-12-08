@@ -85,7 +85,11 @@
         startedAt: Math.max(0, Number(session.startedAt) || 0),
         results: Array.isArray(session.results) ? session.results.slice(-10000).filter(item => item && typeof item.questionId === "string" && typeof item.wordId === "string" && typeof item.correct === "boolean").map(item => ({ questionId: item.questionId.slice(0, 180), wordId: item.wordId.slice(0, 120), correct: item.correct, at: Math.max(0, Number(item.at) || 0), direction: DIRECTIONS.includes(item.direction) ? item.direction : session.direction })) : [],
         wrongWordIds: Array.isArray(session.wrongWordIds) ? [...new Set(session.wrongWordIds.filter(id => typeof id === "string").map(id => id.slice(0, 120)))].slice(0, 200) : [],
-        lastResult: session.lastResult && typeof session.lastResult === "object" ? { ...session.lastResult } : null
+        lastResult: session.lastResult && typeof session.lastResult === "object" ? {
+          ...session.lastResult,
+          // Old sessions had no explicit self-rating step; treat them as completed.
+          ratingSubmitted: session.lastResult.ratingSubmitted !== false
+        } : null
       };
       if (state.session.cursor >= state.session.queue.length) state.session.answered = true;
     }
@@ -179,13 +183,15 @@
   function makeQuestionId(session) {
     return session.id + ":" + session.cycle + ":" + session.cursor + ":" + session.queue[session.cursor];
   }
-  function startSession(rawState, words, direction, random = Math.random) {
+  function startSession(rawState, words, direction, random = Math.random, scheduleFor = null) {
     if (!DIRECTIONS.includes(direction)) throw new TypeError("Unsupported recall direction");
     const state = normalizeState(rawState), pool = uniqueWords(words);
     if (!pool.length) throw new Error("No valid vocabulary words");
     const id = "adaptive-" + Date.now().toString(36) + "-" + Math.floor(random() * 0x7fffffff).toString(36);
     const session = {
-      id, direction, queue: shuffle(pool.map(word => word.id), random), cursor: 0, cycle: 1,
+      id, direction, queue: typeof scheduleFor === "function"
+        ? prioritizeCycle({ ...state, session: { direction } }, pool.map(word => word.id), random, scheduleFor)
+        : shuffle(pool.map(word => word.id), random), cursor: 0, cycle: 1,
       retryCounts: {}, answered: false, paused: false, questionId: "",
       attempts: 0, correct: 0, incorrect: 0, startedAt: Date.now(), results: [], wrongWordIds: [], lastResult: null
     };
@@ -221,7 +227,7 @@
     }
     session.attempts += 1;
     if (correct) session.correct += 1; else session.incorrect += 1;
-    session.answered = true; session.lastResult = { wordId: word.id, correct, at: now };
+    session.answered = true; session.lastResult = { wordId: word.id, correct, at: now, ratingSubmitted: false };
     session.results.push({ questionId: session.questionId, wordId: word.id, correct, at: now, direction: session.direction });
     if (!correct && !session.wrongWordIds.includes(word.id) && session.wrongWordIds.length < 200) session.wrongWordIds.push(word.id);
     if (session.results.length > 10000) session.results.splice(0, session.results.length - 10000);
@@ -241,7 +247,16 @@
     }
     return { state, accepted: true, correct, word, retryAfter };
   }
-  function prioritizeCycle(state, ids, random) {
+  function prioritizeCycle(state, ids, random, scheduleFor = null) {
+    if (typeof scheduleFor === "function") {
+      const now = Date.now();
+      return shuffle(ids, random).sort((a, b) => {
+        const da = Number(scheduleFor(a, state.session.direction)?.dueAt) || 0;
+        const db = Number(scheduleFor(b, state.session.direction)?.dueAt) || 0;
+        const rank = value => value > 0 && value <= now ? 0 : value === 0 ? 1 : 2;
+        return rank(da) - rank(db) || da - db;
+      });
+    }
     const eligible = [];
     for (const id of ids) {
       const card = cardFor(state, id, state.session.direction);
@@ -256,7 +271,7 @@
       return scoreB - scoreA;
     });
   }
-  function advance(rawState, words, random = Math.random) {
+  function advance(rawState, words, random = Math.random, scheduleFor = null) {
     const state = normalizeState(rawState), session = state.session;
     if (!session || !session.answered || session.paused) return { state, advanced: false };
     session.cursor += 1;
@@ -264,7 +279,7 @@
     if (session.cursor >= session.queue.length) {
       const ids = uniqueWords(words).map(word => word.id);
       if (!ids.length) return { state, advanced: false };
-      session.cycle += 1; session.queue = prioritizeCycle(state, ids, random);
+      session.cycle += 1; session.queue = prioritizeCycle(state, ids, random, scheduleFor);
       session.cursor = 0; session.retryCounts = {}; newCycle = true;
     }
     session.answered = false; session.lastResult = null; session.questionId = makeQuestionId(session);

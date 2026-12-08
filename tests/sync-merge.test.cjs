@@ -210,6 +210,40 @@ test("manual review ratings replay FSRS without inflating answer or daily totals
 });
 
 
+test("a deferred answer plus its self-rating replays exactly one FSRS review across devices", () => {
+  const base = baseMain();
+  const local = structuredClone(base);
+  const answer = {
+    ...event("quiz-answer-pending", true, 200, "he-ar"),
+    schedulePending: true
+  };
+  const rating = {
+    ...event("quiz-self-rating", true, 300, "he-ar"),
+    kind: "review-rating",
+    rating: "hard"
+  };
+  local.learningEvents["answer:quiz-answer-pending"] = answer;
+  local.learningEvents["answer:quiz-self-rating"] = rating;
+  local.adaptiveEventIds["answer:quiz-answer-pending"] = 200;
+  local.adaptiveEventIds["answer:quiz-self-rating"] = 300;
+  local.progress["word-1"] = {
+    ...baseProgress,
+    attempts: 3,
+    correct: 2,
+    consecutiveCorrect: 1,
+    lastAnswerAt: 200,
+    fsrs: { "he-ar": reviewFSRS(null, "word-1", "he-ar", "hard", 300) }
+  };
+
+  const result = mergeSnapshots(snapshot(base), snapshot(local), snapshot(base), { reviewFSRS });
+  assert.equal(result.ok, true, result.conflicts?.join(", "));
+  const merged = JSON.parse(Object.fromEntries(result.snapshot.entries)[MAIN]);
+  assert.equal(merged.progress["word-1"].attempts, 3);
+  assert.equal(merged.progress["word-1"].correct, 2);
+  assert.equal(merged.progress["word-1"].fsrs["he-ar"].card.reps, 1);
+  assert.equal(merged.progress["word-1"].fsrs["he-ar"].card.difficulty, 5);
+});
+
 test("studio quiz events never mutate the separate adaptive retry progress", () => {
   const base = baseMain();
   const baseAdaptive = {

@@ -94,7 +94,7 @@
   <script src="/static/academic-stage-data.js?v=1"></script>
   <script src="/static/stage-vocabulary.js?v=1"></script>
   <script>window.MILA_ADAPTIVE_ENABLED = true;</script>
-  <script src="/static/adaptive-engine.js?v=2"></script>
+  <script src="/static/adaptive-engine.js?v=3"></script>
   <script src="/sync-config.js?v=3"></script>
   <script type="module">
     const showSyncFailure = (error) => {
@@ -135,7 +135,7 @@
       ]);
       window.MilaFSRS = await engineModule.createFSRSEngine(fsrsLibrary);
       await import("/static/app.js");
-      await import("/static/adaptive-ui.js?v=2");
+      await import("/static/adaptive-ui.js?v=3");
       try {
         await import("/sync.js?v=14");
       } catch (error) {

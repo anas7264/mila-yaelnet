@@ -47,7 +47,7 @@ test("the page runs the one-time storage purge before application scripts and in
   assert.ok(resetAt > 0 && resetAt < appScriptAt);
   assert.match(html, /mila-yaelnet-/);
   assert.match(html, /__mila_sync_/);
-  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v54"/);
+  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v55"/);
   assert.ok(sw.includes('"/static/expanded-vocabulary.js?v=1"'));
   assert.ok(sw.includes('"/static/academic-stage-data.js?v=1"'));
 });

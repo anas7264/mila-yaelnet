@@ -297,6 +297,7 @@
           wordId: item.wordId,
           kind: item.kind === "review-rating" ? "review-rating" : "answer",
           rating: ["again", "hard", "good", "easy"].includes(item.rating) ? item.rating : null,
+          ...(item.schedulePending === true ? { schedulePending: true } : {}),
           correct: item.correct,
           selectedWordId: typeof item.selectedWordId === "string" ? item.selectedWordId.slice(0, 120) : null,
           source: typeof item.source === "string" ? item.source.slice(0, 100) : "",

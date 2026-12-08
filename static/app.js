@@ -787,7 +787,8 @@
     const requestedRating = ["again", "hard", "good", "easy"].includes(metadata?.rating)
       ? metadata.rating
       : correct ? "good" : "again";
-    const fsrsState = window.MilaFSRS.reviewCardState(
+    const deferFSRS = metadata?.deferFSRS === true;
+    const fsrsState = deferFSRS ? null : window.MilaFSRS.reviewCardState(
       previous.fsrs?.[direction] || null,
       wordId,
       direction,
@@ -796,7 +797,7 @@
     );
     const next = {
       ...previous,
-      fsrs: { ...(previous.fsrs || {}), [direction]: fsrsState }
+      ...(fsrsState ? { fsrs: { ...(previous.fsrs || {}), [direction]: fsrsState } } : {})
     };
 
     if (!scheduleOnly) {
@@ -806,9 +807,10 @@
       next.mistakes = (Number(previous.mistakes) || 0) + (correct ? 0 : 1);
       next.consecutiveCorrect = correct ? (Number(previous.consecutiveCorrect) || 0) + 1 : 0;
       next.lastAnswerAt = now;
-      if (correct && fsrsState.card.reps >= 3 && fsrsState.card.scheduledDays >= 6) {
-        next.mastered = true;
-      }
+    }
+    if (fsrsState && requestedRating !== "again" &&
+        fsrsState.card.reps >= 3 && fsrsState.card.scheduledDays >= 6) {
+      next.mastered = true;
     }
     state.progress[wordId] = next;
 
@@ -821,6 +823,7 @@
         wordId: String(wordId).slice(0, 120),
         kind: scheduleOnly ? "review-rating" : "answer",
         rating: requestedRating,
+        schedulePending: deferFSRS,
         correct: Boolean(correct),
         selectedWordId: selectedWordId ? String(selectedWordId).slice(0, 120) : null,
         source: String(source || ui.session?.title || "جلسة تدريب").slice(0, 100),
@@ -874,7 +877,9 @@
     if (!event || typeof event !== "object") return { accepted: false, reason: "invalid-event" };
     const eventId = String(event.eventId || "").slice(0, 180);
     const wordId = String(event.wordId || "").slice(0, 120);
-    if (!eventId || !wordId || !wordMap().has(wordId) || typeof event.correct !== "boolean") {
+    if (!eventId || !wordId || !wordMap().has(wordId) || typeof event.correct !== "boolean" ||
+        !["again", "hard", "good", "easy"].includes(event.rating) ||
+        (!event.correct && event.rating !== "again")) {
       return { accepted: false, reason: "invalid-answer" };
     }
     const ledgerKey = "answer:" + eventId;
@@ -885,7 +890,7 @@
     const previousAdaptiveEventIds = { ...state.adaptiveEventIds };
     const previousLearningEvents = { ...(state.learningEvents || {}) };
     recordAnswer(wordId, event.correct, null, "التدريب التكيفي", eventId, {
-      direction: event.direction, at: event.at, section: "adaptive",
+      direction: event.direction, at: event.at, rating: event.rating, section: "adaptive",
       mode: "adaptive-" + (event.direction === "ar-he" ? "ar-he" : "he-ar"),
       scope: "adaptive", sessionId: event.sessionId
     });
@@ -938,6 +943,21 @@
       return { accepted: false, reason: "session-save-failed" };
     }
     return { accepted: true, duplicate: false, record };
+  }
+
+  function getFSRSCard(wordId, direction) {
+    if (typeof wordId !== "string" || !["he-ar", "ar-he"].includes(direction)) return null;
+    const fsrsState = progressOf(wordId).fsrs?.[direction];
+    const card = fsrsState?.card;
+    if (!card || !Number.isFinite(Date.parse(card.dueAt))) return null;
+    return {
+      dueAt: Date.parse(card.dueAt),
+      reps: Math.max(0, Number(card.reps) || 0),
+      lapses: Math.max(0, Number(card.lapses) || 0),
+      stability: Math.max(0, Number(card.stability) || 0),
+      difficulty: Math.max(0, Number(card.difficulty) || 0),
+      scheduleStatus: String(card.scheduleStatus || "new")
+    };
   }
 
   function pausePlatformSessionForAdaptive() {
@@ -994,6 +1014,7 @@
   window.MilaLearningBridge = Object.freeze({
     recordAdaptiveAnswer,
     recordAdaptiveSession,
+    getFSRSCard,
     pausePlatformSessionForAdaptive,
     returnToPlatform,
     isSessionActive,
@@ -1002,12 +1023,19 @@
 
   function setReviewRating(wordId, rating) {
     if (!["again", "hard", "good", "easy"].includes(rating)) return;
+    const activeResult = ui.session?.mode === "matching"
+      ? ui.session.results?.find(result => result?.targetWordId === wordId && result.needsRating)
+      : ui.session?.results?.[ui.session.current];
+    if (activeResult?.needsRating && activeResult.ratingSubmitted) return;
+    if (activeResult?.needsRating && !activeResult.correct && rating !== "again") return;
     const checkpoint = captureLearningCheckpoint([wordId]);
-    const direction = window.MilaFSRS.preferredDirection(
-      progressOf(wordId),
-      state.settings?.defaultMode === "ar-he" ? "ar-he" : "he-ar",
-      Date.now()
-    );
+    const direction = activeResult?.needsRating && activeResult.targetWordId === wordId
+      ? (ui.session.mode === "matching" ? "he-ar" : ui.session.direction === "ar-he" ? "ar-he" : "he-ar")
+      : window.MilaFSRS.preferredDirection(
+        progressOf(wordId),
+        state.settings?.defaultMode === "ar-he" ? "ar-he" : "he-ar",
+        Date.now()
+      );
     recordAnswer(
       wordId,
       rating !== "again",
@@ -1016,12 +1044,19 @@
       createAnswerEventId("manual-review", uid(), wordId),
       { rating, direction, scheduleOnly: true }
     );
+    if (activeResult?.needsRating) {
+      activeResult.rating = rating;
+      activeResult.ratingSubmitted = true;
+    }
+    if (ui.session?.mode === "matching" && activeResult?.needsRating) {
+      completeMatchRoundIfRated(ui.session);
+    }
     if (!persist()) {
       restoreLearningCheckpoint(checkpoint);
       toast("تعذر حفظ موعد المراجعة. لم يتغير تقدمك.", "error");
       return;
     }
-    toast("تم تحديث موعد المراجعة.");
+    toast("تم تحديث موعد المراجعة بواسطة FSRS-7.");
     if (ui.view === "session") renderSession(); else render();
   }
 
@@ -1172,6 +1207,10 @@
   function renderSession() {
     const session = ui.session;
     if (!session) { ui.view = "dashboard"; render(); return; }
+    if (session.finished && session.summary) {
+      renderSessionSummary(session.summary);
+      return;
+    }
     const index = session.current;
     const total = session.questions.length;
     const q = session.questions[index];
@@ -1191,14 +1230,14 @@
       if (!session.matchState) createMatchRound();
       interaction = renderMatching();
     } else if (session.mode === "typed-he-ar" || session.mode === "typed-ar-he") {
-      const feedback = session.feedbackVisible ? renderFeedback(q, word, session.results[index]?.correct) : "";
+      const feedback = session.feedbackVisible ? renderFeedback(q, word, session.results[index]) : "";
       interaction = `<div class="question-card"><div class="question-kicker">TYPE THE MEANING</div><div class="question-prompt ${arabicPrompt?"arabic":""}">${esc(prompt)}</div>
         <form id="typedForm" class="typed-answer-form"><input class="control" id="typedAnswer" name="answer" autocomplete="off" placeholder="اكتب الإجابة هنا" ${session.answered?"disabled":""}><button class="button button-primary" type="submit" ${session.answered?"disabled":""}>تحقق ←</button></form>
         ${feedback}
       </div>`;
     } else {
       const choices = q.choices || [];
-      const feedback = session.feedbackVisible ? renderFeedback(q, word, session.results[index]?.correct) : "";
+      const feedback = session.feedbackVisible ? renderFeedback(q, word, session.results[index]) : "";
       interaction = `<div class="question-card"><div class="question-kicker">MULTIPLE CHOICE · ${session.mode==="ar-he"?"ARABIC → HEBREW":"HEBREW → ARABIC"}</div><p class="question-hint">اختر المعنى الصحيح للكلمة التالية</p><div class="question-prompt ${arabicPrompt?"arabic":""}">${esc(prompt)}</div>
         <div class="choice-grid">${choices.map((choice,i) => {
           const correct = session.answered && choice.wordId === q.correctWordId;
@@ -1229,16 +1268,25 @@
     if (typeof Event !== "undefined") window.dispatchEvent(new Event("mila:learning-session-change"));
   }
 
-  function renderFeedback(question, word, correct) {
+  function renderFeedback(question, word, result) {
+    const correct = Boolean(result?.correct);
     const expected = question.mode === "ar-he" ? word.he : word.ar;
-    return `<div class="answer-feedback ${correct?"good":"bad"}">${correct?"إجابة صحيحة — أحسنت.":"ليست صحيحة. الإجابة الصحيحة: "} <strong>${esc(expected)}</strong></div>
-      <div class="rating-row" aria-label="تحديد موعد المراجعة">
-        <span class="session-footnote" style="align-self:center">متى تريد مراجعة الكلمة؟</span>
-        <button class="button button-danger button-small" data-action="rate-word" data-word-id="${esc(word.id)}" data-rating="again">مرة أخرى قريبًا</button>
-        <button class="button button-secondary button-small" data-action="rate-word" data-word-id="${esc(word.id)}" data-rating="hard">بصعوبة</button>
-        <button class="button button-primary button-small" data-action="rate-word" data-word-id="${esc(word.id)}" data-rating="good">جيد</button>
-        <button class="button button-gold button-small" data-action="rate-word" data-word-id="${esc(word.id)}" data-rating="easy">سهل</button>
-      </div>`;
+    const rating = result?.needsRating
+      ? `<div class="rating-row" aria-label="تقييم الاستدعاء قبل كشف الإجابة">
+          <span class="session-footnote" style="align-self:center">كيف تذكّرتها؟</span>
+          ${correct ? `
+            <button class="button button-danger button-small" data-action="rate-word" data-word-id="${esc(word.id)}" data-rating="again">تذكّرتها بالتخمين</button>
+            <button class="button button-secondary button-small" data-action="rate-word" data-word-id="${esc(word.id)}" data-rating="hard">بصعوبة</button>
+            <button class="button button-primary button-small" data-action="rate-word" data-word-id="${esc(word.id)}" data-rating="good">بشكل جيد</button>
+            <button class="button button-gold button-small" data-action="rate-word" data-word-id="${esc(word.id)}" data-rating="easy">بسهولة</button>
+          ` : `
+            <button class="button button-danger button-small" data-action="rate-word" data-word-id="${esc(word.id)}" data-rating="again">لم أتذكرها</button>
+          `}
+        </div>`
+      : result?.ratingSubmitted
+        ? '<div class="answer-feedback good">تم حفظ تقييمك وجدولة المراجعة بواسطة FSRS-7.</div>'
+        : "";
+    return `<div class="answer-feedback ${correct?"good":"bad"}">${correct?"إجابة صحيحة — أحسنت.":"ليست صحيحة. الإجابة الصحيحة: "} <strong>${esc(expected)}</strong></div>${rating}`;
   }
 
   function submitCurrent(correct, selectedWordId = null, timedOut = false) {
@@ -1252,15 +1300,14 @@
     session.answered = true;
     session.selectedWordId = selectedWordId;
     session.feedbackVisible = true;
-    session.results[session.current] = { ...answer, correct: isCorrect, timedOut, targetWordId: q.targetWordId };
-    recordAnswer(q.targetWordId, isCorrect, selectedWordId, null, createAnswerEventId(session.id, session.current, q.targetWordId));
+    session.results[session.current] = { ...answer, correct: isCorrect, timedOut, targetWordId: q.targetWordId, needsRating: true, ratingSubmitted: false };
+    recordAnswer(q.targetWordId, isCorrect, selectedWordId, null, createAnswerEventId(session.id, session.current, q.targetWordId), { deferFSRS: true });
     if (!persist()) {
       restoreLearningCheckpoint(checkpoint);
       renderSession();
       return;
     }
     stopTimer();
-    if (session.config.feedback === "end") session.feedbackVisible = false;
     renderSession();
   }
 
@@ -1281,8 +1328,8 @@
     session.answered = true;
     session.selectedWordId = null;
     session.feedbackVisible = true;
-    session.results[session.current] = { correct: checked.correct, targetWordId: q.targetWordId, selectedWordId: null, correctWordId: q.targetWordId };
-    recordAnswer(q.targetWordId, checked.correct, null, null, createAnswerEventId(session.id, session.current, q.targetWordId));
+    session.results[session.current] = { correct: checked.correct, targetWordId: q.targetWordId, selectedWordId: null, correctWordId: q.targetWordId, needsRating: true, ratingSubmitted: false };
+    recordAnswer(q.targetWordId, checked.correct, null, null, createAnswerEventId(session.id, session.current, q.targetWordId), { deferFSRS: true });
     if (!persist()) {
       restoreLearningCheckpoint(checkpoint);
       renderSession();
@@ -1313,7 +1360,34 @@
     if (!match) return "";
     const left = match.left.map((item)=>`<button class="match-choice ${match.selectedLeft===item.id?"selected":""} ${match.matched.includes(item.id)?"matched":""}" data-action="match-left" data-word-id="${esc(item.id)}" ${match.matched.includes(item.id)?"disabled":""}>${esc(item.text)}</button>`).join("");
     const right = match.right.map((item)=>`<button class="match-choice ${match.matched.includes(item.id)?"matched":""}" data-action="match-right" data-word-id="${esc(item.id)}" ${match.matched.includes(item.id)?"disabled":""}>${esc(item.text)}</button>`).join("");
-    return `<div class="question-card"><div class="question-kicker">MATCHING PAIRS</div><h2 class="page-title">اربط كل كلمة بترجمتها</h2><p class="question-hint">اختر كلمة عبرية ثم معناها العربي الصحيح. تم ربط ${match.matched.length} / ${match.words.length}</p><div class="match-grid"><div class="match-column">${left}</div><div class="match-column">${right}</div></div>${match.matched.length===match.words.length ? '<div class="answer-feedback good">أكملت هذه المجموعة بنجاح.</div>' : ""}</div>`;
+    const ratingRows = match.words.map(word => {
+      const result = ui.session.results.find(item => item?.targetWordId === word.id);
+      if (!result?.needsRating) return "";
+      if (result.ratingSubmitted) return `<div class="answer-feedback good">${esc(word.he)} — تم تسجيل تقييم FSRS-7.</div>`;
+      return `<div class="matching-rating-row"><strong dir="rtl">${esc(word.he)} — ${esc(word.ar)}</strong>
+        <div class="rating-row" aria-label="قيّم سهولة تذكّر الزوج">
+          <button class="button button-danger button-small" data-action="rate-word" data-word-id="${esc(word.id)}" data-rating="again">بالتخمين</button>
+          <button class="button button-secondary button-small" data-action="rate-word" data-word-id="${esc(word.id)}" data-rating="hard">بصعوبة</button>
+          <button class="button button-primary button-small" data-action="rate-word" data-word-id="${esc(word.id)}" data-rating="good">بشكل جيد</button>
+          <button class="button button-gold button-small" data-action="rate-word" data-word-id="${esc(word.id)}" data-rating="easy">بسهولة</button>
+        </div>
+      </div>`;
+    }).join("");
+    return `<div class="question-card"><div class="question-kicker">MATCHING PAIRS</div><h2 class="page-title">اربط كل كلمة بترجمتها</h2><p class="question-hint">اختر كلمة عبرية ثم معناها العربي الصحيح. تم ربط ${match.matched.length} / ${match.words.length}</p><div class="match-grid"><div class="match-column">${left}</div><div class="match-column">${right}</div></div>${match.matched.length===match.words.length ? '<div class="answer-feedback good">اكتمل الربط. قيّم تذكّرك لكل زوج قبل المتابعة.</div>' + ratingRows : ""}</div>`;
+  }
+
+  function completeMatchRoundIfRated(session) {
+    const match = session?.matchState;
+    if (!session || !match || match.matched.length !== match.words.length) return false;
+    const start = session.current;
+    const groupResults = session.results.slice(start, start + match.words.length);
+    if (groupResults.some(result => result?.needsRating && !result.ratingSubmitted)) return false;
+    session.current = start + match.words.length;
+    session.answered = false;
+    session.matchState = null;
+    if (session.current >= session.questions.length) finishSession(false);
+    else createMatchRound();
+    return true;
   }
 
   function handleMatch(side, id) {
@@ -1336,15 +1410,12 @@
       const q = session.questions.find((item)=>item.targetWordId===id);
       if (q) {
         const idx = session.questions.indexOf(q);
-        session.results[idx] = { correct: true, targetWordId: id };
-        recordAnswer(id, true, id, null, createAnswerEventId(session.id, idx, id + ":matching-correct"));
+        session.results[idx] = { correct: true, targetWordId: id, needsRating: true, ratingSubmitted: false };
+        recordAnswer(id, true, id, null, createAnswerEventId(session.id, idx, id + ":matching-correct"), { deferFSRS: true });
       }
       if (match.matched.length === match.words.length) {
-        const nextIndex = session.current + match.words.length;
-        session.current = nextIndex;
-        session.answered = false;
-        session.matchState = null;
-        if (nextIndex >= session.questions.length) finishSession(false);
+        session.answered = true;
+        completeMatchRoundIfRated(session);
       }
     } else {
       match.mistakes += 1;
@@ -1399,6 +1470,10 @@
     if (!session || !session.answered) return;
     const checkpoint = captureLearningCheckpoint([]);
     const previousResult = session.results[session.current];
+    if (previousResult?.needsRating && !previousResult.ratingSubmitted) {
+      toast("قيّم سهولة تذكّرك أولًا حتى يحدد FSRS-7 موعد المراجعة.", "error");
+      return;
+    }
     const nextIndex = session.current + 1;
     if (session.difficulty === "adaptive" && nextIndex < session.questions.length) {
       const direction = previousResult?.correct ? 1 : -1;
@@ -1433,6 +1508,10 @@
   function finishSession(persistState = true) {
     const session = ui.session;
     if (!session) return false;
+    if (session.results.some(result => result?.needsRating && !result.ratingSubmitted)) {
+      toast("قيّم الكلمات التي استدعيتها قبل إنهاء الجلسة حتى لا تضيع مراجعات FSRS-7.", "error");
+      return false;
+    }
     const checkpoint = persistState ? captureLearningCheckpoint([]) : null;
     stopTimer();
     const results = session.results.filter(Boolean);

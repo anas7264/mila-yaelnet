@@ -155,7 +155,7 @@ test("index loads the monitor before app scripts and the service worker caches i
   const html = read("index.html");
   const sw = read("static/sw.js");
   assert.ok(html.indexOf("static/error-monitoring.js?v=1") < html.indexOf("static/app.js"));
-  assert.ok(sw.includes("mila-yaelnet-v54"));
+  assert.ok(sw.includes("mila-yaelnet-v55"));
   assert.ok(sw.includes("/static/error-monitoring.js?v=1"));
 });
 
@@ -166,6 +166,6 @@ test("critical caught platform and adaptive errors are forwarded to the optional
   assert.match(app, /captureException\?\.\(error,\s*\{area:"platform",action:"delegated-action"\}\)/);
   assert.match(app, /area: "storage", action: "save-main-state"/);
   assert.match(adaptive, /area:"adaptive",action:"start-session"/);
-  assert.match(adaptive, /area:"adaptive",action:"record-answer"/);
+  assert.match(adaptive, /area:\s*"adaptive",\s*action:\s*"record-fsrs-rating"/);
   assert.match(adaptive, /area:\s*"storage",\s*action:\s*"save-adaptive-state"/);
 });

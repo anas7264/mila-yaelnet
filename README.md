@@ -19,7 +19,7 @@ The production reset is recorded in `supabase/migrations/20261208131000_require_
 - A validated database constraint accepts only schema version `4`, so v1, v2 and v3 browser builds are rejected and cannot restore pre-reset progress or vocabulary.
 - The current sync client submits schema version `4`.
 - On the first visit to the v4 full vocabulary purge, the browser removes the old `mila-yaelnet-*` learning keys and `__mila_sync_*` metadata/backups. Supabase authentication tokens and unrelated site storage are preserved.
-- The service-worker cache was bumped to `mila-yaelnet-v54`, invalidating the previous cached app shell and vocabulary data.
+- The service-worker cache was bumped to `mila-yaelnet-v55`, invalidating the previous cached app shell and vocabulary data.
 
 ## Application structure
 
