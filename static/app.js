@@ -1023,12 +1023,14 @@
 
   function setReviewRating(wordId, rating) {
     if (!["again", "hard", "good", "easy"].includes(rating)) return;
-    const activeResult = ui.session?.results?.[ui.session.current];
+    const activeResult = ui.session?.mode === "matching"
+      ? ui.session.results?.find(result => result?.targetWordId === wordId && result.needsRating)
+      : ui.session?.results?.[ui.session.current];
     if (activeResult?.needsRating && activeResult.ratingSubmitted) return;
     if (activeResult?.needsRating && !activeResult.correct && rating !== "again") return;
     const checkpoint = captureLearningCheckpoint([wordId]);
     const direction = activeResult?.needsRating && activeResult.targetWordId === wordId
-      ? (ui.session.direction === "ar-he" ? "ar-he" : "he-ar")
+      ? (ui.session.mode === "matching" ? "he-ar" : ui.session.direction === "ar-he" ? "ar-he" : "he-ar")
       : window.MilaFSRS.preferredDirection(
         progressOf(wordId),
         state.settings?.defaultMode === "ar-he" ? "ar-he" : "he-ar",
@@ -1045,6 +1047,9 @@
     if (activeResult?.needsRating) {
       activeResult.rating = rating;
       activeResult.ratingSubmitted = true;
+    }
+    if (ui.session?.mode === "matching" && activeResult?.needsRating) {
+      completeMatchRoundIfRated(ui.session);
     }
     if (!persist()) {
       restoreLearningCheckpoint(checkpoint);
@@ -1351,7 +1356,34 @@
     if (!match) return "";
     const left = match.left.map((item)=>`<button class="match-choice ${match.selectedLeft===item.id?"selected":""} ${match.matched.includes(item.id)?"matched":""}" data-action="match-left" data-word-id="${esc(item.id)}" ${match.matched.includes(item.id)?"disabled":""}>${esc(item.text)}</button>`).join("");
     const right = match.right.map((item)=>`<button class="match-choice ${match.matched.includes(item.id)?"matched":""}" data-action="match-right" data-word-id="${esc(item.id)}" ${match.matched.includes(item.id)?"disabled":""}>${esc(item.text)}</button>`).join("");
-    return `<div class="question-card"><div class="question-kicker">MATCHING PAIRS</div><h2 class="page-title">اربط كل كلمة بترجمتها</h2><p class="question-hint">اختر كلمة عبرية ثم معناها العربي الصحيح. تم ربط ${match.matched.length} / ${match.words.length}</p><div class="match-grid"><div class="match-column">${left}</div><div class="match-column">${right}</div></div>${match.matched.length===match.words.length ? '<div class="answer-feedback good">أكملت هذه المجموعة بنجاح.</div>' : ""}</div>`;
+    const ratingRows = match.words.map(word => {
+      const result = ui.session.results.find(item => item?.targetWordId === word.id);
+      if (!result?.needsRating) return "";
+      if (result.ratingSubmitted) return `<div class="answer-feedback good">${esc(word.he)} — تم تسجيل تقييم FSRS-7.</div>`;
+      return `<div class="matching-rating-row"><strong dir="rtl">${esc(word.he)} — ${esc(word.ar)}</strong>
+        <div class="rating-row" aria-label="قيّم سهولة تذكّر الزوج">
+          <button class="button button-danger button-small" data-action="rate-word" data-word-id="${esc(word.id)}" data-rating="again">بالتخمين</button>
+          <button class="button button-secondary button-small" data-action="rate-word" data-word-id="${esc(word.id)}" data-rating="hard">بصعوبة</button>
+          <button class="button button-primary button-small" data-action="rate-word" data-word-id="${esc(word.id)}" data-rating="good">بشكل جيد</button>
+          <button class="button button-gold button-small" data-action="rate-word" data-word-id="${esc(word.id)}" data-rating="easy">بسهولة</button>
+        </div>
+      </div>`;
+    }).join("");
+    return `<div class="question-card"><div class="question-kicker">MATCHING PAIRS</div><h2 class="page-title">اربط كل كلمة بترجمتها</h2><p class="question-hint">اختر كلمة عبرية ثم معناها العربي الصحيح. تم ربط ${match.matched.length} / ${match.words.length}</p><div class="match-grid"><div class="match-column">${left}</div><div class="match-column">${right}</div></div>${match.matched.length===match.words.length ? '<div class="answer-feedback good">اكتمل الربط. قيّم تذكّرك لكل زوج قبل المتابعة.</div>' + ratingRows : ""}</div>`;
+  }
+
+  function completeMatchRoundIfRated(session) {
+    const match = session?.matchState;
+    if (!session || !match || match.matched.length !== match.words.length) return false;
+    const start = session.current;
+    const groupResults = session.results.slice(start, start + match.words.length);
+    if (groupResults.some(result => result?.needsRating && !result.ratingSubmitted)) return false;
+    session.current = start + match.words.length;
+    session.answered = false;
+    session.matchState = null;
+    if (session.current >= session.questions.length) finishSession(false);
+    else createMatchRound();
+    return true;
   }
 
   function handleMatch(side, id) {
@@ -1374,15 +1406,12 @@
       const q = session.questions.find((item)=>item.targetWordId===id);
       if (q) {
         const idx = session.questions.indexOf(q);
-        session.results[idx] = { correct: true, targetWordId: id };
-        recordAnswer(id, true, id, null, createAnswerEventId(session.id, idx, id + ":matching-correct"));
+        session.results[idx] = { correct: true, targetWordId: id, needsRating: true, ratingSubmitted: false };
+        recordAnswer(id, true, id, null, createAnswerEventId(session.id, idx, id + ":matching-correct"), { deferFSRS: true });
       }
       if (match.matched.length === match.words.length) {
-        const nextIndex = session.current + match.words.length;
-        session.current = nextIndex;
-        session.answered = false;
-        session.matchState = null;
-        if (nextIndex >= session.questions.length) finishSession(false);
+        session.answered = true;
+        completeMatchRoundIfRated(session);
       }
     } else {
       match.mistakes += 1;
