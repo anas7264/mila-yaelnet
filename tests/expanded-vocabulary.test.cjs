@@ -12,7 +12,7 @@ test("the expanded vocabulary module exposes no bundled groups or terms", () => 
 
 test("merging an existing personal vocabulary never injects removed bundled words", () => {
   const custom = [
-    { id: "custom-1", he: "מונח אישי", ar: "مصطلح شخصي", source: "extra" }
+    { id: "custom-1", he: "he-personal-test", ar: "ar-personal-test", source: "extra" }
   ];
   const merged = Vocabulary.merge(custom);
   assert.deepEqual(merged, custom);
@@ -25,7 +25,8 @@ test("the module no longer embeds the former theme-group word dataset", () => {
   const fs = require("node:fs");
   const path = require("node:path");
   const content = fs.readFileSync(path.join(__dirname, "../static/expanded-vocabulary.js"), "utf8");
-  for (const sample of ["לכן|لذلك", "סיבה|سبب", "חברה|مجتمع", "אוניברסיטה|جامعة"]) {
-    assert.equal(content.includes(sample), false);
-  }
+  assert.match(content, /const groups = Object\.freeze\(\[\]\)/);
+  assert.match(content, /const terms = Object\.freeze\(\[\]\)/);
+  assert.equal(Vocabulary.groups.length, 0);
+  assert.equal(Vocabulary.terms.length, 0);
 });
