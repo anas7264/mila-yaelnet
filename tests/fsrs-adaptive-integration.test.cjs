@@ -70,6 +70,13 @@ test("matching pairs defer correct-answer scheduling until each pair is self-rat
   assert.match(app, /completeMatchRoundIfRated\(ui\.session\)/);
 });
 
+test("sessions cannot be ended while a revealed answer is still awaiting its FSRS rating", () => {
+  const app = fs.readFileSync(path.join(__dirname, "../static/app.js"), "utf8");
+  const finish = app.slice(app.indexOf("function finishSession"), app.indexOf("function renderSessionSummary"));
+  assert.match(finish, /session\.results\.some\(result => result\?\.needsRating && !result\.ratingSubmitted\)/);
+  assert.match(finish, /لا تضيع مراجعات FSRS-7/);
+});
+
 test("FSRS self-rating is mandatory before advancing a typed or choice question", () => {
   const app = fs.readFileSync(path.join(__dirname, "../static/app.js"), "utf8");
   const next = app.slice(app.indexOf("function nextQuestion"), app.indexOf("function finishSession"));
