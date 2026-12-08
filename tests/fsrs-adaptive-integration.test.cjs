@@ -53,6 +53,8 @@ test("normal quiz answers defer scheduling and one self-rating creates the FSRS 
   assert.match(submit, /deferFSRS: true/);
   assert.match(typed, /deferFSRS: true/);
   assert.match(rating, /scheduleOnly: true/);
+  assert.match(rating, /ui\\.session\\.direction === "ar-he"/);
+  assert.match(rating, /activeResult\\?\\.needsRating && activeResult\\.ratingSubmitted/);
   assert.match(merge, /event\.schedulePending !== true/);
   assert.match(storage, /schedulePending: item\.schedulePending === true/);
 });
