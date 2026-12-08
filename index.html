@@ -3,6 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <script>
+    (() => {
+      const resetMarker = "__mila_learning_reset_v2";
+      const prefixes = ["mila-yaelnet-", "__mila_sync_"];
+      try {
+        if (localStorage.getItem(resetMarker) === "1") return;
+        const staleKeys = [];
+        for (let index = 0; index < localStorage.length; index += 1) {
+          const key = localStorage.key(index);
+          if (key && prefixes.some(prefix => key.startsWith(prefix))) staleKeys.push(key);
+        }
+        for (const key of staleKeys) localStorage.removeItem(key);
+        localStorage.setItem(resetMarker, "1");
+        window.__MILA_LEARNING_RESET_V2__ = true;
+      } catch (error) {
+        window.__MILA_LEARNING_RESET_FAILED__ = true;
+        console.error("Mila learning-data reset could not complete.", error);
+      }
+    })();
+  </script>
   <meta name="theme-color" content="#111c2d">
   <meta name="description" content="منصة شخصية متقدمة للتدرب على مفردات العبرية والاستعداد لامتحان יעלנט.">
   <title>מילה — مختبر العبرية</title>
@@ -25,10 +45,10 @@
       <nav id="mainNav" class="main-nav">
         <p class="nav-caption">مساحة العمل</p>
         <button class="nav-item active" type="button" data-view="dashboard"><span class="nav-icon">⌂</span><span>الرئيسية</span><kbd>1</kbd></button>
-        <button class="nav-item" type="button" data-view="stages"><span class="nav-icon">▤</span><span>المراحل التعليمية</span><span id="stageNavCount" class="nav-count">1</span></button>
+        <button class="nav-item" type="button" data-view="stages"><span class="nav-icon">▤</span><span>المراحل التعليمية</span><span id="stageNavCount" class="nav-count">0</span></button>
         <button class="nav-item" type="button" data-view="studio"><span class="nav-icon">✳</span><span>مختبر التدريب</span><span class="nav-chip">PRO</span></button>
         <p class="nav-caption nav-caption-spaced">المراجعة والمعرفة</p>
-        <button class="nav-item" type="button" data-view="library"><span class="nav-icon">▦</span><span>مكتبة الكلمات</span><span id="libraryNavCount" class="nav-count">15</span></button>
+        <button class="nav-item" type="button" data-view="library"><span class="nav-icon">▦</span><span>مكتبة الكلمات</span><span id="libraryNavCount" class="nav-count">0</span></button>
         <button class="nav-item" type="button" data-view="review"><span class="nav-icon">↻</span><span>مركز المراجعة</span><span id="reviewNavCount" class="nav-count accent-count">0</span></button>
         <button class="nav-item" type="button" data-view="analytics"><span class="nav-icon">▥</span><span>التحليلات والأداء</span></button>
         <p class="nav-caption nav-caption-spaced">التخصيص</p>
