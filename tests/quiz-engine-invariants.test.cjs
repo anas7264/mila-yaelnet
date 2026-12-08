@@ -94,9 +94,10 @@ test("quiz grading rejects answers not present in the question", () => {
     [
       { id: "target", he: "שלום", ar: "سلام" },
       { id: "other", he: "מים", ar: "ماء" },
-      { id: "third", he: "בית", ar: "بيت" }
+      { id: "third", he: "בית", ar: "بيت" },
+      { id: "fourth", he: "יום", ar: "يوم" }
     ],
-    { optionCount: 3, random: seededRandom(3) }
+    { optionCount: 4, random: seededRandom(3) }
   );
 
   assert.ok(question);
@@ -156,7 +157,7 @@ test("stage, direction, due, mistake, and favorites filters compose without wide
 });
 
 test("session count, no-repeat, and empty-source invariants hold at boundaries", () => {
-  const words = makeWords(3);
+  const words = makeWords(4);
   const repeated = Quiz.buildSession(words, {
     targetWords: words.slice(0, 2),
     distractorPool: words,
@@ -228,7 +229,7 @@ test("two-word answers only receive two-word distractors in either direction", (
     assert.ok(question);
     assert.equal(question.choices.length, 4);
     for (const choice of question.choices) {
-      assert.equal(choice.text.trim().split(/\\s+/u).length, 2);
+      assert.equal(choice.text.trim().split(/\s+/u).length, 2);
     }
   }
 });
@@ -245,7 +246,7 @@ test("stage scope is preferred and broader pool is used only when scope is insuf
     { id: "s2a", he: "מילה ארבע", ar: "معنى أربعة", stageId: "s2" },
     { id: "s2b", he: "מילה חמש", ar: "معنى خمسة", stageId: "s2" }
   ];
-  const exact = Quiz.buildQuestion(target, broader, { scopeWords: broader, random: seededRandom(31) });
+  const exact = Quiz.buildQuestion(target, broader, { scopeWords: scoped, random: seededRandom(31) });
   assert.ok(exact);
   assert.ok(exact.choices.every(choice => broader.find(word => word.id === choice.wordId).stageId === "s1"));
 
