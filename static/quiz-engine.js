@@ -120,7 +120,8 @@
     const source = uniqueWords(sourceWords);
     const targets = uniqueWords(config.targetWords || source);
     const pool = uniqueWords(config.distractorPool || source);
-    const scopeWords = Array.isArray(config.scopeWords) ? uniqueWords(config.scopeWords) : undefined;
+    const scopeSource = Array.isArray(config.scopeWords) ? config.scopeWords : (config.targetWords || source);
+    const scopeWords = uniqueWords(scopeSource);
     const random = typeof config.random === "function" ? config.random : Math.random;
     const count = config.count === "all" ? targets.length : clamp(Number(config.count) || 10, 1, 200);
     const ordered = config.shuffle === false ? [...targets] : shuffle(targets, random);
