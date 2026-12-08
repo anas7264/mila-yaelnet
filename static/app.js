@@ -1024,12 +1024,15 @@
     if (!["again", "hard", "good", "easy"].includes(rating)) return;
     const activeResult = ui.session?.results?.[ui.session.current];
     if (activeResult?.needsRating && activeResult.ratingSubmitted) return;
+    if (activeResult?.needsRating && !activeResult.correct && rating !== "again") return;
     const checkpoint = captureLearningCheckpoint([wordId]);
-    const direction = window.MilaFSRS.preferredDirection(
-      progressOf(wordId),
-      state.settings?.defaultMode === "ar-he" ? "ar-he" : "he-ar",
-      Date.now()
-    );
+    const direction = activeResult?.needsRating && activeResult.targetWordId === wordId
+      ? (ui.session.direction === "ar-he" ? "ar-he" : "he-ar")
+      : window.MilaFSRS.preferredDirection(
+        progressOf(wordId),
+        state.settings?.defaultMode === "ar-he" ? "ar-he" : "he-ar",
+        Date.now()
+      );
     recordAnswer(
       wordId,
       rating !== "again",
@@ -1261,10 +1264,14 @@
     const rating = result?.needsRating
       ? `<div class="rating-row" aria-label="تقييم الاستدعاء قبل كشف الإجابة">
           <span class="session-footnote" style="align-self:center">كيف تذكّرتها؟</span>
-          <button class="button button-danger button-small" data-action="rate-word" data-word-id="${esc(word.id)}" data-rating="again">لم أتذكر</button>
-          <button class="button button-secondary button-small" data-action="rate-word" data-word-id="${esc(word.id)}" data-rating="hard">بصعوبة</button>
-          <button class="button button-primary button-small" data-action="rate-word" data-word-id="${esc(word.id)}" data-rating="good">بسهولة</button>
-          <button class="button button-gold button-small" data-action="rate-word" data-word-id="${esc(word.id)}" data-rating="easy">سهلة جدًا</button>
+          ${correct ? `
+            <button class="button button-danger button-small" data-action="rate-word" data-word-id="${esc(word.id)}" data-rating="again">تذكّرتها بالتخمين</button>
+            <button class="button button-secondary button-small" data-action="rate-word" data-word-id="${esc(word.id)}" data-rating="hard">بصعوبة</button>
+            <button class="button button-primary button-small" data-action="rate-word" data-word-id="${esc(word.id)}" data-rating="good">بشكل جيد</button>
+            <button class="button button-gold button-small" data-action="rate-word" data-word-id="${esc(word.id)}" data-rating="easy">بسهولة</button>
+          ` : `
+            <button class="button button-danger button-small" data-action="rate-word" data-word-id="${esc(word.id)}" data-rating="again">لم أتذكرها</button>
+          `}
         </div>`
       : result?.ratingSubmitted
         ? '<div class="answer-feedback good">تم حفظ تقييمك وجدولة المراجعة بواسطة FSRS-7.</div>'
