@@ -1207,6 +1207,10 @@
   function renderSession() {
     const session = ui.session;
     if (!session) { ui.view = "dashboard"; render(); return; }
+    if (session.finished && session.summary) {
+      renderSessionSummary(session.summary);
+      return;
+    }
     const index = session.current;
     const total = session.questions.length;
     const q = session.questions[index];
