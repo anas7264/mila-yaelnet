@@ -152,7 +152,7 @@ try {
       preservedAuth: localStorage.getItem("supabase.auth.token"),
       staleAcademic: localStorage.getItem("mila-yaelnet-academic-v1"),
       staleAdaptive: localStorage.getItem("mila-yaelnet-adaptive-v1"),
-      internalSyncKeys: keys.filter(key => key.startsWith("__mila_sync_")),
+      internalSyncKeys: keys.filter(key => key === "__mila_sync_meta_v1" || key === "__mila_sync_pending_v1" || key.startsWith("__mila_sync_account_backup_v1_")),
       progressCount: Object.keys(state?.progress || {}).length,
       extrasCount: (state?.extras || []).length,
       mistakesCount: (state?.mistakes || []).length,
