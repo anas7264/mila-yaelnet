@@ -254,7 +254,7 @@ test("main storage preserves adaptive idempotency keys and long session totals",
 });
 
 
-test("the reset catalog has no bundled words and adaptive bridge rejects deleted word IDs", () => {
+test("the official catalogue loads and adaptive bridge rejects unknown word IDs", () => {
   const files = [
     "static/catalog.js", "static/word-index.js", "static/quiz-engine.js", "static/storage.js",
     "static/expanded-vocabulary.js", "static/academic-stage-data.js", "static/stage-vocabulary.js"
@@ -282,7 +282,8 @@ test("the reset catalog has no bundled words and adaptive bridge rejects deleted
   for (const file of files) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context, { filename: file });
   }
-  assert.equal(context.YaelCatalog.officialWords().length, 0);
+  assert.equal(context.YaelCatalog.officialWords().length, 1400);
+  assert.equal(context.YaelCatalog.stages.length, 18);
   assert.equal(context.YaelAcademicTerms.length, 0);
   assert.equal(context.YaelExpandedVocabulary.terms.length, 0);
 
@@ -507,7 +508,7 @@ test("adaptive controls dispatch in capture phase and protect touch interactions
 
 test("service worker cache is versioned so updated scripts replace stale cached assets", () => {
   const sw = fs.readFileSync(path.join(__dirname, "../static/sw.js"), "utf8");
-  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v55"/);
+  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v56"/);
   assert.match(sw, /cache\.add\(asset\)/);
   assert.match(sw, /key !== CACHE_NAME\)\.map\(\(key\) => caches\.delete\(key\)\)/);
   assert.match(sw, /await self\.skipWaiting\(\)/);

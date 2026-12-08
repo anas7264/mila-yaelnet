@@ -177,7 +177,10 @@ textarea.control{min-height:100px;resize:vertical}
 .word-list{display:grid;gap:8px}
 .word-row{display:grid;grid-template-columns:minmax(115px,.8fr) minmax(130px,1.4fr) minmax(70px,.6fr) minmax(70px,.55fr) auto;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);padding:11px 13px;border-radius:13px}
 .word-he{font:700 19px Heebo,sans-serif;direction:rtl}
-.word-ar{font-size:12px;color:var(--ink-2)}
+.word-ar{font-size:12px;color:var(--ink-2);min-width:0}
+.word-example{display:grid;gap:3px;margin-top:5px;font-size:10px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+.word-example [lang="he"]{font-family:Heebo,sans-serif;direction:rtl}
+.word-example [lang="ar"]{font-family:"IBM Plex Sans Arabic",sans-serif;direction:rtl}
 .word-meta{font-size:10px;color:var(--muted)}
 .word-actions{display:flex;gap:5px;justify-content:flex-end}
 .word-progress{min-width:65px}

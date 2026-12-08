@@ -339,7 +339,7 @@
       </article>`;
     }).join("");
     $("appView").innerHTML = `
-      ${pageHead("LEARNING PATH", "المراحل التعليمية", "تمت إعادة ضبط المحتوى. لا توجد مراحل أو مفردات مدمجة حاليًا.", '<button class="button button-primary" data-action="open-studio">✳ مختبر التدريب</button>')}
+      ${pageHead("LEARNING PATH", "المراحل التعليمية", `مسار تعلّم يضم ${OFFICIAL.length.toLocaleString("ar")} مفردة موزعة على ${CATALOG.stages.length} مرحلة بحسب النوع اللغوي.`, '<button class="button button-primary" data-action="open-studio">✳ مختبر التدريب</button>')}
       <section class="stats-grid">
         ${statCard("عدد المراحل", CATALOG.stages.length, "▤", "المراحل المعرفة حاليًا")}
         ${statCard("مفردات المراحل", OFFICIAL.length, "◇", "المفردات الرسمية الموزعة على المراحل")}
@@ -347,7 +347,7 @@
         ${statCard("جلسات تدريب", state.sessions.length, "◷", "محفوظة محليًا")}
       </section>
       <section class="stage-grid">${cards}</section>
-      <div class="helper-note" style="margin-top:18px">لا توجد مراحل محمّلة حاليًا. يمكنك إضافة مفرداتك من مكتبة الكلمات لبناء مجموعة جديدة.</div>`;
+      <div class="helper-note" style="margin-top:18px">تُقسّم المفردات إلى مراحل متخصصة، ويمكنك التدرب على كل مرحلة أو بناء جلسة مخصصة من المكتبة كاملة.</div>`;
   }
 
   function stageTabsMarkup() {
@@ -362,8 +362,8 @@
       const attempts = Number(p.attempts) || 0;
       const rate = attempts ? Math.round((Number(p.correct) || 0) / attempts * 100) : 0;
       return `<article class="word-row">
-        <div><div class="word-he">${esc(word.he)}</div><div class="word-meta">${esc(word.category || (word.source === "extra" ? "إضافية" : "مفردة"))}</div></div>
-        <div class="word-ar">${esc(word.ar)}</div>
+        <div><div class="word-he">${esc(word.he)}</div><div class="word-meta">${esc(word.category || (word.source === "extra" ? "إضافية" : "مفردة"))}</div>${word.root ? `<div class="word-meta">الجذر: ${esc(word.root)}</div>` : ""}</div>
+        <div class="word-ar"><div>${esc(word.ar)}</div><div class="word-example"><span lang="he" dir="rtl">${esc(word.exampleHe || "")}</span><span lang="ar" dir="rtl">${esc(word.exampleAr || "")}</span></div></div>
         <div class="word-meta">${esc(word.level || (word.source === "extra" ? "شخصية" : "أساسي"))}</div>
         <div class="word-progress"><small>${attempts ? rate + "% إتقان" : "جديدة"}</small>${progressTrack(rate)}</div>
         <div class="word-actions">
@@ -544,13 +544,13 @@
     words = ENGINE.filterWords(words, state.progress, { search: q });
     const addForm = `
       <form id="extraForm" class="form-card">
-        <div class="panel-heading"><div><h3>إضافة مفردة إلى مكتبتك</h3><p>أدخل الكلمة ومعناها الصحيح فقط؛ خيارات الأسئلة تُنشأ آليًا من بقية المكتبة.</p></div><span class="badge badge-gold">مكتبة فارغة</span></div>
+        <div class="panel-heading"><div><h3>إضافة مفردة إلى مكتبتك</h3><p>أدخل الكلمة ومعناها الصحيح فقط؛ خيارات الأسئلة تُنشأ آليًا من بقية المكتبة.</p></div><span class="badge badge-gold">مفردات شخصية</span></div>
         <div class="form-grid"><div class="field"><label for="extraHebrew">الكلمة بالعبرية</label><input class="control" id="extraHebrew" name="he" maxlength="100" placeholder="أدخل الكلمة بالعبرية" required dir="rtl"></div><div class="field"><label for="extraArabic">المعنى بالعربية</label><input class="control" id="extraArabic" name="ar" maxlength="240" placeholder="المعنى الصحيح" required></div></div>
         <div class="form-actions"><button class="button button-primary" type="submit">＋ إضافة الكلمة</button><button class="button button-secondary" type="button" data-action="bulk-import">إضافة مجموعة كلمات</button></div>
       </form>`;
     $("appView").innerHTML = `
-      ${pageHead("WORD LIBRARY", "مكتبة الكلمات", "المكتبة فارغة بعد إعادة الضبط. أضف مفرداتك الشخصية أو استورد مجموعة جديدة للبدء.", '<button class="button button-secondary" data-action="export-csv">تصدير CSV ↓</button>')}
-      <section class="stats-grid">${statCard("كل الكلمات",allWords().length,"◇","المراحل والإضافات")}${statCard("موسّعة",allWords().filter((w)=>Array.isArray(w.expandedTopics)&&w.expandedTopics.length).length,"✧","لا توجد مفردات مدمجة")}${statCard("مفضلة",favoriteWords().length,"★","محفوظة للمراجعة")}${statCard("متقنة",masteredWords().length,"✓","حسب بيانات التقدم")}</section>
+      ${pageHead("WORD LIBRARY", "مكتبة الكلمات", `تضم المكتبة ${OFFICIAL.length.toLocaleString("ar")} مفردة أكاديمية مع المعاني والأمثلة والجذور المتاحة. يمكنك إضافة مفرداتك الشخصية دون تغيير القاموس الرسمي.`, '<button class="button button-secondary" data-action="export-csv">تصدير CSV ↓</button>')}
+      <section class="stats-grid">${statCard("كل الكلمات",allWords().length,"◇","المراحل والإضافات")}${statCard("موسّعة",allWords().filter((w)=>Array.isArray(w.expandedTopics)&&w.expandedTopics.length).length,"✧","التوسعات المستقبلية")}${statCard("مفضلة",favoriteWords().length,"★","محفوظة للمراجعة")}${statCard("متقنة",masteredWords().length,"✓","حسب بيانات التقدم")}</section>
       ${addForm}
       <section class="panel-card" style="margin-top:16px"><div class="toolbar"><div class="search-control"><input class="control" data-input="library-search" value="${esc(q)}" placeholder="ابحث بالعبرية أو العربية"></div><div class="toolbar-group">${filters.map(([id,label]) => `<button class="stage-tab ${ui.libraryFilter===id?"active":""}" data-action="library-filter" data-filter="${id}">${label}</button>`).join("")}</div></div>
         <div class="panel-heading"><div><h2>نتائج المكتبة</h2><p>${words.length} كلمة مطابقة</p></div><span class="badge badge-neutral">${ui.libraryFilter === "all" ? "كل الكلمات" : esc(filters.find(f=>f[0]===ui.libraryFilter)?.[1] || "")}</span></div>
