@@ -584,7 +584,7 @@
     const source = ui.reviewFilter || "due";
     let words = source === "weak" ? weakWords() : source === "mistakes" ? mistakeWords() : source === "new" ? newWords() : dueWords();
     const list = `<section class="panel-card"><div class="panel-heading"><div><h2>قائمة المراجعة</h2><p>الكلمات المعروضة مصدرها هذا التصنيف فقط</p></div><span class="badge badge-gold">${words.length} كلمة</span></div>
-      ${words.length ? '<div class="toolbar"><button class="button button-primary button-small" data-action="practice-source" data-source="' + source + '">اختبر هذه المجموعة</button></div>' : ""}
+      ${words.length ? '<div class="toolbar"><button class="button button-primary button-small" data-action="practice-source" data-source="' + source + '">اختبار الاتجاه الحالي</button><button class="button button-secondary button-small" data-action="practice-source-direction" data-source="' + source + '" data-direction="ar-he">اختبار عربي ← عبري · 4 خيارات</button></div>' : ""}
       ${wordListMarkup(words,{emptyTitle:"القائمة فارغة",emptyCopy:"ستُضاف الكلمات إلى هذا التصنيف حسب إجاباتك وجدولة المراجعة."})}
     </section>`;
     $("appView").innerHTML = `
@@ -1783,6 +1783,7 @@
         break;
       }
       case "practice-source": ui.studioDraft.source=target.dataset.source;startStudioSession({...ui.studioDraft,source:target.dataset.source,count:"all"});break;
+      case "practice-source-direction": ui.studioDraft.source=target.dataset.source;ui.studioDraft.mode=target.dataset.direction==="ar-he"?"ar-he":"he-ar";startStudioSession({...ui.studioDraft,source:target.dataset.source,mode:ui.studioDraft.mode,count:"all"});break;
       case "library-filter": ui.libraryFilter=target.dataset.filter;renderLibrary();break;
       case "review-filter": ui.reviewFilter=target.dataset.filter;renderReview();break;
       case "toggle-favorite": toggleFavorite(id);break;
