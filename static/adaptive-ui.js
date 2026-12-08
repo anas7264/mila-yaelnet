@@ -182,10 +182,10 @@
         <p>يستخدم FSRS-7 تقييمك لحساب موعد المراجعة التالية. لا تعتمد على التخمين؛ قيّم ما حدث فعلًا.</p>
         ${result.correct ? `
           <div class="adaptive-rating-actions">
-            <button class="adaptive-button adaptive-quiet" data-adaptive-rating="hard">بصعوبة شديدة</button>
+            <button class="adaptive-button adaptive-forgot" data-adaptive-rating="again">تذكّرتها بالتخمين</button>
             <button class="adaptive-button adaptive-quiet" data-adaptive-rating="hard">بصعوبة</button>
-            <button class="adaptive-button adaptive-primary" data-adaptive-rating="good">بسهولة</button>
-            <button class="adaptive-button adaptive-quiet" data-adaptive-rating="easy">سهلة جدًا</button>
+            <button class="adaptive-button adaptive-primary" data-adaptive-rating="good">بشكل جيد</button>
+            <button class="adaptive-button adaptive-quiet" data-adaptive-rating="easy">بسهولة</button>
           </div>` : `
           <div class="adaptive-rating-actions">
             <button class="adaptive-button adaptive-forgot" data-adaptive-rating="again">لم أتذكرها — مراجعة قريبة</button>
