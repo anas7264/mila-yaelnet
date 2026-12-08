@@ -53,25 +53,54 @@
     });
   }
 
+  function answerWordCount(value) {
+    const normalized = normalizeText(value);
+    return normalized ? normalized.split(/\\s+/u).filter(Boolean).length : 0;
+  }
+
   function buildQuestion(target, pool, options = {}) {
     if (!target?.id || !String(target.he ?? "").trim() || !String(target.ar ?? "").trim()) return null;
     const random = typeof options.random === "function" ? options.random : Math.random;
     const mode = options.mode === "ar-he" ? "ar-he" : "he-ar";
-    const requested = clamp(Number(options.optionCount) || 4, 2, 5);
     const words = uniqueWords(pool);
-    const distractors = shuffle(words.filter((item) =>
-      item.id !== target.id && !haveMeaningConflict(target, item)
-    ), random);
-    const selected = [];
-    for (const candidate of distractors) {
-      if (selected.every((item) => !haveMeaningConflict(item, candidate))) selected.push(candidate);
-      if (selected.length >= requested - 1) break;
-    }
-    if (!selected.length) return null;
+    const scopedWords = Array.isArray(options.scopeWords) ? uniqueWords(options.scopeWords) : words;
     const choiceField = mode === "ar-he" ? "he" : "ar";
     const promptField = mode === "ar-he" ? "ar" : "he";
+    const correctText = String(target[choiceField] ?? "").trim();
+    const correctKey = normalizeText(correctText);
+    const expectedWordCount = answerWordCount(correctText);
+    if (!correctKey || !expectedWordCount) return null;
+
+    const usedTexts = new Set([correctKey]);
+    const selected = [];
+    const isValidDistractor = candidate => {
+      const text = String(candidate?.[choiceField] ?? "").trim();
+      const key = normalizeText(text);
+      return candidate?.id !== target.id &&
+        Boolean(key) &&
+        answerWordCount(text) === expectedWordCount &&
+        !usedTexts.has(key) &&
+        !haveMeaningConflict(target, candidate) &&
+        selected.every(item => !haveMeaningConflict(item, candidate));
+    };
+    const addFrom = candidates => {
+      for (const candidate of shuffle(candidates, random)) {
+        if (!isValidDistractor(candidate)) continue;
+        selected.push(candidate);
+        usedTexts.add(normalizeText(candidate[choiceField]));
+        if (selected.length === 3) break;
+      }
+    };
+
+    // The active stage/deck is always preferred. Broader vocabulary is used
+    // only when that scoped pool cannot supply three distinct valid distractors.
+    addFrom(scopedWords);
+    const usedBroaderFallback = selected.length < 3;
+    if (usedBroaderFallback) addFrom(words);
+    if (selected.length !== 3) return null;
+
     const choices = shuffle(
-      [target, ...selected].map((word) => ({ wordId: word.id, text: String(word[choiceField]).trim() })),
+      [target, ...selected].map(word => ({ wordId: word.id, text: String(word[choiceField]).trim() })),
       random
     );
     return {
@@ -81,7 +110,9 @@
       mode,
       prompt: String(target[promptField]).trim(),
       choices,
-      warnings: choices.length < requested ? [`تم تقليل عدد الخيارات إلى ${choices.length} لعدم توفر مشتتات كافية غير ملتبسة.`] : []
+      warnings: usedBroaderFallback
+        ? ["كان نطاق المرحلة أصغر من أن يوفر ثلاثة مشتتات صالحة؛ أُكملت الخيارات من بنك المفردات الأوسع."]
+        : []
     };
   }
 
@@ -89,6 +120,7 @@
     const source = uniqueWords(sourceWords);
     const targets = uniqueWords(config.targetWords || source);
     const pool = uniqueWords(config.distractorPool || source);
+    const scopeWords = Array.isArray(config.scopeWords) ? uniqueWords(config.scopeWords) : undefined;
     const random = typeof config.random === "function" ? config.random : Math.random;
     const count = config.count === "all" ? targets.length : clamp(Number(config.count) || 10, 1, 200);
     const ordered = config.shuffle === false ? [...targets] : shuffle(targets, random);
@@ -97,14 +129,14 @@
       : ordered.slice(0, count);
     const questions = [];
     const warnings = [];
-    const optionCount = config.optionCount || (config.difficulty === "easy" ? 2 : config.difficulty === "medium" ? 3 : config.difficulty === "hard" ? 5 : 4);
+    const optionCount = 4;
     for (const target of selected) {
-      const question = buildQuestion(target, pool, { ...config, optionCount, random });
+      const question = buildQuestion(target, pool, { ...config, scopeWords, optionCount, random });
       if (question) {
         questions.push(question);
         warnings.push(...question.warnings);
       } else {
-        warnings.push(`تعذر إنشاء سؤال للكلمة: ${target.he}`);
+        warnings.push(`تعذر إنشاء سؤال بأربعة خيارات غير ملتبسة للكلمة: ${target.he}`);
       }
     }
     return {
@@ -112,12 +144,13 @@
       questions,
       sourceCount: targets.length,
       poolCount: pool.length,
+      scopeCount: scopeWords?.length ?? pool.length,
       skippedCount: selected.length - questions.length,
       warnings: [...new Set(warnings)],
       settings: {
         mode: config.mode === "ar-he" ? "ar-he" : "he-ar",
         count: config.count ?? 10,
-        optionCount: clamp(Number(optionCount) || 4, 2, 5),
+        optionCount,
         difficulty: config.difficulty || "medium",
         shuffle: config.shuffle !== false,
         noRepeat: config.noRepeat !== false
