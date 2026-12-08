@@ -42,12 +42,12 @@ test("the former vocabulary data files no longer contain published word entries"
 test("the page runs the one-time storage purge before application scripts and invalidates old PWA caches", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const sw = fs.readFileSync(path.join(root, "static/sw.js"), "utf8");
-  const resetAt = html.indexOf("__mila_learning_reset_v3");
+  const resetAt = html.indexOf("__mila_learning_reset_v4");
   const appScriptAt = html.indexOf('src="/static/catalog.js"');
   assert.ok(resetAt > 0 && resetAt < appScriptAt);
   assert.match(html, /mila-yaelnet-/);
   assert.match(html, /__mila_sync_/);
-  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v53"/);
+  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v54"/);
   assert.ok(sw.includes('"/static/expanded-vocabulary.js?v=1"'));
   assert.ok(sw.includes('"/static/academic-stage-data.js?v=1"'));
 });

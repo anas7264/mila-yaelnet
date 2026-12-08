@@ -13,9 +13,10 @@ const scriptEnd = html.indexOf("</script>", scriptStart);
 assert.ok(scriptStart >= "<script>".length && scriptEnd > scriptStart, "the reset script must be inline and run before the app modules");
 const resetScript = html.slice(scriptStart, scriptEnd);
 
-test("the first page load purges all prior learner state and sync backups", () => {
+test("v4 page load purges old v2/v3 learner state and sync backups while preserving authentication", () => {
   const values = new Map([
-    ["mila-yaelnet-studio-v3", JSON.stringify({ progress: { old: { attempts: 8 } } })],
+    ["__mila_learning_reset_v3", "1"],
+    ["mila-yaelnet-studio-v3", JSON.stringify({ extras: [{ id: "word-added-after-v3" }], progress: { old: { attempts: 8 } } })],
     ["mila-yaelnet-adaptive-v1", JSON.stringify({ session: { queue: ["old"] } })],
     ["mila-yaelnet-academic-v1", JSON.stringify({ progress: { old: true } })],
     ["__mila_sync_meta_v1", "old-meta"],
@@ -35,7 +36,8 @@ test("the first page load purges all prior learner state and sync backups", () =
   vm.createContext(context);
   vm.runInContext(resetScript, context);
 
-  assert.equal(values.get("__mila_learning_reset_v3"), "1");
+  assert.equal(values.get("__mila_learning_reset_v4"), "1");
+  assert.equal(values.get("__mila_learning_reset_v3"), undefined);
   assert.equal(values.get("supabase.auth.token"), "preserve-auth");
   assert.equal(values.get("unrelated-preference"), "preserve-preference");
   assert.equal([...values.keys()].some(key => key.startsWith("mila-yaelnet-")), false);
@@ -43,8 +45,8 @@ test("the first page load purges all prior learner state and sync backups", () =
   assert.equal(context.window.__MILA_LEARNING_RESET_FAILED__, undefined);
 });
 
-test("the browser reset is one-time and does not erase newly created learner data later", () => {
-  const values = new Map([["__mila_learning_reset_v3", "1"]]);
+test("v4 purge runs once and does not delete words created after the v4 marker", () => {
+  const values = new Map([["__mila_learning_reset_v4", "1"]]);
   const localStorage = {
     get length() { return values.size; },
     key(index) { return [...values.keys()][index] ?? null; },
@@ -60,15 +62,14 @@ test("the browser reset is one-time and does not erase newly created learner dat
   assert.ok(values.has("mila-yaelnet-studio-v3"));
 });
 
-test("schema v3 rejects writes from both previous browser sync protocols", () => {
+test("schema v4 rejects writes from all three previous browser sync protocols", () => {
   const sync = fs.readFileSync(path.join(root, "sync.js"), "utf8");
-  const migration = fs.readFileSync(path.join(root, "supabase/migrations/20261208124500_require_learning_sync_schema_v3.sql"), "utf8");
-  assert.ok(sync.includes("p_schema_version:3"));
-  assert.equal(sync.includes("p_schema_version:1"), false);
-  assert.equal(sync.includes("p_schema_version:2"), false);
-  assert.ok(migration.includes("drop constraint if exists learning_state_reset_schema_v2_ck"));
-  assert.ok(migration.includes("alter column schema_version set default 3"));
-  assert.ok(migration.includes("check (schema_version = 3)"));
+  const migration = fs.readFileSync(path.join(root, "supabase/migrations/20261208131000_require_learning_sync_schema_v4.sql"), "utf8");
+  assert.ok(sync.includes("p_schema_version:4"));
+  for (const version of [1, 2, 3]) assert.equal(sync.includes("p_schema_version:" + version), false);
+  assert.ok(migration.includes("drop constraint if exists learning_state_reset_schema_v3_ck"));
+  assert.ok(migration.includes("alter column schema_version set default 4"));
+  assert.ok(migration.includes("check (schema_version = 4)"));
   assert.ok(migration.includes("'format', 'mila-localstorage-snapshot'"));
   assert.ok(migration.includes("'entries', '[]'::jsonb"));
   assert.ok(migration.includes("delete from private.learning_mutations"));

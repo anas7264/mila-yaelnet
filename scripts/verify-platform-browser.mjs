@@ -82,8 +82,9 @@ try {
     const page = await context.newPage();
     if (seedLegacy) {
       await page.addInitScript(() => {
+        localStorage.setItem("__mila_learning_reset_v3", "1");
         localStorage.setItem("mila-yaelnet-studio-v3", JSON.stringify({
-          version: 3, extras: [{ id: "stale-word", he: "מילה ישנה", ar: "كلمة قديمة" }],
+          version: 3, extras: [{ id: "stale-word", he: "he-stale-fixture", ar: "ar-stale-fixture" }],
           progress: { "stale-word": { attempts: 10, favorite: true } },
           mistakes: [{ wordId: "stale-word" }], sessions: [{ id: "stale-session" }]
         }));
@@ -113,7 +114,7 @@ try {
       academicWords: window.YaelAcademicTerms?.length ?? -1,
       stageCount: document.querySelector("#stageNavCount")?.textContent,
       libraryCount: document.querySelector("#libraryNavCount")?.textContent,
-      staleWordVisible: document.body.innerText.includes("مילה ישנה") || document.body.innerText.includes("كلمة قديمة")
+      staleWordVisible: document.body.innerText.includes("he-stale-fixture") || document.body.innerText.includes("ar-stale-fixture")
     }));
     assert.deepEqual(catalog, {
       stages: 0, officialWords: 0, expandedWords: 0, academicWords: 0,
@@ -136,8 +137,7 @@ try {
     assert.equal(await page.locator("#appView [data-adaptive-start]:disabled").count(), 2);
     const adaptiveText = await page.locator("#appView").innerText();
     assert.match(adaptiveText, /مكتبة المفردات فارغة حاليًا/);
-    assert.equal(adaptiveText.includes("מטרה"), false);
-    assert.equal(adaptiveText.includes("هدف"), false);
+    assert.equal(await page.locator("#appView .adaptive-direction-example").count(), 0);
   }
 
   const firstPage = await openApp({ seedLegacy: true });
@@ -147,7 +147,8 @@ try {
     const raw = localStorage.getItem("mila-yaelnet-studio-v3");
     const state = raw ? JSON.parse(raw) : null;
     return {
-      resetMarker: localStorage.getItem("__mila_learning_reset_v3"),
+      resetMarker: localStorage.getItem("__mila_learning_reset_v4"),
+      previousResetMarker: localStorage.getItem("__mila_learning_reset_v3"),
       preservedAuth: localStorage.getItem("supabase.auth.token"),
       staleAcademic: localStorage.getItem("mila-yaelnet-academic-v1"),
       staleAdaptive: localStorage.getItem("mila-yaelnet-adaptive-v1"),
@@ -159,6 +160,7 @@ try {
     };
   });
   assert.equal(purgeState.resetMarker, "1");
+  assert.equal(purgeState.previousResetMarker, null);
   assert.equal(purgeState.preservedAuth, "preserve-auth-session");
   assert.equal(purgeState.staleAcademic, null);
   assert.equal(purgeState.staleAdaptive, null);
