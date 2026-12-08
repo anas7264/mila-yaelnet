@@ -12,12 +12,12 @@ Mila is a browser-based Hebrew vocabulary workspace with Arabic RTL interface. T
 
 ## Data reset and sync safety
 
-The production reset is recorded in `supabase/migrations/20261208103000_reset_learning_data_and_require_schema_v2.sql`.
+The production reset is recorded in `supabase/migrations/20261208124500_require_learning_sync_schema_v3.sql`.
 
-- `public.learning_state` retains one row per existing account, but each row now contains the canonical empty localStorage snapshot, schema version `2`, and an incremented revision.
+- `public.learning_state` retains one row per existing account, but each row now contains the canonical empty localStorage snapshot, schema version `3`, and an incremented revision.
 - `private.learning_mutations` was cleared.
-- A validated database constraint rejects schema-version-1 writes, preventing an old browser build from restoring pre-reset progress or vocabulary.
-- The current sync client submits schema version `2`.
+- A validated database constraint accepts only schema version `3`, so both v1 and v2 browser builds are rejected and cannot restore pre-reset progress or vocabulary.
+- The current sync client submits schema version `3`.
 - On the first visit to the v3 full vocabulary purge, the browser removes the old `mila-yaelnet-*` learning keys and `__mila_sync_*` metadata/backups. Supabase authentication tokens and unrelated site storage are preserved.
 - The service-worker cache was bumped to `mila-yaelnet-v53`, invalidating the previous cached app shell and vocabulary data.
 

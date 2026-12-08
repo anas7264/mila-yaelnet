@@ -60,13 +60,15 @@ test("the browser reset is one-time and does not erase newly created learner dat
   assert.ok(values.has("mila-yaelnet-studio-v3"));
 });
 
-test("the reset release uses sync schema v2 and the database migration rejects stale clients", () => {
+test("schema v3 rejects writes from both previous browser sync protocols", () => {
   const sync = fs.readFileSync(path.join(root, "sync.js"), "utf8");
-  const migration = fs.readFileSync(path.join(root, "supabase/migrations/20261208103000_reset_learning_data_and_require_schema_v2.sql"), "utf8");
-  assert.ok(sync.includes("p_schema_version:2"));
+  const migration = fs.readFileSync(path.join(root, "supabase/migrations/20261208124500_require_learning_sync_schema_v3.sql"), "utf8");
+  assert.ok(sync.includes("p_schema_version:3"));
   assert.equal(sync.includes("p_schema_version:1"), false);
-  assert.ok(migration.includes("alter column schema_version set default 2"));
-  assert.ok(migration.includes("check (schema_version = 2)"));
+  assert.equal(sync.includes("p_schema_version:2"), false);
+  assert.ok(migration.includes("drop constraint if exists learning_state_reset_schema_v2_ck"));
+  assert.ok(migration.includes("alter column schema_version set default 3"));
+  assert.ok(migration.includes("check (schema_version = 3)"));
   assert.ok(migration.includes("'format', 'mila-localstorage-snapshot'"));
   assert.ok(migration.includes("'entries', '[]'::jsonb"));
   assert.ok(migration.includes("delete from private.learning_mutations"));
