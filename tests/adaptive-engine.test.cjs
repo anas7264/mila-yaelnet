@@ -421,7 +421,7 @@ test("adaptive integration uses the unified stage catalog and removes the standa
   assert.match(app, /window\.MilaLearningBridge = Object\.freeze/);
   assert.match(app, /recordAdaptiveAnswer/);
   assert.match(app, /recordAdaptiveSession/);
-  assert.match(app, /STORE\.migrateAcademicProgress/);
+  assert.doesNotMatch(app, /STORE\.migrateAcademicProgress/);
   assert.doesNotMatch(app, /MilaAcademicProgressBridge/);
   assert.doesNotMatch(app, /source: "academic"/);
   assert.match(adaptive, /const legacyAcademicTerms = window.YaelAcademicTerms \|\| \[\]/);
@@ -429,6 +429,8 @@ test("adaptive integration uses the unified stage catalog and removes the standa
   assert.doesNotMatch(adaptive, /MilaAcademicProgressBridge/);
   assert.match(stageData, /YaelAcademicGroups/);
   assert.match(stageData, /YaelAcademicTerms/);
+  assert.doesNotMatch(adaptive, /מטרה|هدف/);
+  assert.match(adaptive, /words\.length \? "" : "disabled aria-disabled/);
   assert.ok(html.includes("static/academic-stage-data.js"));
   assert.ok(!html.includes("academic-terms.js"));
   assert.ok(!html.includes("academic-terms.css"));
