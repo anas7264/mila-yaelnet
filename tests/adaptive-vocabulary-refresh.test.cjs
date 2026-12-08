@@ -53,8 +53,8 @@ test("adaptive word pool refreshes newly persisted custom vocabulary without a p
   const mainState = context.YaelStorage.loadState(storage, context.YaelCatalog.officialWords());
   mainState.extras.push({
     id: "extra-adaptive-refresh-proof",
-    he: "מונח ייחודי לבדיקת שילוב אימון 2026",
-    ar: "مصطلح فريد لاختبار دمج التدريب",
+    he: "he-refresh-test-1",
+    ar: "ar-refresh-test-1",
     source: "extra",
     tags: []
   });
