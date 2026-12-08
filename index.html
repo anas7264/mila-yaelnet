@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <script>
     (() => {
-      const resetMarker = "__mila_learning_reset_v2";
+      const resetMarker = "__mila_learning_reset_v3";
       const prefixes = ["mila-yaelnet-", "__mila_sync_"];
       try {
         if (localStorage.getItem(resetMarker) === "1") return;
@@ -16,7 +16,7 @@
         }
         for (const key of staleKeys) localStorage.removeItem(key);
         localStorage.setItem(resetMarker, "1");
-        window.__MILA_LEARNING_RESET_V2__ = true;
+        window.__MILA_LEARNING_RESET_V3__ = true;
       } catch (error) {
         window.__MILA_LEARNING_RESET_FAILED__ = true;
         console.error("Mila learning-data reset could not complete.", error);
