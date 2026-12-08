@@ -8,8 +8,10 @@ const vm = require("node:vm");
 
 const root = path.join(__dirname, "..");
 const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
-const firstInlineScript = html.match(/<script>\\s*([\\s\\S]*?)<\\/script>/);
-assert.ok(firstInlineScript, "the reset script must be inline and run before the app modules");
+const scriptStart = html.indexOf("<script>") + "<script>".length;
+const scriptEnd = html.indexOf("</script>", scriptStart);
+assert.ok(scriptStart >= "<script>".length && scriptEnd > scriptStart, "the reset script must be inline and run before the app modules");
+const resetScript = html.slice(scriptStart, scriptEnd);
 
 test("the first page load purges all prior learner state and sync backups", () => {
   const values = new Map([
@@ -31,7 +33,7 @@ test("the first page load purges all prior learner state and sync backups", () =
   };
   const context = { localStorage, console, window: {} };
   vm.createContext(context);
-  vm.runInContext(firstInlineScript[1], context);
+  vm.runInContext(resetScript, context);
 
   assert.equal(values.get("__mila_learning_reset_v2"), "1");
   assert.equal(values.get("supabase.auth.token"), "preserve-auth");
@@ -52,20 +54,20 @@ test("the browser reset is one-time and does not erase newly created learner dat
   };
   const context = { localStorage, console, window: {} };
   vm.createContext(context);
-  vm.runInContext(firstInlineScript[1], context);
+  vm.runInContext(resetScript, context);
   values.set("mila-yaelnet-studio-v3", JSON.stringify({ extras: [{ id: "new-word" }] }));
-  vm.runInContext(firstInlineScript[1], context);
+  vm.runInContext(resetScript, context);
   assert.ok(values.has("mila-yaelnet-studio-v3"));
 });
 
 test("the reset release uses sync schema v2 and the database migration rejects stale clients", () => {
   const sync = fs.readFileSync(path.join(root, "sync.js"), "utf8");
   const migration = fs.readFileSync(path.join(root, "supabase/migrations/20261208103000_reset_learning_data_and_require_schema_v2.sql"), "utf8");
-  assert.match(sync, /p_schema_version:2/);
-  assert.doesNotMatch(sync, /p_schema_version:1/);
-  assert.match(migration, /alter column schema_version set default 2/i);
-  assert.match(migration, /check \\(schema_version = 2\\)/i);
-  assert.match(migration, /'format', 'mila-localstorage-snapshot'/);
-  assert.match(migration, /'entries', '\\[\\]'::jsonb/);
-  assert.match(migration, /delete from private\\.learning_mutations/i);
+  assert.ok(sync.includes("p_schema_version:2"));
+  assert.equal(sync.includes("p_schema_version:1"), false);
+  assert.ok(migration.includes("alter column schema_version set default 2"));
+  assert.ok(migration.includes("check (schema_version = 2)"));
+  assert.ok(migration.includes("'format', 'mila-localstorage-snapshot'"));
+  assert.ok(migration.includes("'entries', '[]'::jsonb"));
+  assert.ok(migration.includes("delete from private.learning_mutations"));
 });
