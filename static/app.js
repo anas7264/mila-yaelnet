@@ -5,6 +5,7 @@
   const ENGINE = window.VocabularyQuizEngine;
   const STORE = window.YaelStorage;
   if (!CATALOG || !ENGINE || !STORE) throw new Error("تعذر تحميل وحدات التطبيق الأساسية.");
+  const QUICK_ADVANCE = window.MilaQuickAdvance?.create?.();
 
   const $ = (id) => document.getElementById(id);
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({
@@ -55,6 +56,7 @@
     session: null,
     toastTimer: null,
     timerHandle: null,
+    quickAdvanceQuestionId: null,
     remainingSeconds: 0,
     paused: false,
     studyIndex: 0,
@@ -763,6 +765,7 @@
     if (ui.session && view !== "session") {
       if (!confirm("الجلسة الحالية لم تكتمل. هل تريد الخروج منها؟")) return;
       stopTimer();
+      QUICK_ADVANCE?.cancel();
       ui.session = null;
     }
     ui.view = view;
@@ -1054,11 +1057,13 @@
     const engineMode = mode === "ar-he" || mode === "typed-ar-he" ? "ar-he"
       : mode === "he-ar" || mode === "typed-he-ar" ? "he-ar" : defaultDirection;
     const pool = config.distractorPool || allWords();
+    const scopeWords = Array.isArray(config.scopeWords) ? config.scopeWords : targetWords;
     const difficulty = config.difficulty || "medium";
     const adaptiveOptions = difficulty === "easy" ? 2 : difficulty === "medium" ? 3 : difficulty === "hard" ? 5 : difficulty === "adaptive" ? 3 : Number(config.optionCount) || 4;
     const sessionData = ENGINE.buildSession(targetWords, {
       targetWords,
       distractorPool: pool,
+      scopeWords,
       mode: engineMode,
       count: config.count ?? targetWords.length,
       optionCount: config.optionCount || adaptiveOptions,
@@ -1144,7 +1149,16 @@
     if (config.category && config.category !== "all") targets = targets.filter((w) => w.category === config.category);
     if (!targets.length) { toast("المصدر المحدد لا يحتوي على كلمات متاحة.", "error"); return; }
     const pool = config.distractorScope === "question-source" ? targets : allWords();
-    beginSession(targets, { ...config, distractorPool: pool }, "مختبر التدريب · " + sourceLabel(source));
+    // Scope distractors to the active stage(s) first; the engine widens only
+    // when that scope cannot provide three structurally valid alternatives.
+    let scopeWords = allWords();
+    if (source === "stage" || config.scopeStageOnly) {
+      scopeWords = stageWords(config.stageId || ui.stageId || CATALOG.stages[0]?.id);
+    } else if (source === "selected-stages") {
+      const ids = new Set(config.stageIds || []);
+      scopeWords = OFFICIAL.filter(word => ids.has(word.stageId));
+    }
+    beginSession(targets, { ...config, distractorPool: pool, scopeWords }, "مختبر التدريب · " + sourceLabel(source));
   }
 
   function sourceLabel(source) {
@@ -1281,6 +1295,13 @@
     stopTimer();
     if (session.config.feedback === "end") session.feedbackVisible = false;
     renderSession();
+    QUICK_ADVANCE?.schedule({
+      correct: isCorrect,
+      isCurrent: () => ui.session === session && !session.finished &&
+        session.current < session.questions.length &&
+        session.questions[session.current]?.id === q.id && session.answered && !session.paused,
+      advance: () => nextQuestion()
+    });
   }
 
   function answerChoice(wordId) {
@@ -1414,6 +1435,7 @@
   }
 
   function nextQuestion() {
+    QUICK_ADVANCE?.cancel();
     const session = ui.session;
     if (!session || !session.answered) return;
     const checkpoint = captureLearningCheckpoint([]);
@@ -1454,6 +1476,7 @@
     if (!session) return false;
     const checkpoint = persistState ? captureLearningCheckpoint([]) : null;
     stopTimer();
+    QUICK_ADVANCE?.cancel();
     const results = session.results.filter(Boolean);
     const summary = ENGINE.summarizeSession(results);
     const sessionRecord = {
@@ -1918,6 +1941,7 @@
     });
 
     $("sidebarBackdrop")?.addEventListener("click", closeSidebar);
+    window.addEventListener("pagehide", () => QUICK_ADVANCE?.cancel(), { once: true });
     window.addEventListener("resize", () => {
       if (window.innerWidth > 920) closeSidebar();
     });
