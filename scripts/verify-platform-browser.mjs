@@ -78,8 +78,23 @@ try {
     viewport: { width: 1366, height: 900 }
   });
 
-  async function openApp() {
+  async function openApp({ seedLegacy = false } = {}) {
     const page = await context.newPage();
+    if (seedLegacy) {
+      await page.addInitScript(() => {
+        localStorage.setItem("mila-yaelnet-studio-v3", JSON.stringify({
+          version: 3, extras: [{ id: "stale-word", he: "מילה ישנה", ar: "كلمة قديمة" }],
+          progress: { "stale-word": { attempts: 10, favorite: true } },
+          mistakes: [{ wordId: "stale-word" }], sessions: [{ id: "stale-session" }]
+        }));
+        localStorage.setItem("mila-yaelnet-academic-v1", JSON.stringify({ progress: { "academic-001": { attempts: 99 } } }));
+        localStorage.setItem("mila-yaelnet-adaptive-v1", JSON.stringify({ session: { queue: ["stale-word"] } }));
+        localStorage.setItem("__mila_sync_meta_v1", JSON.stringify({ userId: "old-user", revision: 99 }));
+        localStorage.setItem("__mila_sync_pending_v1", JSON.stringify({ mutationId: "stale-mutation" }));
+        localStorage.setItem("__mila_sync_account_backup_v1_old-user", JSON.stringify({ snapshot: { entries: [["mila-yaelnet-studio-v3", "stale"]] } }));
+        localStorage.setItem("supabase.auth.token", "preserve-auth-session");
+      });
+    }
     page.on("pageerror", error => pageErrors.push(error.message));
     await page.goto(`http://127.0.0.1:${address.port}/`, { waitUntil: "domcontentloaded" });
     await page.waitForFunction(() =>
@@ -90,48 +105,74 @@ try {
     return page;
   }
 
-  async function enterFirstStage(page) {
+  async function assertEmptyLearningWorkspace(page) {
+    const catalog = await page.evaluate(() => ({
+      stages: window.YaelCatalog?.stages?.length ?? -1,
+      officialWords: window.YaelCatalog?.officialWords?.().length ?? -1,
+      expandedWords: window.YaelExpandedVocabulary?.terms?.length ?? -1,
+      academicWords: window.YaelAcademicTerms?.length ?? -1,
+      adaptiveWords: window.MilaAdaptiveBridge?.refreshVocabulary?.() ?? -1,
+      stageCount: document.querySelector("#stageNavCount")?.textContent,
+      libraryCount: document.querySelector("#libraryNavCount")?.textContent,
+      staleWordVisible: document.body.innerText.includes("مילה ישנה") || document.body.innerText.includes("كلمة قديمة")
+    }));
+    assert.deepEqual(catalog, {
+      stages: 0, officialWords: 0, expandedWords: 0, academicWords: 0,
+      adaptiveWords: 0, stageCount: "0", libraryCount: "0", staleWordVisible: false
+    });
+
     await page.locator('#mainNav button[data-view="stages"]').click();
     await page.locator("#appView .page-title").filter({ hasText: "المراحل التعليمية" }).waitFor();
-    const stageButton = page.locator('#appView [data-action="open-stage"]').first();
-    const stageId = await stageButton.getAttribute("data-stage-id");
-    assert.ok(stageId, "first stage must expose its stable stage ID");
-    await stageButton.click();
-    await page.locator('#appView [data-action="practice-stage-source"][data-stage-id="' + stageId + '"]').first().waitFor();
-    return stageId;
+    assert.equal(await page.locator('#appView [data-action="open-stage"]').count(), 0);
+    assert.equal(await page.locator("#appView .stage-card").count(), 0);
+
+    await page.locator('#mainNav button[data-view="library"]').click();
+    await page.locator("#appView .page-title").filter({ hasText: "مكتبة الكلمات" }).waitFor();
+    assert.equal(await page.locator("#appView .word-row").count(), 0);
+    assert.match(await page.locator("#appView").innerText(), /المكتبة فارغة بعد إعادة الضبط/);
+
+    await page.locator("#adaptiveNavButton").click();
+    await page.locator("#appView .adaptive-page").waitFor();
+    assert.equal(await page.locator("#appView [data-adaptive-start]").count(), 2);
+    assert.equal(await page.locator("#appView [data-adaptive-start]:disabled").count(), 2);
+    const adaptiveText = await page.locator("#appView").innerText();
+    assert.match(adaptiveText, /مكتبة المفردات فارغة حاليًا/);
+    assert.equal(adaptiveText.includes("מטרה"), false);
+    assert.equal(adaptiveText.includes("هدف"), false);
   }
 
-  async function assertStageQuiz(page, stageId, launchFromQuizTab) {
-    if (launchFromQuizTab) {
-      await page.locator('#appView [data-action="stage-tab"][data-tab="quiz"]').click();
-      await page.locator('#appView [data-action="practice-stage-source"][data-stage-id="' + stageId + '"]:not([data-source])').waitFor();
-    }
-    const launch = page.locator('#appView [data-action="practice-stage-source"][data-stage-id="' + stageId + '"]:not([data-source])').first();
-    await launch.click();
-    await page.locator("#appView .session-footnote").first().waitFor();
-    await page.locator("#appView .question-prompt").waitFor();
-
-    const sessionLabel = await page.locator("#appView .session-footnote").first().innerText();
-    assert.match(sessionLabel, /مرحلة محددة/, "stage quiz must identify its stage-scoped source");
-
-    const prompt = (await page.locator("#appView .question-prompt").first().innerText()).trim();
-    const promptBelongsToStage = await page.evaluate(({ stageId, prompt }) => {
-      const normalize = value => String(value || "").normalize("NFC").trim();
-      return window.YaelCatalog.officialWords()
-        .some(word => word.stageId === stageId && normalize(word.he) === normalize(prompt));
-    }, { stageId, prompt });
-    assert.equal(promptBelongsToStage, true, "first question must belong to the selected stage");
-  }
-
-  const firstPage = await openApp();
+  const firstPage = await openApp({ seedLegacy: true });
   assert.equal(await firstPage.evaluate(() => window.MilaFSRS.directionForMode("typed-ar-he", "he-ar")), "ar-he");
-  const firstStage = await enterFirstStage(firstPage);
-  await assertStageQuiz(firstPage, firstStage, false);
+  const purgeState = await firstPage.evaluate(() => {
+    const keys = Object.keys(localStorage);
+    const raw = localStorage.getItem("mila-yaelnet-studio-v3");
+    const state = raw ? JSON.parse(raw) : null;
+    return {
+      resetMarker: localStorage.getItem("__mila_learning_reset_v2"),
+      preservedAuth: localStorage.getItem("supabase.auth.token"),
+      staleAcademic: localStorage.getItem("mila-yaelnet-academic-v1"),
+      staleAdaptive: localStorage.getItem("mila-yaelnet-adaptive-v1"),
+      internalSyncKeys: keys.filter(key => key.startsWith("__mila_sync_")),
+      progressCount: Object.keys(state?.progress || {}).length,
+      extrasCount: (state?.extras || []).length,
+      mistakesCount: (state?.mistakes || []).length,
+      sessionsCount: (state?.sessions || []).length
+    };
+  });
+  assert.equal(purgeState.resetMarker, "1");
+  assert.equal(purgeState.preservedAuth, "preserve-auth-session");
+  assert.equal(purgeState.staleAcademic, null);
+  assert.equal(purgeState.staleAdaptive, null);
+  assert.deepEqual(purgeState.internalSyncKeys, []);
+  assert.equal(purgeState.progressCount, 0);
+  assert.equal(purgeState.extrasCount, 0);
+  assert.equal(purgeState.mistakesCount, 0);
+  assert.equal(purgeState.sessionsCount, 0);
+  await assertEmptyLearningWorkspace(firstPage);
   await firstPage.close();
 
   const secondPage = await openApp();
-  const secondStage = await enterFirstStage(secondPage);
-  await assertStageQuiz(secondPage, secondStage, true);
+  await assertEmptyLearningWorkspace(secondPage);
   await secondPage.close();
 
   // Exercise the actual responsive layout at phone, tablet, laptop, and wide
@@ -185,7 +226,7 @@ try {
 
   assert.deepEqual(pageErrors, [], "the application must not throw uncaught browser exceptions");
   await context.close();
-  console.log("Mila platform Chromium smoke test passed: app boot, stage navigation, both stage quiz entry points, correct source label, and stage-owned first question.");
+  console.log("Mila platform Chromium smoke test passed: stale browser data purge, preserved auth token, empty vocabulary catalog, empty stages/library, and disabled adaptive recall.");
 } finally {
   await browser.close();
   await new Promise(resolveClose => server.close(resolveClose));
