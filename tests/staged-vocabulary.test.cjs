@@ -32,24 +32,22 @@ test("the former vocabulary data files no longer contain published word entries"
     "static/academic-stage-data.js",
     "static/stage-vocabulary.js"
   ];
-  const removedSamples = ["מטרה", "هدف", "אוניברסיטה", "جامعة", "אלגוריתם", "خوارزمية"];
   for (const file of paths) {
     const content = fs.readFileSync(path.join(root, file), "utf8");
-    for (const sample of removedSamples) {
-      assert.equal(content.includes(sample), false, file + " still contains the removed sample " + sample);
-    }
+    assert.equal(content.includes("he:"), false, file + " contains a bundled Hebrew vocabulary field");
+    assert.equal(content.includes("ar:"), false, file + " contains a bundled Arabic vocabulary field");
   }
 });
 
 test("the page runs the one-time storage purge before application scripts and invalidates old PWA caches", () => {
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const sw = fs.readFileSync(path.join(root, "static/sw.js"), "utf8");
-  const resetAt = html.indexOf("__mila_learning_reset_v2");
+  const resetAt = html.indexOf("__mila_learning_reset_v3");
   const appScriptAt = html.indexOf('src="/static/catalog.js"');
   assert.ok(resetAt > 0 && resetAt < appScriptAt);
   assert.match(html, /mila-yaelnet-/);
   assert.match(html, /__mila_sync_/);
-  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v52"/);
+  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v53"/);
   assert.ok(sw.includes('"/static/expanded-vocabulary.js?v=1"'));
   assert.ok(sw.includes('"/static/academic-stage-data.js?v=1"'));
 });

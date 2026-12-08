@@ -147,7 +147,7 @@ try {
     const raw = localStorage.getItem("mila-yaelnet-studio-v3");
     const state = raw ? JSON.parse(raw) : null;
     return {
-      resetMarker: localStorage.getItem("__mila_learning_reset_v2"),
+      resetMarker: localStorage.getItem("__mila_learning_reset_v3"),
       preservedAuth: localStorage.getItem("supabase.auth.token"),
       staleAcademic: localStorage.getItem("mila-yaelnet-academic-v1"),
       staleAdaptive: localStorage.getItem("mila-yaelnet-adaptive-v1"),

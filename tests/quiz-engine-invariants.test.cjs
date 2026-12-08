@@ -17,8 +17,8 @@ function seededRandom(seed) {
 function makeWords(count = 96) {
   return Array.from({ length: count }, (_, index) => ({
     id: "word-" + index,
-    he: "מילה" + index,
-    ar: "معنى" + index,
+    he: "he-test-" + index,
+    ar: "ar-test-" + index,
     stageId: "stage-" + (index % 4),
     source: "official",
     conceptGroup: "concept-" + index
@@ -78,9 +78,9 @@ for (const mode of ["he-ar", "ar-he"]) {
 }
 
 test("quiz question construction never treats a same-meaning item as a distractor", () => {
-  const target = { id: "a", he: "אור", ar: "نور / ضوء", conceptGroup: "light" };
-  const ambiguous = { id: "b", he: "זוהר", ar: "ضوء", conceptGroup: "light" };
-  const distinct = { id: "c", he: "מים", ar: "ماء", conceptGroup: "water" };
+  const target = { id: "a", he: "he-concept-a", ar: "ar-meaning-shared", conceptGroup: "concept-a" };
+  const ambiguous = { id: "b", he: "he-concept-b", ar: "ar-meaning-shared", conceptGroup: "concept-a" };
+  const distinct = { id: "c", he: "he-concept-c", ar: "ar-meaning-distinct", conceptGroup: "concept-b" };
   const question = Quiz.buildQuestion(target, [target, ambiguous, distinct], {
     optionCount: 3,
     random: seededRandom(7)
@@ -92,12 +92,13 @@ test("quiz question construction never treats a same-meaning item as a distracto
 });
 
 test("quiz grading rejects answers not present in the question", () => {
+  const target = { id: "target", he: "he-answer-1", ar: "ar-answer-1" };
   const question = Quiz.buildQuestion(
-    { id: "target", he: "שלום", ar: "سلام" },
+    target,
     [
-      { id: "target", he: "שלום", ar: "سلام" },
-      { id: "other", he: "מים", ar: "ماء" },
-      { id: "third", he: "בית", ar: "بيت" }
+      target,
+      { id: "other", he: "he-answer-2", ar: "ar-answer-2" },
+      { id: "third", he: "he-answer-3", ar: "ar-answer-3" }
     ],
     { optionCount: 3, random: seededRandom(3) }
   );
@@ -111,25 +112,25 @@ test("quiz grading rejects answers not present in the question", () => {
 
 test("typed answer normalization handles Arabic diacritics, Hebrew niqqud, and aliases", () => {
   const arabic = Quiz.checkTypedAnswer(
-    { ar: "مُفَصَّلًا / بالتفصيل" },
-    "مفصلا",
+    { ar: "ar-test-\u064e1 / ar-test-2" },
+    "ar-test-1",
     "he-ar"
   );
   const arabicAlias = Quiz.checkTypedAnswer(
-    { ar: "مُفَصَّلًا / بالتفصيل" },
-    "بِالتَّفْصِيل",
+    { ar: "ar-test-\u064e1 / ar-test-2" },
+    "ar-test-2",
     "he-ar"
   );
   const hebrew = Quiz.checkTypedAnswer(
-    { he: "בְּמֶשֶׁךְ / במשך" },
-    "במשך",
+    { he: "he-test-\u05b0-1 / he-test-1" },
+    "he-test-1",
     "ar-he"
   );
 
   assert.equal(arabic.correct, true);
   assert.equal(arabicAlias.correct, true);
   assert.equal(hebrew.correct, true);
-  assert.equal(Quiz.checkTypedAnswer({ ar: "سبب" }, "   ", "he-ar").correct, false);
+  assert.equal(Quiz.checkTypedAnswer({ ar: "ar-test-1" }, "   ", "he-ar").correct, false);
 });
 
 test("stage, direction, due, mistake, and favorites filters compose without widening scope", () => {
