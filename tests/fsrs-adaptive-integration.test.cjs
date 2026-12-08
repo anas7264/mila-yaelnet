@@ -59,6 +59,17 @@ test("normal quiz answers defer scheduling and one self-rating creates the FSRS 
   assert.match(storage, /item\.schedulePending === true/);
 });
 
+test("matching pairs defer correct-answer scheduling until each pair is self-rated", () => {
+  const app = fs.readFileSync(path.join(__dirname, "../static/app.js"), "utf8");
+  const render = app.slice(app.indexOf("function renderMatching"), app.indexOf("function completeMatchRoundIfRated"));
+  const match = app.slice(app.indexOf("function handleMatch"), app.indexOf("function rateFlashcard"));
+  assert.match(render, /data-action="rate-word"/);
+  assert.match(render, /data-rating="hard"/);
+  assert.match(match, /deferFSRS: true/);
+  assert.match(app, /ui\.session\?\.mode === "matching"/);
+  assert.match(app, /completeMatchRoundIfRated\(ui\.session\)/);
+});
+
 test("FSRS self-rating is mandatory before advancing a typed or choice question", () => {
   const app = fs.readFileSync(path.join(__dirname, "../static/app.js"), "utf8");
   const next = app.slice(app.indexOf("function nextQuestion"), app.indexOf("function finishSession"));
