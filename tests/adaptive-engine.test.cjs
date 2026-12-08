@@ -376,11 +376,11 @@ test("returnToPlatform renders newly saved adaptive answers and analytics in the
   assert.ok(getNode("appView").innerHTML.includes("التحليلات والأداء"));
 
   const answer = context.MilaLearningBridge.recordAdaptiveAnswer({
-    eventId: "live-answer-one", wordId: word.id, correct: false, at: 1000
+    eventId: "live-answer-one", wordId: word.id, correct: false, rating: "again", at: 1000
   });
   assert.equal(answer.accepted, true);
   const duplicate = context.MilaLearningBridge.recordAdaptiveAnswer({
-    eventId: "live-answer-one", wordId: word.id, correct: false, at: 1000
+    eventId: "live-answer-one", wordId: word.id, correct: false, rating: "again", at: 1000
   });
   assert.equal(duplicate.duplicate, true);
 
