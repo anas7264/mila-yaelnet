@@ -1194,6 +1194,7 @@
   }
 
   function pauseSession() {
+    QUICK_ADVANCE?.cancel();
     if (!ui.session) return;
     ui.session.paused = !ui.session.paused;
     ui.paused = ui.session.paused;
@@ -1796,7 +1797,7 @@
       case "answer-choice": answerChoice(id);break;
       case "next-question": nextQuestion();break;
       case "pause-session": pauseSession();break;
-      case "exit-session": if(confirm("هل تريد إنهاء الجلسة الحالية؟")){stopTimer();ui.session=null;navigate("dashboard");}break;
+      case "exit-session": if(confirm("هل تريد إنهاء الجلسة الحالية؟")){QUICK_ADVANCE?.cancel();stopTimer();ui.session=null;navigate("dashboard");}break;
       case "reveal-flashcard": if(ui.session){ui.session.flashRevealed=true;renderSession();}break;
       case "flash-rate": rateFlashcard(target.dataset.rating);break;
       case "match-left": handleMatch("left",id);break;
