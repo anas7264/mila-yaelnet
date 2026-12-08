@@ -287,7 +287,7 @@ test("the reset catalog has no bundled words and adaptive bridge rejects deleted
   assert.deepEqual(context.YaelExpandedVocabulary.terms, []);
 
   let appSource = fs.readFileSync(path.join(__dirname, "../static/app.js"), "utf8");
-  appSource = appSource.replace(/  initialize\\(\\);\\n\\}\\)\\(\\);/, "  window.__MilaTestBridge = window.MilaLearningBridge;\\n})();");
+  appSource = appSource.replace("  initialize();\\n})();", "  window.__MilaTestBridge = window.MilaLearningBridge;\\n})();");
   vm.runInContext(appSource, context, { filename: "static/app.js" });
   const rejected = context.__MilaTestBridge.recordAdaptiveAnswer({
     eventId: "old-deleted-word-event", wordId: "academic-001", correct: false, at: 1000
@@ -345,7 +345,6 @@ test("returnToPlatform renders newly saved adaptive answers and analytics in the
   for (const file of files) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context, { filename: file });
   }
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "../static/app.js"), "utf8"), context, { filename: "static/app.js" });
   context.MilaAdaptiveEngine = Engine;
   const initialState = context.YaelStorage.createDefaultState();
   initialState.extras.push({
@@ -356,6 +355,7 @@ test("returnToPlatform renders newly saved adaptive answers and analytics in the
     tags: []
   });
   values.set("mila-yaelnet-studio-v3", JSON.stringify(initialState));
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../static/app.js"), "utf8"), context, { filename: "static/app.js" });
   const word = initialState.extras[0];
   assert.ok(word?.id);
 
