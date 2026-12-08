@@ -254,19 +254,15 @@ test("main storage preserves adaptive idempotency keys and long session totals",
 });
 
 
-test("academic words are official stage words and the main bridge records them once", () => {
+test("the reset catalog has no bundled words and adaptive bridge rejects deleted word IDs", () => {
   const files = [
     "static/catalog.js", "static/word-index.js", "static/quiz-engine.js", "static/storage.js",
     "static/expanded-vocabulary.js", "static/academic-stage-data.js", "static/stage-vocabulary.js"
   ];
   const values = new Map();
-  let failMainSave = false;
   const storage = {
     getItem(key) { return values.has(key) ? values.get(key) : null; },
-    setItem(key, value) {
-      if (failMainSave && key === "mila-yaelnet-studio-v3") throw new Error("simulated quota failure");
-      values.set(key, value);
-    },
+    setItem(key, value) { values.set(key, value); },
     removeItem(key) { values.delete(key); }
   };
   const document = {
@@ -277,9 +273,8 @@ test("academic words are official stage words and the main bridge records them o
   };
   const context = {
     document, localStorage: storage, console,
-    navigator: {}, crypto: { randomUUID: () => "test-uuid" },
-    addEventListener() {}, scrollTo() {},
-    setTimeout, clearTimeout
+    navigator: {}, crypto: { randomUUID: () => "reset-empty-catalog-test" },
+    addEventListener() {}, scrollTo() {}, setTimeout, clearTimeout
   };
   context.window = context;
   context.MilaFSRS = createFakeFSRS();
@@ -287,55 +282,30 @@ test("academic words are official stage words and the main bridge records them o
   for (const file of files) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context, { filename: file });
   }
-  const term = context.YaelAcademicTerms.find(item => item.id === "academic-001");
-  const official = context.YaelCatalog.officialWords().find(item => item.id === "academic-001");
-  assert.ok(term);
-  assert.ok(official);
-  assert.equal(official.source, "stage");
-  assert.equal(official.stageId, "stage-academic-general");
+  assert.equal(context.YaelCatalog.officialWords().length, 0);
+  assert.equal(context.YaelAcademicTerms.length, 0);
+  assert.equal(context.YaelExpandedVocabulary.terms.length, 0);
 
+  const emptyCatalogState = context.YaelStorage.createDefaultState();
+  emptyCatalogState.extras.push({
+    id: "reset-test-personal-word",
+    he: "מבחן",
+    ar: "اختبار",
+    category: "كلمات شخصية",
+    level: "مخصص",
+    source: "extra",
+    tags: []
+  });
+  storage.setItem("mila-yaelnet-studio-v3", JSON.stringify(emptyCatalogState));
   let appSource = fs.readFileSync(path.join(__dirname, "../static/app.js"), "utf8");
-  assert.equal((appSource.match(/  initialize\(\);\n\}\)\(\);/) || []).length, 1);
-  appSource = appSource.replace(/  initialize\(\);\n\}\)\(\);/, "  window.__MilaTestBridge = window.MilaLearningBridge;\n})();");
+  appSource = appSource.replace("  initialize();\n})();", "  window.__MilaTestBridge = window.MilaLearningBridge;\n})();");
   vm.runInContext(appSource, context, { filename: "static/app.js" });
-  const bridge = context.__MilaTestBridge;
-  assert.ok(bridge);
-
-  failMainSave = true;
-  const failed = bridge.recordAdaptiveAnswer({ eventId: "q-stage-retry", wordId: "academic-001", correct: false, at: 1000 });
-  assert.equal(failed.accepted, false);
+  const rejected = context.__MilaTestBridge.recordAdaptiveAnswer({
+    eventId: "old-deleted-word-event", wordId: "academic-001", correct: false, at: 1000
+  });
+  assert.equal(rejected.accepted, false);
+  assert.equal(rejected.reason, "invalid-answer");
   assert.equal(values.has("mila-yaelnet-academic-v1"), false);
-  const failedState = JSON.parse(values.get("mila-yaelnet-studio-v3"));
-  assert.equal(failedState.progress["academic-001"], undefined);
-  assert.equal(failedState.daily.completed, 0);
-
-  failMainSave = false;
-  const accepted = bridge.recordAdaptiveAnswer({ eventId: "q-stage-retry", wordId: "academic-001", correct: false, at: 1000 });
-  assert.equal(accepted.accepted, true);
-  assert.equal(accepted.duplicate, false);
-  const duplicate = bridge.recordAdaptiveAnswer({ eventId: "q-stage-retry", wordId: "academic-001", correct: false, at: 1000 });
-  assert.equal(duplicate.accepted, true);
-  assert.equal(duplicate.duplicate, true);
-
-  const main = JSON.parse(values.get("mila-yaelnet-studio-v3"));
-  assert.equal(main.progress["academic-001"].attempts, 1);
-  assert.equal(main.progress["academic-001"].incorrect, 1);
-  assert.equal(main.mistakes.filter(item => item.wordId === "academic-001").length, 1);
-  assert.equal(main.daily.completed, 1);
-  assert.ok(Date.parse(main.progress["academic-001"].fsrs["he-ar"].card.dueAt) > 1000);
-
-  const summary = {
-    sessionId: "session-one", direction: "he-ar", startedAt: 500,
-    finishedAt: 1500, total: 1, correct: 0, wrongWordIds: ["academic-001"]
-  };
-  assert.equal(bridge.recordAdaptiveSession(summary).accepted, true);
-  const repeatedSummary = bridge.recordAdaptiveSession(summary);
-  assert.equal(repeatedSummary.accepted, true);
-  assert.equal(repeatedSummary.duplicate, true);
-  const afterSession = JSON.parse(values.get("mila-yaelnet-studio-v3"));
-  assert.equal(afterSession.sessions.filter(item => item.id === "adaptive-session-one").length, 1);
-  assert.equal(afterSession.lastSessionSummary.id, "adaptive-session-one");
-  assert.deepEqual(afterSession.lastSessionSummary.wrongWordIds, ["academic-001"]);
 });
 
 test("returnToPlatform renders newly saved adaptive answers and analytics in the existing view", () => {
@@ -386,9 +356,18 @@ test("returnToPlatform renders newly saved adaptive answers and analytics in the
   for (const file of files) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context, { filename: file });
   }
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "../static/app.js"), "utf8"), context, { filename: "static/app.js" });
   context.MilaAdaptiveEngine = Engine;
-  const word = context.YaelCatalog.officialWords()[0];
+  const initialState = context.YaelStorage.createDefaultState();
+  initialState.extras.push({
+    id: "custom-adaptive-return-proof",
+    he: "מונח בדיקה אישי",
+    ar: "مصطلح اختبار شخصي",
+    source: "extra",
+    tags: []
+  });
+  values.set("mila-yaelnet-studio-v3", JSON.stringify(initialState));
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../static/app.js"), "utf8"), context, { filename: "static/app.js" });
+  const word = initialState.extras[0];
   assert.ok(word?.id);
 
   const click = (listeners.get("click") || [])[0];
@@ -453,7 +432,7 @@ test("adaptive integration uses the unified stage catalog and removes the standa
   assert.match(app, /window\.MilaLearningBridge = Object\.freeze/);
   assert.match(app, /recordAdaptiveAnswer/);
   assert.match(app, /recordAdaptiveSession/);
-  assert.match(app, /STORE\.migrateAcademicProgress/);
+  assert.doesNotMatch(app, /STORE\.migrateAcademicProgress/);
   assert.doesNotMatch(app, /MilaAcademicProgressBridge/);
   assert.doesNotMatch(app, /source: "academic"/);
   assert.match(adaptive, /const legacyAcademicTerms = window.YaelAcademicTerms \|\| \[\]/);
@@ -461,6 +440,8 @@ test("adaptive integration uses the unified stage catalog and removes the standa
   assert.doesNotMatch(adaptive, /MilaAcademicProgressBridge/);
   assert.match(stageData, /YaelAcademicGroups/);
   assert.match(stageData, /YaelAcademicTerms/);
+  assert.doesNotMatch(adaptive, /מטרה|هدف/);
+  assert.match(adaptive, /words\.length \? "" : "disabled aria-disabled/);
   assert.ok(html.includes("static/academic-stage-data.js"));
   assert.ok(!html.includes("academic-terms.js"));
   assert.ok(!html.includes("academic-terms.css"));
@@ -526,7 +507,7 @@ test("adaptive controls dispatch in capture phase and protect touch interactions
 
 test("service worker cache is versioned so updated scripts replace stale cached assets", () => {
   const sw = fs.readFileSync(path.join(__dirname, "../static/sw.js"), "utf8");
-  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v51"/);
+  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v52"/);
   assert.match(sw, /cache\.add\(asset\)/);
   assert.match(sw, /key !== CACHE_NAME\)\.map\(\(key\) => caches\.delete\(key\)\)/);
   assert.match(sw, /await self\.skipWaiting\(\)/);
@@ -668,11 +649,22 @@ test("main learning progress uses directional FSRS and preserves spaced-success 
   for (const file of files) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context, { filename: file });
   }
+  const emptyCatalogState = context.YaelStorage.createDefaultState();
+  emptyCatalogState.extras.push({
+    id: "reset-test-personal-word",
+    he: "מבחן",
+    ar: "اختبار",
+    category: "كلمات شخصية",
+    level: "مخصص",
+    source: "extra",
+    tags: []
+  });
+  storage.setItem("mila-yaelnet-studio-v3", JSON.stringify(emptyCatalogState));
   let appSource = fs.readFileSync(path.join(__dirname, "../static/app.js"), "utf8");
   appSource = appSource.replace("  initialize();\n})();", "  window.__MilaTestBridge = window.MilaLearningBridge;\n})();");
   vm.runInContext(appSource, context, { filename: "static/app.js" });
   const bridge = context.__MilaTestBridge;
-  const word = context.YaelCatalog.officialWords()[0];
+  const word = emptyCatalogState.extras[0];
   assert.ok(word?.id);
 
   for (let i = 0; i < 3; i += 1) {
@@ -793,11 +785,23 @@ test("adaptive answer bridge bounds persisted idempotency history to prevent loc
   context.MilaFSRS = createFakeFSRS();
   vm.createContext(context);
   for (const file of files) vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context, { filename: file });
+  const emptyCatalogState = context.YaelStorage.createDefaultState();
+  emptyCatalogState.extras.push({
+    id: "reset-test-personal-word",
+    he: "מבחן",
+    ar: "اختبار",
+    category: "كلمات شخصية",
+    level: "مخصص",
+    source: "extra",
+    tags: []
+  });
+  storage.setItem("mila-yaelnet-studio-v3", JSON.stringify(emptyCatalogState));
   let appSource = fs.readFileSync(path.join(__dirname, "../static/app.js"), "utf8");
   appSource = appSource.replace("  initialize();\n})();", "  window.__MilaTestBridge = window.MilaLearningBridge;\n})();");
   vm.runInContext(appSource, context, { filename: "static/app.js" });
   const bridge = context.__MilaTestBridge;
-  const word = context.YaelCatalog.officialWords()[0];
+  const word = emptyCatalogState.extras[0];
+  assert.ok(word?.id);
   for (let i = 0; i < 2100; i += 1) {
     const result = bridge.recordAdaptiveAnswer({ eventId: "bounded-event-" + i, wordId: word.id, correct: true, at: i + 1 });
     assert.equal(result.accepted, true);

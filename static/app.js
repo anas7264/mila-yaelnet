@@ -5,6 +5,9 @@
   const ENGINE = window.VocabularyQuizEngine;
   const STORE = window.YaelStorage;
   if (!CATALOG || !ENGINE || !STORE) throw new Error("تعذر تحميل وحدات التطبيق الأساسية.");
+  if (window.__MILA_LEARNING_RESET_FAILED__) {
+    throw new Error("تعذرت إعادة ضبط بيانات التعلّم. أوقفنا تشغيل الموقع لمنع استعادة بيانات قديمة.");
+  }
 
   const $ = (id) => document.getElementById(id);
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({
@@ -20,28 +23,6 @@
   const uid = () => (window.crypto?.randomUUID?.() || "id-" + Date.now() + "-" + Math.random().toString(36).slice(2, 9));
   const OFFICIAL = CATALOG.officialWords();
   let state = STORE.loadState(localStorage, OFFICIAL);
-  let academicMigrationNotice = "";
-  try {
-    const academicSnapshot = JSON.parse(localStorage.getItem("mila-yaelnet-academic-v1") || "null");
-    const migration = STORE.migrateAcademicProgress(
-      state,
-      academicSnapshot,
-      window.YaelAcademicTerms || [],
-      OFFICIAL
-    );
-    if (migration?.migrated && migration.state) {
-      const previousState = state;
-      state = migration.state;
-      if (STORE.saveState(state, localStorage)) {
-        academicMigrationNotice = "تم دمج تقدم المصطلحات الأكاديمية السابق في المراحل التعليمية.";
-      } else {
-        state = previousState;
-        academicMigrationNotice = "تعذّر حفظ دمج التقدم الأكاديمي. بقيت النسخة القديمة محفوظة؛ تحقّق من مساحة التخزين قبل المتابعة.";
-      }
-    }
-  } catch (error) {
-    console.warn("Academic progress migration deferred; legacy data remains intact.", error);
-  }
   if (!Array.isArray(state.completedStageIds)) state.completedStageIds = [];
   if (!Array.isArray(state.mistakes)) state.mistakes = [];
   if (!Array.isArray(state.sessions)) state.sessions = [];
@@ -308,14 +289,14 @@
     const dueMarkup = due.length ? `<div class="due-list">${due.map((w) => `<div class="due-item"><span class="hebrew-chip">${esc(w.he)}</span><div class="due-meaning"><strong>${esc(w.ar)}</strong><small>${esc(w.stageTitle || "كلمات إضافية")}</small></div><span class="due-flag">مستحقة</span></div>`).join("")}</div><div class="form-actions"><button class="button button-soft button-small" data-action="practice-source" data-source="due">ابدأ مراجعة المستحق</button></div>` : emptyState("↻", "لا توجد مراجعات مستحقة", "سيظهر هنا ما يحين موعد مراجعته حسب تقدمك.");
     const history = latest.length ? `<div class="history-list">${latest.map((item) => `<div class="history-row"><div><strong>${esc(item.title || "جلسة تدريب")}</strong><small>${formatDate(item.finishedAt)} · ${item.total || 0} سؤال</small></div><span class="badge ${item.accuracy >= 75 ? "badge-green" : "badge-gold"}">${item.accuracy || 0}%</span></div>`).join("")}</div>` : emptyState("◷", "لا توجد جلسات بعد", "ابدأ جلسة قصيرة لتظهر نتائجك وسجلّك هنا.");
     $("appView").innerHTML = `
-      ${pageHead("YOUR LEARNING DESK", "مرحبًا بك في مساحة مילה", "منصة منظمة لمفردات יעלנט: كل مرحلة مستقلة، والتدريب يتشكل حسب نقاط ضعفك.", '<button class="button button-primary" data-action="open-studio">✳ إنشاء تمرين مخصص</button>')}
+      ${pageHead("YOUR LEARNING DESK", "مرحبًا بك في مساحة مילה", "تمت إعادة ضبط مفردات الموقع وبيانات التعلّم. ابدأ بإضافة الكلمات الجديدة إلى مكتبتك.", '<button class="button button-primary" data-action="open-studio">✳ إنشاء تمرين مخصص</button>')}
       <section class="dashboard-hero"><div class="hero-content">
-        <div class="hero-kicker">YOUR NEXT LEVEL STARTS HERE</div><h2 class="hero-title">تعلّم الكلمات التي تحتاجها، بالطريقة التي تناسبك.</h2>
-        <p class="hero-copy">لا تراجع كل شيء بالطريقة نفسها. اختر مرحلة محددة، أو دع مختبر التدريب يبني لك جلسة حسب الكلمات الضعيفة والمستحقة.</p>
-        <div class="hero-actions"><button class="button button-primary" data-action="practice-source" data-source="due">ابدأ المراجعة الذكية ↗</button><button class="button button-secondary" data-view="stages">استعراض المراحل</button></div>
+        <div class="hero-kicker">YOUR NEXT LEVEL STARTS HERE</div><h2 class="hero-title">مكتبة المفردات فارغة الآن.</h2>
+        <p class="hero-copy">حُذفت الكلمات المدمجة والمحفوظة وسجلات المراجعة السابقة. أضف الكلمات التي تريد دراستها لبناء مكتبتك من جديد.</p>
+        <div class="hero-actions"><button class="button button-primary" data-view="library">أضف كلمات إلى المكتبة ↗</button><button class="button button-secondary" data-view="settings">إعدادات المزامنة</button></div>
       </div></section>
       <section class="stats-grid">
-        ${statCard("إجمالي المفردات", s.words, "◇", "في المراحل والمصطلحات الأكاديمية والمكتبة الإضافية")}
+        ${statCard("إجمالي المفردات", s.words, "◇", "في المكتبة الحالية")}
         ${statCard("الإجابات الصحيحة", s.correct, "✓", "من أصل " + s.attempted + " إجابة")}
         ${statCard("دقة الإجابات", s.accuracy + "%", "◎", "مؤشر تدريبي وليس علامة رسمية")}
         ${statCard("كلمات متقنة", s.mastered, "✦", s.due + " مراجعة مستحقة", s.weak + " كلمة ضعيفة")}
@@ -358,7 +339,7 @@
       </article>`;
     }).join("");
     $("appView").innerHTML = `
-      ${pageHead("LEARNING PATH", "المراحل التعليمية", "كل مرحلة منفصلة في الكلمات والاختبارات والأخطاء والإحصاءات، ويمكن مراجعتها دون خلطها بالمراحل الأخرى.", '<button class="button button-primary" data-action="open-studio">✳ مختبر التدريب</button>')}
+      ${pageHead("LEARNING PATH", "المراحل التعليمية", "تمت إعادة ضبط المحتوى. لا توجد مراحل أو مفردات مدمجة حاليًا.", '<button class="button button-primary" data-action="open-studio">✳ مختبر التدريب</button>')}
       <section class="stats-grid">
         ${statCard("عدد المراحل", CATALOG.stages.length, "▤", "المراحل المعرفة حاليًا")}
         ${statCard("مفردات المراحل", OFFICIAL.length, "◇", "المفردات الرسمية الموزعة على المراحل")}
@@ -366,7 +347,7 @@
         ${statCard("جلسات تدريب", state.sessions.length, "◷", "محفوظة محليًا")}
       </section>
       <section class="stage-grid">${cards}</section>
-      <div class="helper-note" style="margin-top:18px">تضمّ المراحل الجديدة مفردات متدرجة من الأساسيات إلى التحليل الأكاديمي، ويمكن دراسة كل مرحلة واختبارها بصورة مستقلة.</div>`;
+      <div class="helper-note" style="margin-top:18px">لا توجد مراحل محمّلة حاليًا. يمكنك إضافة مفرداتك من مكتبة الكلمات لبناء مجموعة جديدة.</div>`;
   }
 
   function stageTabsMarkup() {
@@ -563,13 +544,13 @@
     words = ENGINE.filterWords(words, state.progress, { search: q });
     const addForm = `
       <form id="extraForm" class="form-card">
-        <div class="panel-heading"><div><h3>إضافة مفردة إلى مكتبتك</h3><p>أدخل الكلمة ومعناها الصحيح فقط؛ خيارات الأسئلة تُنشأ آليًا من بقية المكتبة.</p></div><span class="badge badge-gold">WORD BANK</span></div>
-        <div class="form-grid"><div class="field"><label for="extraHebrew">الكلمة بالعبرية</label><input class="control" id="extraHebrew" name="he" maxlength="100" placeholder="לדוגמה: משמעות" required dir="rtl"></div><div class="field"><label for="extraArabic">المعنى بالعربية</label><input class="control" id="extraArabic" name="ar" maxlength="240" placeholder="المعنى الصحيح" required></div></div>
+        <div class="panel-heading"><div><h3>إضافة مفردة إلى مكتبتك</h3><p>أدخل الكلمة ومعناها الصحيح فقط؛ خيارات الأسئلة تُنشأ آليًا من بقية المكتبة.</p></div><span class="badge badge-gold">مكتبة فارغة</span></div>
+        <div class="form-grid"><div class="field"><label for="extraHebrew">الكلمة بالعبرية</label><input class="control" id="extraHebrew" name="he" maxlength="100" placeholder="أدخل الكلمة بالعبرية" required dir="rtl"></div><div class="field"><label for="extraArabic">المعنى بالعربية</label><input class="control" id="extraArabic" name="ar" maxlength="240" placeholder="المعنى الصحيح" required></div></div>
         <div class="form-actions"><button class="button button-primary" type="submit">＋ إضافة الكلمة</button><button class="button button-secondary" type="button" data-action="bulk-import">إضافة مجموعة كلمات</button></div>
       </form>`;
     $("appView").innerHTML = `
-      ${pageHead("WORD LIBRARY", "مكتبة الكلمات", "قاعدة المفردات المركزية، بما فيها 21 مجموعة موسّعة. ابحث بالعبرية أو العربية، وصفِّ الكلمات حسب المصدر، وتابع إتقان كل مفردة.", '<button class="button button-secondary" data-action="export-csv">تصدير CSV ↓</button>')}
-      <section class="stats-grid">${statCard("كل الكلمات",allWords().length,"◇","المراحل والإضافات")}${statCard("موسّعة",allWords().filter((w)=>Array.isArray(w.expandedTopics)&&w.expandedTopics.length).length,"✧","21 مجموعة موضوعية")}${statCard("مفضلة",favoriteWords().length,"★","محفوظة للمراجعة")}${statCard("متقنة",masteredWords().length,"✓","حسب بيانات التقدم")}</section>
+      ${pageHead("WORD LIBRARY", "مكتبة الكلمات", "المكتبة فارغة بعد إعادة الضبط. أضف مفرداتك الشخصية أو استورد مجموعة جديدة للبدء.", '<button class="button button-secondary" data-action="export-csv">تصدير CSV ↓</button>')}
+      <section class="stats-grid">${statCard("كل الكلمات",allWords().length,"◇","المراحل والإضافات")}${statCard("موسّعة",allWords().filter((w)=>Array.isArray(w.expandedTopics)&&w.expandedTopics.length).length,"✧","لا توجد مفردات مدمجة")}${statCard("مفضلة",favoriteWords().length,"★","محفوظة للمراجعة")}${statCard("متقنة",masteredWords().length,"✓","حسب بيانات التقدم")}</section>
       ${addForm}
       <section class="panel-card" style="margin-top:16px"><div class="toolbar"><div class="search-control"><input class="control" data-input="library-search" value="${esc(q)}" placeholder="ابحث بالعبرية أو العربية"></div><div class="toolbar-group">${filters.map(([id,label]) => `<button class="stage-tab ${ui.libraryFilter===id?"active":""}" data-action="library-filter" data-filter="${id}">${label}</button>`).join("")}</div></div>
         <div class="panel-heading"><div><h2>نتائج المكتبة</h2><p>${words.length} كلمة مطابقة</p></div><span class="badge badge-neutral">${ui.libraryFilter === "all" ? "كل الكلمات" : esc(filters.find(f=>f[0]===ui.libraryFilter)?.[1] || "")}</span></div>
@@ -1942,7 +1923,6 @@
     applySettings();
     bindEvents();
     render();
-    if (academicMigrationNotice) toast(academicMigrationNotice, "success");
     registerPwa();
     if(!Array.isArray(state.extras))state.extras=[];
   }
