@@ -176,13 +176,30 @@
     const card = Engine.getCard(state, q.wordId, q.direction);
     const pct = Math.round((session.cursor / Math.max(1, session.queue.length)) * 100);
     const result = session.lastResult;
+    const ratingControls = result && !result.ratingSubmitted ? `
+      <div class="adaptive-rating-panel" aria-label="قيّم سهولة تذكّر الكلمة">
+        <strong>كيف كان تذكّرك قبل إظهار الإجابة؟</strong>
+        <p>يستخدم FSRS-7 تقييمك لحساب موعد المراجعة التالية. لا تعتمد على التخمين؛ قيّم ما حدث فعلًا.</p>
+        ${result.correct ? `
+          <div class="adaptive-rating-actions">
+            <button class="adaptive-button adaptive-quiet" data-adaptive-rating="hard">بصعوبة شديدة</button>
+            <button class="adaptive-button adaptive-quiet" data-adaptive-rating="hard">بصعوبة</button>
+            <button class="adaptive-button adaptive-primary" data-adaptive-rating="good">بسهولة</button>
+            <button class="adaptive-button adaptive-quiet" data-adaptive-rating="easy">سهلة جدًا</button>
+          </div>` : `
+          <div class="adaptive-rating-actions">
+            <button class="adaptive-button adaptive-forgot" data-adaptive-rating="again">لم أتذكرها — مراجعة قريبة</button>
+          </div>`}
+      </div>` : result?.ratingSubmitted ? `
+        <div class="adaptive-rating-saved" role="status">تم تسجيل تقييمك وجدولة المراجعة بواسطة FSRS-7.</div>` : "";
     const feedback = session.answered && result ? `
       <div class="adaptive-feedback ${result.correct ? "is-correct" : "is-wrong"}" role="status" aria-live="polite">
         <strong>${result.correct ? "إجابة صحيحة" : "ليست مطابقة للإجابة المسجلة"}</strong>
         <span class="adaptive-answer" dir="${answerDir}">${esc(q.word[answerField])}</span>
-        <small>${result.correct ? "أحسنت. لن نعيد الكلمة الآن." : "سنعيد هذه الكلمة بعد عدة أسئلة، بحد أقصى للمحاولات القصيرة."}</small>
+        <small>${result.correct ? "قيّم مدى سهولة استدعائك للكلمة قبل الانتقال." : "لم تُستدعَ الكلمة بصورة صحيحة؛ ستُسجل كـ Again في FSRS-7."}</small>
       </div>
-      <button class="adaptive-button adaptive-primary adaptive-full" data-adaptive-action="next">السؤال التالي <span aria-hidden="true">←</span></button>` : `
+      ${ratingControls}
+      ${result.ratingSubmitted ? '<button class="adaptive-button adaptive-primary adaptive-full" data-adaptive-action="next">السؤال التالي <span aria-hidden="true">←</span></button>' : '<p class="adaptive-session-hint">اختر تقييمك أولًا؛ لن ننتقل قبل تحديث بطاقة FSRS-7.</p>'}` : `
       <form id="adaptiveAnswerForm" class="adaptive-answer-form" autocomplete="off">
         <label for="adaptiveAnswer">${q.direction === "he-ar" ? "اكتب الترجمة العربية" : "اكتب الكلمة العبرية"}</label>
         <input id="adaptiveAnswer" name="answer" type="text" dir="${answerDir}" lang="${q.direction === "he-ar" ? "ar" : "he"}" autocapitalize="off" spellcheck="false" required maxlength="240" placeholder="${q.direction === "he-ar" ? "اكتب المعنى بالعربية…" : "اكتب الكلمة بالعبرية…"}">
@@ -229,7 +246,8 @@
     if (state.session && !window.confirm("بدء جلسة جديدة سيستبدل طابور الجلسة المحفوظة. هل تريد المتابعة؟")) return;
     try {
       refreshVocabulary(false);
-      state = Engine.startSession(state, words, direction);
+      const scheduleFor = (wordId, recallDirection) => window.MilaLearningBridge?.getFSRSCard?.(wordId, recallDirection) || null;
+      state = Engine.startSession(state, words, direction, Math.random, scheduleFor);
       if (!save()) return;
       openMode();
       renderSession();
@@ -248,9 +266,29 @@
       toast("تم تجاهل الإرسال المكرر أو القديم.", true);
       return;
     }
+    const previous = state;
+    state = result.state;
+    if (!save()) {
+      state = previous;
+      return;
+    }
+    renderSession();
+  }
+
+  function rateAdaptiveAnswer(rating) {
+    const session = state.session;
+    const result = session?.lastResult;
+    if (!session || !session.answered || session.paused || !result || result.ratingSubmitted) return;
+    const allowed = ["again", "hard", "good", "easy"];
+    if (!allowed.includes(rating) || (!result.correct && rating !== "again")) return;
+    const q = Engine.currentQuestion(state, words);
+    if (!q || q.questionId !== session.questionId) {
+      toast("تعذر التحقق من السؤال الحالي. لم يتم اعتماد التقييم.", true);
+      return;
+    }
     const bridge = window.MilaLearningBridge;
     if (!bridge || typeof bridge.recordAdaptiveAnswer !== "function") {
-      toast("تعذر تحميل وحدة تسجيل الإجابات. لم تُسجّل الإجابة؛ حدّث الصفحة ثم أعد المحاولة قبل الانتقال للسؤال التالي.", true);
+      toast("تعذر تحميل وحدة حفظ التقدم. لم يُسجل التقييم؛ حدّث الصفحة وحاول مجددًا.", true);
       return;
     }
     let integrated;
@@ -259,27 +297,30 @@
         eventId: q.questionId,
         wordId: q.wordId,
         correct: result.correct,
+        rating,
         direction: q.direction,
-        at: result.state.session?.lastResult?.at,
-        sessionId: result.state.session?.id || state.session?.id || ""
+        at: result.at,
+        sessionId: session.id
       });
     } catch (error) {
-      console.error("Adaptive answer bridge failed:", error);
-      window.MilaErrorMonitor?.captureException?.(error,{area:"adaptive",action:"record-answer"});
-      toast("حدث خطأ أثناء تسجيل الإجابة في سجل المنصة. بقي السؤال دون اعتماد؛ أعد المحاولة.", true);
+      window.MilaErrorMonitor?.captureException?.(error, { area: "adaptive", action: "record-fsrs-rating" });
+      toast("تعذر حفظ تقييم FSRS-7. لم ننتقل إلى السؤال التالي.", true);
       return;
     }
     if (!integrated?.accepted) {
-      const message = integrated?.reason === "main-progress-save-failed"
-        ? "تعذر حفظ الإجابة في التخزين المحلي للمنصة. أُبقي السؤال كما هو؛ حرّر مساحة تخزين ثم أعد المحاولة."
-        : integrated?.reason === "invalid-answer"
-          ? "لم تُقبل الإجابة بسبب عدم تطابق الكلمة أو معرّف السؤال. أعد تحميل التدريب لاستعادة الحالة."
-          : "لم يتم اعتماد الإجابة في سجل المنصة (" + String(integrated?.reason || "سبب غير محدد") + "). أعد المحاولة قبل الانتقال.";
-      toast(message, true);
+      toast("لم يتم اعتماد تقييم FSRS-7 (" + String(integrated?.reason || "سبب غير محدد") + "). حاول مجددًا.", true);
       return;
     }
-    state = result.state;
-    if (!save()) toast("حُفظت النتيجة العامة، لكن تعذر حفظ حالة الطابور التكيفي محليًا.", true);
+    result.rating = rating;
+    result.ratingSubmitted = true;
+    result.nextReviewAt = bridge.getFSRSCard?.(q.wordId, q.direction)?.dueAt || null;
+    if (!save()) {
+      result.ratingSubmitted = false;
+      result.rating = null;
+      result.nextReviewAt = null;
+      toast("حُفظ التقييم في سجل التعلّم، لكن تعذر حفظ حالة الجلسة محليًا. أعد المحاولة قبل المتابعة.", true);
+      return;
+    }
     renderSession();
   }
 
@@ -327,9 +368,14 @@
       return;
     }
     if (action === "next") {
-      const result = Engine.advance(state, words);
+      if (!state.session?.lastResult?.ratingSubmitted) {
+        toast("قيّم تذكّرك أولًا حتى يحسب FSRS-7 موعد المراجعة.", true);
+        return;
+      }
+      const scheduleFor = (wordId, direction) => window.MilaLearningBridge?.getFSRSCard?.(wordId, direction) || null;
+      const result = Engine.advance(state, words, Math.random, scheduleFor);
       state = result.state;
-      save();
+      if (!save()) return;
       renderSession();
       return;
     }
@@ -383,6 +429,17 @@
     if (startButton) {
       event.preventDefault();
       start(startButton.getAttribute("data-adaptive-start"));
+      return;
+    }
+    const ratingButton = origin?.closest("[data-adaptive-rating]");
+    if (ratingButton) {
+      event.preventDefault();
+      try { rateAdaptiveAnswer(ratingButton.getAttribute("data-adaptive-rating")); }
+      catch (error) {
+        console.error("Adaptive FSRS rating failed:", error);
+        window.MilaErrorMonitor?.captureException?.(error, { area: "adaptive", action: "rating" });
+        toast("تعذر تسجيل تقييمك: " + (error?.message || "خطأ غير متوقع"), true);
+      }
       return;
     }
     const actionButton = origin?.closest("[data-adaptive-action]");
