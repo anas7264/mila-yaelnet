@@ -146,12 +146,12 @@
         <div class="adaptive-direction-grid">
           <button class="adaptive-direction-card" data-adaptive-start="he-ar" ${words.length ? "" : "disabled aria-disabled=\"true\""}>
             <span class="adaptive-card-label">ACTIVE RECALL · 01</span><strong>عبري ← عربي</strong>
-            <span class="adaptive-direction-example" dir="ltr">מטרה</span><small>اكتب المعنى العربي من الذاكرة</small>
+            <small>اكتب المعنى العربي من الذاكرة</small>
             <span class="adaptive-card-stat">${heAr.practiced} كلمة جُرّبت · ${heAr.attempts} محاولة</span>
           </button>
           <button class="adaptive-direction-card" data-adaptive-start="ar-he" ${words.length ? "" : "disabled aria-disabled=\"true\""}>
             <span class="adaptive-card-label">ACTIVE RECALL · 02</span><strong>عربي ← عبري</strong>
-            <span class="adaptive-direction-example" dir="rtl">هدف</span><small>اكتب الكلمة العبرية من الذاكرة</small>
+            <small>اكتب الكلمة العبرية من الذاكرة</small>
             <span class="adaptive-card-stat">${arHe.practiced} كلمة جُرّبت · ${arHe.attempts} محاولة</span>
           </button>
         </div>
