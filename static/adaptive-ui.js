@@ -281,12 +281,13 @@
       return;
     }
     state = result.state;
-    if (!save()) toast("حُفظت النتيجة العامة، لكن تعذر حفظ حالة الطابور التكيفي محليًا.", true);
+    const adaptiveSaved = save();
+    if (!adaptiveSaved) toast("حُفظت النتيجة العامة، لكن تعذر حفظ حالة الطابور التكيفي محليًا.", true);
     renderSession();
     const answeredSessionId = state.session?.id;
     const answeredQuestionId = q.questionId;
     QUICK_ADVANCE?.schedule({
-      correct: result.correct === true,
+      correct: adaptiveSaved && result.correct === true,
       isCurrent: () => state.session?.id === answeredSessionId &&
         state.session?.questionId === answeredQuestionId &&
         state.session?.answered === true && state.session?.paused !== true,
