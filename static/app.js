@@ -5,6 +5,9 @@
   const ENGINE = window.VocabularyQuizEngine;
   const STORE = window.YaelStorage;
   if (!CATALOG || !ENGINE || !STORE) throw new Error("تعذر تحميل وحدات التطبيق الأساسية.");
+  if (window.__MILA_LEARNING_RESET_FAILED__) {
+    throw new Error("تعذرت إعادة ضبط بيانات التعلّم. أوقفنا تشغيل الموقع لمنع استعادة بيانات قديمة.");
+  }
 
   const $ = (id) => document.getElementById(id);
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({
@@ -20,28 +23,6 @@
   const uid = () => (window.crypto?.randomUUID?.() || "id-" + Date.now() + "-" + Math.random().toString(36).slice(2, 9));
   const OFFICIAL = CATALOG.officialWords();
   let state = STORE.loadState(localStorage, OFFICIAL);
-  let academicMigrationNotice = "";
-  try {
-    const academicSnapshot = JSON.parse(localStorage.getItem("mila-yaelnet-academic-v1") || "null");
-    const migration = STORE.migrateAcademicProgress(
-      state,
-      academicSnapshot,
-      window.YaelAcademicTerms || [],
-      OFFICIAL
-    );
-    if (migration?.migrated && migration.state) {
-      const previousState = state;
-      state = migration.state;
-      if (STORE.saveState(state, localStorage)) {
-        academicMigrationNotice = "تم دمج تقدم المصطلحات الأكاديمية السابق في المراحل التعليمية.";
-      } else {
-        state = previousState;
-        academicMigrationNotice = "تعذّر حفظ دمج التقدم الأكاديمي. بقيت النسخة القديمة محفوظة؛ تحقّق من مساحة التخزين قبل المتابعة.";
-      }
-    }
-  } catch (error) {
-    console.warn("Academic progress migration deferred; legacy data remains intact.", error);
-  }
   if (!Array.isArray(state.completedStageIds)) state.completedStageIds = [];
   if (!Array.isArray(state.mistakes)) state.mistakes = [];
   if (!Array.isArray(state.sessions)) state.sessions = [];
@@ -1942,7 +1923,6 @@
     applySettings();
     bindEvents();
     render();
-    if (academicMigrationNotice) toast(academicMigrationNotice, "success");
     registerPwa();
     if(!Array.isArray(state.extras))state.extras=[];
   }
