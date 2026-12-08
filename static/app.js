@@ -807,9 +807,10 @@
       next.mistakes = (Number(previous.mistakes) || 0) + (correct ? 0 : 1);
       next.consecutiveCorrect = correct ? (Number(previous.consecutiveCorrect) || 0) + 1 : 0;
       next.lastAnswerAt = now;
-      if (correct && fsrsState && fsrsState.card.reps >= 3 && fsrsState.card.scheduledDays >= 6) {
-        next.mastered = true;
-      }
+    }
+    if (fsrsState) {
+      next.mastered = requestedRating !== "again" &&
+        fsrsState.card.reps >= 3 && fsrsState.card.scheduledDays >= 6;
     }
     state.progress[wordId] = next;
 
