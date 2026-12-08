@@ -166,6 +166,6 @@ test("critical caught platform and adaptive errors are forwarded to the optional
   assert.match(app, /captureException\?\.\(error,\s*\{area:"platform",action:"delegated-action"\}\)/);
   assert.match(app, /area: "storage", action: "save-main-state"/);
   assert.match(adaptive, /area:"adaptive",action:"start-session"/);
-  assert.match(adaptive, /area:\\s*"adaptive",\\s*action:\\s*"record-fsrs-rating"/);
+  assert.match(adaptive, /area:\s*"adaptive",\s*action:\s*"record-fsrs-rating"/);
   assert.match(adaptive, /area:\s*"storage",\s*action:\s*"save-adaptive-state"/);
 });
