@@ -35,7 +35,7 @@ test("the first page load purges all prior learner state and sync backups", () =
   vm.createContext(context);
   vm.runInContext(resetScript, context);
 
-  assert.equal(values.get("__mila_learning_reset_v2"), "1");
+  assert.equal(values.get("__mila_learning_reset_v3"), "1");
   assert.equal(values.get("supabase.auth.token"), "preserve-auth");
   assert.equal(values.get("unrelated-preference"), "preserve-preference");
   assert.equal([...values.keys()].some(key => key.startsWith("mila-yaelnet-")), false);
@@ -44,7 +44,7 @@ test("the first page load purges all prior learner state and sync backups", () =
 });
 
 test("the browser reset is one-time and does not erase newly created learner data later", () => {
-  const values = new Map([["__mila_learning_reset_v2", "1"]]);
+  const values = new Map([["__mila_learning_reset_v3", "1"]]);
   const localStorage = {
     get length() { return values.size; },
     key(index) { return [...values.keys()][index] ?? null; },
