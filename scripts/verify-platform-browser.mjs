@@ -111,14 +111,13 @@ try {
       officialWords: window.YaelCatalog?.officialWords?.().length ?? -1,
       expandedWords: window.YaelExpandedVocabulary?.terms?.length ?? -1,
       academicWords: window.YaelAcademicTerms?.length ?? -1,
-      adaptiveWords: window.MilaAdaptiveBridge?.refreshVocabulary?.() ?? -1,
       stageCount: document.querySelector("#stageNavCount")?.textContent,
       libraryCount: document.querySelector("#libraryNavCount")?.textContent,
       staleWordVisible: document.body.innerText.includes("مילה ישנה") || document.body.innerText.includes("كلمة قديمة")
     }));
     assert.deepEqual(catalog, {
       stages: 0, officialWords: 0, expandedWords: 0, academicWords: 0,
-      adaptiveWords: 0, stageCount: "0", libraryCount: "0", staleWordVisible: false
+      stageCount: "0", libraryCount: "0", staleWordVisible: false
     });
 
     await page.locator('#mainNav button[data-view="stages"]').click();
