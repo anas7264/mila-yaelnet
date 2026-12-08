@@ -98,14 +98,15 @@ try {
         }, { once: true });
       });
     }
-    const cache = await caches.open("mila-yaelnet-v55");
+    const cache = await caches.open("mila-yaelnet-v56");
     return {
       active: ready.active?.state,
       controlled: Boolean(navigator.serviceWorker.controller),
       shell: Boolean(await cache.match("/")),
       adapter: Boolean(await cache.match("/static/fsrs-engine.mjs?v=3")),
       runtime: Boolean(await cache.match("https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm")),
-      app: Boolean(await cache.match("/static/app.js"))
+      app: Boolean(await cache.match("/static/app.js")),
+      catalogue: Boolean(await cache.match("/static/catalog.js?v=2"))
     };
   });
 
@@ -115,6 +116,7 @@ try {
   assert.equal(registration.adapter, true, "pinned FSRS adapter must be cached");
   assert.equal(registration.runtime, true, "pinned FSRS CDN runtime must be cached");
   assert.equal(registration.app, true, "application entry point must be cached");
+  assert.equal(registration.catalogue, true, "the full 1,400-word catalogue must be cached");
 
   await context.setOffline(true);
   const offlinePage = await context.newPage();
@@ -127,8 +129,9 @@ try {
   );
 
   const offlineChecks = await offlinePage.evaluate(async () => {
-    const [appResponse, adapterResponse, runtimeResponse] = await Promise.all([
+    const [appResponse, catalogueResponse, adapterResponse, runtimeResponse] = await Promise.all([
       fetch("/static/app.js", { cache: "no-store" }),
+      fetch("/static/catalog.js?v=2", { cache: "no-store" }),
       fetch("/static/fsrs-engine.mjs?v=3", { cache: "no-store" }),
       fetch("https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm", { cache: "no-store" })
     ]);
@@ -136,6 +139,7 @@ try {
       onlineFlag: navigator.onLine,
       controlled: Boolean(navigator.serviceWorker.controller),
       appStatus: appResponse.status,
+      catalogueStatus: catalogueResponse.status,
       adapterStatus: adapterResponse.status,
       runtimeStatus: runtimeResponse.status,
       heading: document.querySelector("#appView .page-title")?.innerText || "",
@@ -146,6 +150,7 @@ try {
   assert.equal(offlineChecks.onlineFlag, false);
   assert.equal(offlineChecks.controlled, true);
   assert.equal(offlineChecks.appStatus, 200);
+  assert.equal(offlineChecks.catalogueStatus, 200, "full vocabulary catalogue must load offline");
   assert.equal(offlineChecks.adapterStatus, 200);
   assert.equal(offlineChecks.runtimeStatus, 200);
   assert.ok(offlineChecks.heading.length > 0, "application UI must render offline");

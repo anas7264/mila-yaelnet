@@ -106,38 +106,47 @@ try {
     return page;
   }
 
-  async function assertEmptyLearningWorkspace(page) {
-    const catalog = await page.evaluate(() => ({
-      stages: window.YaelCatalog?.stages?.length ?? -1,
-      officialWords: window.YaelCatalog?.officialWords?.().length ?? -1,
-      expandedWords: window.YaelExpandedVocabulary?.terms?.length ?? -1,
-      academicWords: window.YaelAcademicTerms?.length ?? -1,
-      stageCount: document.querySelector("#stageNavCount")?.textContent,
-      libraryCount: document.querySelector("#libraryNavCount")?.textContent,
-      staleWordVisible: document.body.innerText.includes("he-stale-fixture") || document.body.innerText.includes("ar-stale-fixture")
-    }));
+  async function assertDictionaryWorkspace(page) {
+    const catalog = await page.evaluate(() => {
+      const words = window.YaelCatalog?.officialWords?.() || [];
+      const stageIds = new Set((window.YaelCatalog?.stages || []).map(stage => stage.id));
+      return {
+        stages: window.YaelCatalog?.stages?.length ?? -1,
+        officialWords: words.length,
+        rootCount: words.filter(word => word.root).length,
+        exampleCount: words.filter(word => word.exampleHe && word.exampleAr).length,
+        stageCoverage: words.filter(word => stageIds.has(word.stageId)).length,
+        expandedWords: window.YaelExpandedVocabulary?.terms?.length ?? -1,
+        academicWords: window.YaelAcademicTerms?.length ?? -1,
+        stageCount: document.querySelector("#stageNavCount")?.textContent,
+        libraryCount: document.querySelector("#libraryNavCount")?.textContent,
+        staleWordVisible: document.body.innerText.includes("he-stale-fixture") || document.body.innerText.includes("ar-stale-fixture")
+      };
+    });
     assert.deepEqual(catalog, {
-      stages: 0, officialWords: 0, expandedWords: 0, academicWords: 0,
-      stageCount: "0", libraryCount: "0", staleWordVisible: false
+      stages: 18, officialWords: 1400, rootCount: 1088, exampleCount: 1400, stageCoverage: 1400,
+      expandedWords: 0, academicWords: 0, stageCount: "18", libraryCount: "1400", staleWordVisible: false
     });
 
     await page.locator('#mainNav button[data-view="stages"]').click();
     await page.locator("#appView .page-title").filter({ hasText: "المراحل التعليمية" }).waitFor();
-    assert.equal(await page.locator('#appView [data-action="open-stage"]').count(), 0);
-    assert.equal(await page.locator("#appView .stage-card").count(), 0);
+    assert.equal(await page.locator("#appView .stage-card").count(), 18);
+    const firstStageWords = await page.evaluate(() => window.YaelCatalog.stages[0].wordCount);
+    await page.locator('#appView [data-action="open-stage"]').first().click();
+    assert.equal(await page.locator("#appView .word-row").count(), firstStageWords);
 
     await page.locator('#mainNav button[data-view="library"]').click();
     await page.locator("#appView .page-title").filter({ hasText: "مكتبة الكلمات" }).waitFor();
-    assert.equal(await page.locator("#appView .word-row").count(), 0);
-    assert.match(await page.locator("#appView").innerText(), /المكتبة فارغة بعد إعادة الضبط/);
+    assert.equal(await page.locator("#appView .word-row").count(), 1400);
+    assert.equal(await page.locator("#appView .word-example").count(), 1400);
+    assert.equal(await page.locator('#appView .word-meta').filter({ hasText: /^الجذر:/ }).count(), 1088);
+    assert.ok((await page.locator("#appView").innerText()).includes("1400"));
 
     await page.locator("#adaptiveNavButton").click();
     await page.locator("#appView .adaptive-page").waitFor();
     assert.equal(await page.locator("#appView [data-adaptive-start]").count(), 2);
-    assert.equal(await page.locator("#appView [data-adaptive-start]:disabled").count(), 2);
-    const adaptiveText = await page.locator("#appView").innerText();
-    assert.match(adaptiveText, /مكتبة المفردات فارغة حاليًا/);
-    assert.equal(await page.locator("#appView .adaptive-direction-example").count(), 0);
+    assert.equal(await page.locator("#appView [data-adaptive-start]:disabled").count(), 0);
+    assert.ok(await page.locator("#appView .adaptive-direction-example").count() > 0);
   }
 
   const firstPage = await openApp({ seedLegacy: true });
@@ -169,11 +178,11 @@ try {
   assert.equal(purgeState.extrasCount, 0);
   assert.equal(purgeState.mistakesCount, 0);
   assert.equal(purgeState.sessionsCount, 0);
-  await assertEmptyLearningWorkspace(firstPage);
+  await assertDictionaryWorkspace(firstPage);
   await firstPage.close();
 
   const secondPage = await openApp();
-  await assertEmptyLearningWorkspace(secondPage);
+  await assertDictionaryWorkspace(secondPage);
   await secondPage.close();
 
   // Exercise the actual responsive layout at phone, tablet, laptop, and wide
@@ -227,7 +236,7 @@ try {
 
   assert.deepEqual(pageErrors, [], "the application must not throw uncaught browser exceptions");
   await context.close();
-  console.log("Mila platform Chromium smoke test passed: stale browser data purge, preserved auth token, empty vocabulary catalog, empty stages/library, and disabled adaptive recall.");
+  console.log("Mila platform Chromium smoke test passed: learner-data isolation, full 1,400-word catalogue, bilingual examples, 18 stages, library rendering, and enabled adaptive recall.");
 } finally {
   await browser.close();
   await new Promise(resolveClose => server.close(resolveClose));
