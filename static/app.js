@@ -874,8 +874,10 @@
     if (!event || typeof event !== "object") return { accepted: false, reason: "invalid-event" };
     const eventId = String(event.eventId || "").slice(0, 180);
     const wordId = String(event.wordId || "").slice(0, 120);
-    if (!eventId || !wordId || !wordMap().has(wordId) || typeof event.correct !== "boolean") {
-      return { accepted: false, reason: "invalid-answer" };
+    if (!eventId || !wordId || !wordMap().has(wordId) || typeof event.correct !== "boolean" ||
+        !["again", "hard", "good", "easy"].includes(event.rating) ||
+        (!event.correct && event.rating !== "again")) {
+      return { accepted: false, reason: "invalid-answer-or-rating" };
     }
     const ledgerKey = "answer:" + eventId;
     if (state.adaptiveEventIds[ledgerKey]) return { accepted: true, duplicate: true };
@@ -885,7 +887,7 @@
     const previousAdaptiveEventIds = { ...state.adaptiveEventIds };
     const previousLearningEvents = { ...(state.learningEvents || {}) };
     recordAnswer(wordId, event.correct, null, "التدريب التكيفي", eventId, {
-      direction: event.direction, at: event.at, section: "adaptive",
+      direction: event.direction, at: event.at, rating: event.rating, section: "adaptive",
       mode: "adaptive-" + (event.direction === "ar-he" ? "ar-he" : "he-ar"),
       scope: "adaptive", sessionId: event.sessionId
     });
@@ -938,6 +940,21 @@
       return { accepted: false, reason: "session-save-failed" };
     }
     return { accepted: true, duplicate: false, record };
+  }
+
+  function getFSRSCard(wordId, direction) {
+    if (typeof wordId !== "string" || !["he-ar", "ar-he"].includes(direction)) return null;
+    const fsrsState = progressOf(wordId).fsrs?.[direction];
+    const card = fsrsState?.card;
+    if (!card || !Number.isFinite(Date.parse(card.dueAt))) return null;
+    return {
+      dueAt: Date.parse(card.dueAt),
+      reps: Math.max(0, Number(card.reps) || 0),
+      lapses: Math.max(0, Number(card.lapses) || 0),
+      stability: Math.max(0, Number(card.stability) || 0),
+      difficulty: Math.max(0, Number(card.difficulty) || 0),
+      scheduleStatus: String(card.scheduleStatus || "new")
+    };
   }
 
   function pausePlatformSessionForAdaptive() {
@@ -994,6 +1011,7 @@
   window.MilaLearningBridge = Object.freeze({
     recordAdaptiveAnswer,
     recordAdaptiveSession,
+    getFSRSCard,
     pausePlatformSessionForAdaptive,
     returnToPlatform,
     isSessionActive,
