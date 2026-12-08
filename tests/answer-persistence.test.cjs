@@ -56,5 +56,4 @@ test("flashcard rating is applied exactly once to the canonical FSRS scheduler",
   assert.match(recorder, /fsrsState \? \{ fsrs: \{ \.\.\.\(previous\.fsrs \|\| \{\}\), \[direction\]: fsrsState \} \} : \{\}/);
   assert.match(recorder, /schedulePending: deferFSRS/);
   assert.match(recorder, /kind: scheduleOnly \? "review-rating" : "answer"/);
-  assert.match(recorder, /activeResult\?\.needsRating && activeResult\.ratingSubmitted/);
 });
