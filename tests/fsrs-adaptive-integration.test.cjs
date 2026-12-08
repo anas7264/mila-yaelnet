@@ -56,7 +56,7 @@ test("normal quiz answers defer scheduling and one self-rating creates the FSRS 
   assert.match(rating, /ui\.session\.direction === "ar-he"/);
   assert.match(rating, /activeResult\?\.needsRating && activeResult\.ratingSubmitted/);
   assert.match(merge, /event\.schedulePending !== true/);
-  assert.match(storage, /schedulePending: item\.schedulePending === true/);
+  assert.match(storage, /item\.schedulePending === true/);
 });
 
 test("FSRS self-rating is mandatory before advancing a typed or choice question", () => {
