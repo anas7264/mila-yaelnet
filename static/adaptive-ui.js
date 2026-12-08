@@ -141,15 +141,15 @@
           <p>استدعاء نشط مستمر. الكلمات التي تخطئ فيها تعود بعد فاصل قصير، والكلمات التي تتقنها تقلّ مراجعتها.</p></div>
           <button class="adaptive-button adaptive-quiet" data-adaptive-action="exit">العودة إلى المنصة</button>
         </header>
-        <div class="adaptive-notice"><strong>ملاحظة المحتوى:</strong> يتضمن هذا الوضع المفردات الأساسية والموسّعة و377 مصطلحًا أكاديميًا. جرى دمج الكلمات المكررة في مدخل واحد، لكن القائمة الجديدة لم تخضع بعد لمراجعة لغوية مستقلة شاملة.</div>
+        <div class="adaptive-notice"><strong>حالة المكتبة:</strong> ${words.length ? "تظهر هنا المفردات التي تضيفها إلى مكتبتك الشخصية." : "مكتبة المفردات فارغة حاليًا بعد إعادة الضبط. أضف كلمات جديدة إلى المكتبة قبل بدء التدريب."}</div>
         ${resume}
         <div class="adaptive-direction-grid">
-          <button class="adaptive-direction-card" data-adaptive-start="he-ar">
+          <button class="adaptive-direction-card" data-adaptive-start="he-ar" ${words.length ? "" : "disabled aria-disabled=\"true\""}>
             <span class="adaptive-card-label">ACTIVE RECALL · 01</span><strong>عبري ← عربي</strong>
             <span class="adaptive-direction-example" dir="ltr">מטרה</span><small>اكتب المعنى العربي من الذاكرة</small>
             <span class="adaptive-card-stat">${heAr.practiced} كلمة جُرّبت · ${heAr.attempts} محاولة</span>
           </button>
-          <button class="adaptive-direction-card" data-adaptive-start="ar-he">
+          <button class="adaptive-direction-card" data-adaptive-start="ar-he" ${words.length ? "" : "disabled aria-disabled=\"true\""}>
             <span class="adaptive-card-label">ACTIVE RECALL · 02</span><strong>عربي ← عبري</strong>
             <span class="adaptive-direction-example" dir="rtl">هدف</span><small>اكتب الكلمة العبرية من الذاكرة</small>
             <span class="adaptive-card-stat">${arHe.practiced} كلمة جُرّبت · ${arHe.attempts} محاولة</span>
