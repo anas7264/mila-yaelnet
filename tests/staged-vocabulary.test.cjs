@@ -44,7 +44,7 @@ test("the 18 learning stages cover every official word exactly once", () => {
 });
 
 test("repeated Hebrew forms remain separate source records instead of being silently discarded", () => {
-  const normalize = value => value.normalize("NFC").replace(/[\\u0591-\\u05c7\\s]/g, "");
+  const normalize = value => Array.from(value.normalize("NFC")).filter(ch => { const cp = ch.codePointAt(0); return !(cp >= 0x0591 && cp <= 0x05c7) && ch.trim() !== ""; }).join("");
   const counts = new Map();
   for (const word of words) counts.set(normalize(word.he), (counts.get(normalize(word.he)) || 0) + 1);
   assert.equal([...counts.values()].filter(count => count > 1).reduce((sum,count) => sum + count - 1, 0), 20);
