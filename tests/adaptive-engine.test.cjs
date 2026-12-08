@@ -727,7 +727,7 @@ test("beginSession creates the declared config, defers end feedback, and saves c
   const originalAppSource = appSource;
   appSource = appSource.replace(
     /  initialize\(\);\r?\n\}\)\(\);/,
-    "  render = () => {}; renderSession = () => {}; renderSessionSummary = () => {}; window.__MilaTestHooks = { beginSession, submitCurrent, finishSession, ui };\n})();"
+    "  render = () => {}; renderSession = () => {}; renderSessionSummary = () => {}; window.__MilaTestHooks = { beginSession, submitCurrent, setReviewRating, finishSession, ui };\n})();"
   );
   assert.notEqual(appSource, originalAppSource, "test hooks must replace app initialization");
   vm.runInContext(appSource, context, { filename: "static/app.js" });
@@ -754,6 +754,7 @@ test("beginSession creates the declared config, defers end feedback, and saves c
   const question = session.questions[0];
   hooks.submitCurrent(true, question.correctWordId);
   assert.equal(session.feedbackVisible, true);
+  hooks.setReviewRating(question.targetWordId, "good");
   hooks.finishSession();
 
   const saved = JSON.parse(values.get("mila-yaelnet-studio-v3"));
