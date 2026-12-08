@@ -265,18 +265,6 @@
     }
     const pool = eligible.length ? eligible : ids;
     return shuffle(pool, random).sort((a, b) => {
-      if (typeof scheduleFor === "function") {
-        const now = Date.now();
-        const sa = scheduleFor(a, state.session.direction);
-        const sb = scheduleFor(b, state.session.direction);
-        const da = Number(sa?.dueAt) || 0;
-        const db = Number(sb?.dueAt) || 0;
-        const rank = value => value > 0 && value <= now ? 0 : value === 0 ? 1 : 2;
-        const rankDiff = rank(da) - rank(db);
-        if (rankDiff) return rankDiff;
-        if (da !== db) return da - db;
-        // FSRS determines due/new/future ordering; legacy difficulty only breaks ties.
-      }
       const ca = cardFor(state, a, state.session.direction), cb = cardFor(state, b, state.session.direction);
       const scoreA = ca.priority + Math.min(ca.failures, 10) * 0.15 - Math.min(ca.consecutiveCorrect, 5) * 0.2;
       const scoreB = cb.priority + Math.min(cb.failures, 10) * 0.15 - Math.min(cb.consecutiveCorrect, 5) * 0.2;
