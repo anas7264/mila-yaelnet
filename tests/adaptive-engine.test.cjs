@@ -7,12 +7,12 @@ const Engine = require("../static/adaptive-engine.js");
 const Storage = require("../static/storage.js");
 
 const words = [
-  { id: "w1", he: "מטרה", ar: "هدف" },
-  { id: "w2", he: "תוצאה", ar: "نتيجة" },
-  { id: "w3", he: "השפעה", ar: "تأثير" },
-  { id: "w4", he: "מחקר", ar: "بحث" },
-  { id: "w5", he: "יכולת", ar: "قدرة" },
-  { id: "w6", he: "יתרון", ar: "ميزة" }
+  { id: "w1", he: "he-word-1", ar: "ar-word-1" },
+  { id: "w2", he: "he-word-2", ar: "ar-word-2" },
+  { id: "w3", he: "he-word-3", ar: "ar-word-3" },
+  { id: "w4", he: "he-word-4", ar: "ar-word-4" },
+  { id: "w5", he: "he-word-5", ar: "ar-word-5" },
+  { id: "w6", he: "he-word-6", ar: "ar-word-6" }
 ];
 const fixedRandom = () => 0;
 function createFakeFSRS() {
@@ -118,7 +118,7 @@ test("correct answers lower priority and do not enqueue an immediate retry", () 
   state.progress.w1 = { heToAr: { priority: 7 }, arToHe: {} };
   state = Engine.startSession(state, pool, "he-ar", fixedRandom);
   const q = Engine.currentQuestion(state, pool);
-  const result = Engine.submitAnswer(state, pool, "هدف", { questionId: q.questionId, now: 1000, random: fixedRandom });
+  const result = Engine.submitAnswer(state, pool, "ar-word-1", { questionId: q.questionId, now: 1000, random: fixedRandom });
   assert.equal(result.correct, true);
   assert.equal(result.state.session.queue.length, 1);
   assert.equal(Engine.getCard(result.state, "w1", "he-ar").priority, 6);
@@ -133,7 +133,7 @@ test("Hebrew-to-Arabic and Arabic-to-Hebrew histories are independent", () => {
   assert.equal(Engine.getCard(state, "w1", "he-ar").incorrect, 1);
   assert.equal(Engine.getCard(state, "w1", "ar-he").incorrect, 0);
   const q2 = Engine.currentQuestion(state, pool);
-  const result = Engine.submitAnswer(state, pool, "מטרה", { questionId: q2.questionId, now: 2000 });
+  const result = Engine.submitAnswer(state, pool, "he-word-1", { questionId: q2.questionId, now: 2000 });
   assert.equal(result.correct, true);
   assert.equal(Engine.getCard(result.state, "w1", "ar-he").correct, 1);
   assert.equal(Engine.getCard(result.state, "w1", "he-ar").incorrect, 1);
@@ -174,9 +174,9 @@ test("a completed queue starts another continuous cycle without a fixed question
 });
 
 test("Arabic aliases and Unicode diacritics are normalized conservatively", () => {
-  assert.equal(Engine.gradeAnswer({ he: "מטרה", ar: "يُركّز / التركيز" }, "he-ar", "التركيز"), true);
-  assert.equal(Engine.gradeAnswer({ he: "מטרה", ar: "يُركّز / التركيز" }, "he-ar", "يركز"), true);
-  assert.equal(Engine.gradeAnswer({ he: "מטרה", ar: "هدف" }, "he-ar", "تأثير"), false);
+  assert.equal(Engine.gradeAnswer({ he: "he-word-1", ar: "a\u064e1 / a2" }, "he-ar", "a1"), true);
+  assert.equal(Engine.gradeAnswer({ he: "he-word-1", ar: "a\u064e1 / a2" }, "he-ar", "a2"), true);
+  assert.equal(Engine.gradeAnswer({ he: "he-word-1", ar: "a1" }, "he-ar", "a3"), false);
 });
 
 test("consistently remembered words are skipped in short-term cycles", () => {
@@ -194,8 +194,8 @@ test("consistently remembered words are skipped in short-term cycles", () => {
 });
 
 test("short-term retries are bounded and defer when there is not enough spacing left", () => {
-  const pool = [...words, { id: "w7", he: "שינוי", ar: "تغيير" }, { id: "w8", he: "הצלחה", ar: "نجاح" },
-    { id: "w9", he: "סביבה", ar: "بيئة" }, { id: "w10", he: "חברה", ar: "مجتمع" }];
+  const pool = [...words, { id: "w7", he: "he-word-7", ar: "ar-word-7" }, { id: "w8", he: "he-word-8", ar: "ar-word-8" },
+    { id: "w9", he: "he-word-9", ar: "ar-word-9" }, { id: "w10", he: "he-word-10", ar: "ar-word-10" }];
   const random = () => 0.999999999;
   let state = Engine.startSession(Engine.createState(), pool, "he-ar", random);
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -226,7 +226,7 @@ test("adaptive session persists start time and a deduplicatable answer history",
   let state = Engine.startSession(Engine.createState(), [words[0]], "he-ar", fixedRandom);
   const startedAt = state.session.startedAt;
   const q = Engine.currentQuestion(state, [words[0]]);
-  const result = Engine.submitAnswer(state, [words[0]], "هدف", { questionId: q.questionId, now: 123456 });
+  const result = Engine.submitAnswer(state, [words[0]], "ar-word-1", { questionId: q.questionId, now: 123456 });
   assert.equal(result.accepted, true);
   assert.equal(result.state.session.startedAt, startedAt);
   assert.deepEqual(result.state.session.results, [{
@@ -289,8 +289,8 @@ test("the reset catalog has no bundled words and adaptive bridge rejects deleted
   const emptyCatalogState = context.YaelStorage.createDefaultState();
   emptyCatalogState.extras.push({
     id: "reset-test-personal-word",
-    he: "מבחן",
-    ar: "اختبار",
+    he: "he-personal-test",
+    ar: "ar-personal-test",
     category: "كلمات شخصية",
     level: "مخصص",
     source: "extra",
@@ -360,8 +360,8 @@ test("returnToPlatform renders newly saved adaptive answers and analytics in the
   const initialState = context.YaelStorage.createDefaultState();
   initialState.extras.push({
     id: "custom-adaptive-return-proof",
-    he: "מונח בדיקה אישי",
-    ar: "مصطلح اختبار شخصي",
+    he: "he-adaptive-test",
+    ar: "ar-adaptive-test",
     source: "extra",
     tags: []
   });
@@ -440,7 +440,7 @@ test("adaptive integration uses the unified stage catalog and removes the standa
   assert.doesNotMatch(adaptive, /MilaAcademicProgressBridge/);
   assert.match(stageData, /YaelAcademicGroups/);
   assert.match(stageData, /YaelAcademicTerms/);
-  assert.doesNotMatch(adaptive, /מטרה|هدف/);
+  assert.doesNotMatch(adaptive, /adaptive-direction-example/);
   assert.match(adaptive, /words\.length \? "" : "disabled aria-disabled/);
   assert.ok(html.includes("static/academic-stage-data.js"));
   assert.ok(!html.includes("academic-terms.js"));
@@ -652,8 +652,8 @@ test("main learning progress uses directional FSRS and preserves spaced-success 
   const emptyCatalogState = context.YaelStorage.createDefaultState();
   emptyCatalogState.extras.push({
     id: "reset-test-personal-word",
-    he: "מבחן",
-    ar: "اختبار",
+    he: "he-personal-test",
+    ar: "ar-personal-test",
     category: "كلمات شخصية",
     level: "مخصص",
     source: "extra",
@@ -788,8 +788,8 @@ test("adaptive answer bridge bounds persisted idempotency history to prevent loc
   const emptyCatalogState = context.YaelStorage.createDefaultState();
   emptyCatalogState.extras.push({
     id: "reset-test-personal-word",
-    he: "מבחן",
-    ar: "اختبار",
+    he: "he-personal-test",
+    ar: "ar-personal-test",
     category: "كلمات شخصية",
     level: "مخصص",
     source: "extra",
