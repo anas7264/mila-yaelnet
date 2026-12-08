@@ -1524,7 +1524,7 @@
 
   function bulkImport() {
     openModal("إضافة مجموعة كلمات","أدخل كلمة واحدة في كل سطر بالصيغة: الكلمة العبرية | المعنى العربي.",`
-      <textarea id="bulkWords" class="control" rows="8" placeholder="משמעות | معنى\nהשפעה | تأثير\nתוצאה | نتيجة"></textarea>
+      <textarea id="bulkWords" class="control" rows="8" placeholder=""></textarea>
       <p class="helper-note">سيتم تجاهل الأسطر الفارغة والتكرارات. لا تكتب أربع إجابات؛ معنى واحد صحيح لكل كلمة.</p>`,
       "استيراد الكلمات",()=>{
         const raw=$("bulkWords").value;
