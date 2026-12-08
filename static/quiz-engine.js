@@ -55,7 +55,7 @@
 
   function answerWordCount(value) {
     const normalized = normalizeText(value);
-    return normalized ? normalized.split(/\\s+/u).filter(Boolean).length : 0;
+    return normalized ? normalized.split(/\s+/u).filter(Boolean).length : 0;
   }
 
   function buildQuestion(target, pool, options = {}) {
