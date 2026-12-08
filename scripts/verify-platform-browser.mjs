@@ -123,15 +123,59 @@ try {
     assert.equal(promptBelongsToStage, true, "first question must belong to the selected stage");
   }
 
+  async function targetWordIdForPrompt(page) {
+    const prompt = (await page.locator("#appView .question-prompt").innerText()).trim();
+    return page.evaluate(value => {
+      const normalize = text => String(text || "").normalize("NFC").trim();
+      return window.YaelCatalog.officialWords().find(word => normalize(word.he) === normalize(value))?.id || null;
+    }, prompt);
+  }
+
+  async function verifyCorrectQuickAdvance(page) {
+    const before = (await page.locator("#appView .question-prompt").innerText()).trim();
+    const targetId = await targetWordIdForPrompt(page);
+    assert.ok(targetId, "current prompt must resolve to a vocabulary item");
+    const choices = page.locator('#appView [data-action="answer-choice"]');
+    assert.equal(await choices.count(), 4, "every MCQ must render exactly four choices");
+    await page.locator('#appView [data-action="answer-choice"][data-word-id="' + targetId + '"]').click();
+    await page.waitForFunction(previous => {
+      const current = document.querySelector("#appView .question-prompt")?.textContent?.trim();
+      return Boolean(current && current !== previous);
+    }, before, { timeout: 4000 });
+  }
+
+  async function verifyIncorrectRequiresManualAdvance(page) {
+    const before = (await page.locator("#appView .question-prompt").innerText()).trim();
+    const targetId = await targetWordIdForPrompt(page);
+    assert.ok(targetId, "current prompt must resolve to a vocabulary item");
+    const wrongId = await page.locator('#appView [data-action="answer-choice"]').evaluateAll(
+      (buttons, correctId) => buttons.find(button => button.dataset.wordId !== correctId)?.dataset.wordId,
+      targetId
+    );
+    assert.ok(wrongId, "an incorrect alternative must be available");
+    await page.locator('#appView [data-action="answer-choice"][data-word-id="' + wrongId + '"]').click();
+    await page.locator("#appView .answer-feedback.bad").waitFor();
+    await page.waitForTimeout(900);
+    assert.equal((await page.locator("#appView .question-prompt").innerText()).trim(), before,
+      "incorrect answers must not auto-advance");
+    await page.locator('#appView [data-action="next-question"]').click();
+    await page.waitForFunction(previous => {
+      const current = document.querySelector("#appView .question-prompt")?.textContent?.trim();
+      return Boolean(current && current !== previous);
+    }, before, { timeout: 3000 });
+  }
+
   const firstPage = await openApp();
   assert.equal(await firstPage.evaluate(() => window.MilaFSRS.directionForMode("typed-ar-he", "he-ar")), "ar-he");
   const firstStage = await enterFirstStage(firstPage);
   await assertStageQuiz(firstPage, firstStage, false);
+  await verifyCorrectQuickAdvance(firstPage);
   await firstPage.close();
 
   const secondPage = await openApp();
   const secondStage = await enterFirstStage(secondPage);
   await assertStageQuiz(secondPage, secondStage, true);
+  await verifyIncorrectRequiresManualAdvance(secondPage);
   await secondPage.close();
 
   // Exercise the actual responsive layout at phone, tablet, laptop, and wide
