@@ -296,3 +296,7 @@ body.focus-mode .app-view{max-width:980px;padding-top:42px}
 @media print{.sidebar,.topbar,.app-footer,.page-actions,.button,.icon-action{display:none!important}.app-shell{display:block}.app-view{padding:0;max-width:100%}.panel-card,.stat-card,.stage-card{box-shadow:none;break-inside:avoid}body{background:#fff;color:#000}}
 
 .focus-exit{position:fixed;top:16px;left:16px;z-index:100;background:#c99448;color:#fff;border:0;border-radius:12px;padding:10px 14px;font-weight:800;box-shadow:0 8px 24px rgba(0,0,0,.22)}
+
+.matching-rating-row{margin:14px 0;padding:12px;border:1px solid var(--border,#e4e8ef);border-radius:12px;background:var(--surface-soft,#f8fafc)}
+.matching-rating-row>strong{display:block;margin-bottom:8px;font-size:14px}
+.matching-rating-row .rating-row{margin-top:8px}
