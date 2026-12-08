@@ -1508,6 +1508,10 @@
   function finishSession(persistState = true) {
     const session = ui.session;
     if (!session) return false;
+    if (session.results.some(result => result?.needsRating && !result.ratingSubmitted)) {
+      toast("قيّم الكلمات التي استدعيتها قبل إنهاء الجلسة حتى لا تضيع مراجعات FSRS-7.", "error");
+      return false;
+    }
     const checkpoint = persistState ? captureLearningCheckpoint([]) : null;
     stopTimer();
     const results = session.results.filter(Boolean);
