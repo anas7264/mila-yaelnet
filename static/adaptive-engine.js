@@ -189,7 +189,9 @@
     if (!pool.length) throw new Error("No valid vocabulary words");
     const id = "adaptive-" + Date.now().toString(36) + "-" + Math.floor(random() * 0x7fffffff).toString(36);
     const session = {
-      id, direction, queue: prioritizeCycle({ ...state, session: { direction } }, pool.map(word => word.id), random, scheduleFor), cursor: 0, cycle: 1,
+      id, direction, queue: typeof scheduleFor === "function"
+        ? prioritizeCycle({ ...state, session: { direction } }, pool.map(word => word.id), random, scheduleFor)
+        : shuffle(pool.map(word => word.id), random), cursor: 0, cycle: 1,
       retryCounts: {}, answered: false, paused: false, questionId: "",
       attempts: 0, correct: 0, incorrect: 0, startedAt: Date.now(), results: [], wrongWordIds: [], lastResult: null
     };
