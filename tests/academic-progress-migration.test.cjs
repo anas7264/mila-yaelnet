@@ -30,7 +30,7 @@ test("legacy academic records cannot be migrated back into the empty vocabulary"
   const result = Storage.migrateAcademicProgress(state, legacy, academicData.terms, catalog.officialWords());
   assert.equal(result.migrated, false);
   assert.equal(result.pending, true);
-  assert.deepEqual(result.state.progress, {});
+  assert.equal(Object.keys(result.state.progress).length, 0);
   assert.deepEqual(result.state.extras, []);
 });
 
