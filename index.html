@@ -73,7 +73,7 @@
         <div class="topbar-actions">
           <div class="topbar-streak" title="سلسلة أيام الدراسة"><span>✦</span><strong id="streakCount">0</strong><small>يوم متتالٍ</small></div>
           <button class="icon-button" type="button" data-action="toggle-theme" aria-label="تغيير المظهر" title="تغيير المظهر">◐</button>
-          <button class="topbar-quick" type="button" data-action="open-studio">ابدأ تدريبًا <span>↗</span></button>
+          <button class="topbar-quick" type="button" data-view="library">أضف مفردات <span>↗</span></button>
         </div>
       </header>
       <div id="appView" class="app-view" tabindex="-1" aria-live="polite">
@@ -146,7 +146,10 @@
       console.error("Mila FSRS bootstrap failed", error);
       const view = document.getElementById("appView");
       if (view) {
-        view.innerHTML = '<div class="loading-state"><p>تعذر تحميل محرك المراجعة. لم تُحذف بياناتك المحلية؛ تحقق من الاتصال ثم أعد تحميل الصفحة.</p></div>';
+        const message = window.__MILA_LEARNING_RESET_FAILED__
+          ? "تعذرت إعادة ضبط بيانات التعلّم. أوقفنا تشغيل الموقع لمنع استعادة بيانات قديمة. اسمح للموقع باستخدام التخزين المحلي ثم أعد التحميل."
+          : "تعذر تحميل محرك المراجعة. تحقق من الاتصال ثم أعد تحميل الصفحة.";
+        view.innerHTML = '<div class="loading-state"><p>' + message + '</p></div>';
       }
     });
   </script>
