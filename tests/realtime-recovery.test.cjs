@@ -50,7 +50,7 @@ test("the service worker and document use fresh, matching sync module versions",
   assert.match(sync, /\.\/sync-core\.mjs\?v=9/);
   assert.match(sync, /\.\/sync-merge-core\.mjs\?v=6/);
   assert.match(merge, /\.\/sync-core\.mjs\?v=9/);
-  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v55"/);
+  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v56"/);
   assert.ok(sw.includes('"/sync.js?v=14"'));
   assert.ok(sw.includes('"/sync-core.mjs?v=9"'));
   assert.ok(sw.includes('"/sync-merge-core.mjs?v=6"'));

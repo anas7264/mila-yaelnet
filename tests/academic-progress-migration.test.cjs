@@ -6,7 +6,7 @@ const catalog = require("../static/catalog.js");
 const academicData = require("../static/academic-stage-data.js");
 require("../static/stage-vocabulary.js");
 
-test("a new installation begins with no vocabulary, progress, favorites, or sessions", () => {
+test("a new installation loads the official dictionary but begins with no learner progress, favorites, or sessions", () => {
   const values = new Map();
   const storage = {
     getItem(key) { return values.has(key) ? values.get(key) : null; },
@@ -14,7 +14,8 @@ test("a new installation begins with no vocabulary, progress, favorites, or sess
     removeItem(key) { values.delete(key); }
   };
   const state = Storage.loadState(storage, catalog.officialWords());
-  assert.deepEqual(catalog.officialWords(), []);
+  assert.equal(catalog.officialWords().length, 1400);
+  assert.equal(catalog.stages.length, 18);
   assert.deepEqual(academicData.terms, []);
   assert.deepEqual(state.extras, []);
   assert.deepEqual(state.progress, {});
@@ -34,9 +35,9 @@ test("legacy academic records cannot be migrated back into the empty vocabulary"
   assert.deepEqual(result.state.extras, []);
 });
 
-test("the legacy academic dataset is empty at both module and browser-global boundaries", () => {
+test("the legacy academic dataset stays separate from the restored official dictionary", () => {
   assert.deepEqual(academicData.groups, []);
   assert.deepEqual(academicData.terms, []);
-  assert.deepEqual(catalog.stages, []);
-  assert.deepEqual(catalog.officialWords(), []);
+  assert.equal(catalog.stages.length, 18);
+  assert.equal(catalog.officialWords().length, 1400);
 });

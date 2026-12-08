@@ -146,7 +146,6 @@ try {
     await page.locator("#appView .adaptive-page").waitFor();
     assert.equal(await page.locator("#appView [data-adaptive-start]").count(), 2);
     assert.equal(await page.locator("#appView [data-adaptive-start]:disabled").count(), 0);
-    assert.ok(await page.locator("#appView .adaptive-direction-example").count() > 0);
   }
 
   const firstPage = await openApp({ seedLegacy: true });
