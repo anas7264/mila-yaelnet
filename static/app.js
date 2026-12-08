@@ -808,9 +808,9 @@
       next.consecutiveCorrect = correct ? (Number(previous.consecutiveCorrect) || 0) + 1 : 0;
       next.lastAnswerAt = now;
     }
-    if (fsrsState) {
-      next.mastered = requestedRating !== "again" &&
-        fsrsState.card.reps >= 3 && fsrsState.card.scheduledDays >= 6;
+    if (fsrsState && requestedRating !== "again" &&
+        fsrsState.card.reps >= 3 && fsrsState.card.scheduledDays >= 6) {
+      next.mastered = true;
     }
     state.progress[wordId] = next;
 
