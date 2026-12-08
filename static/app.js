@@ -446,7 +446,7 @@
     ];
     const userPresets = Array.isArray(state.settings.presets) ? state.settings.presets : [];
     $("appView").innerHTML = `
-      ${pageHead("PERSONALIZED PRACTICE ENGINE", "مختبر التدريب", "صمّم تمرينًا متخصصًا من الكلمات التي تختارها. نطاق الأسئلة منفصل عن بنك المشتّتات؛ لذلك يمكن أن تختبر مجموعة صغيرة بخيارات مأخوذة من المكتبة كاملة.", '<button class="button button-secondary" data-action="show-shortcuts">⌨ اختصارات لوحة المفاتيح</button>')}
+      ${pageHead("PERSONALIZED PRACTICE ENGINE", "مختبر التدريب", "صمّم تمرينًا متخصصًا من الكلمات التي تختارها. كل سؤال اختيار متعدد يحتوي أربعة خيارات، وتُفضّل المشتّتات من المرحلة أو المجموعة النشطة قبل التوسّع عند الحاجة.", '<button class="button button-secondary" data-action="show-shortcuts">⌨ اختصارات لوحة المفاتيح</button>')}
       <div class="stack">
         <section class="form-card"><div class="panel-heading"><div><h3>قوالب جاهزة</h3><p>ابدأ بقالب ثم عدّل إعداداته</p></div><span class="badge badge-gold">SMART PRESETS</span></div><div class="stage-grid">${presets.map(([id,title,copy]) => `<button class="stage-card" type="button" data-action="preset" data-preset="${id}" style="text-align:right"><div class="stage-card-top"><span class="stage-number">✳</span><span class="badge badge-neutral">جاهز</span></div><h3>${title}</h3><p>${copy}</p></button>`).join("")}</div></section>
         ${userPresets.length ? '<section class="panel-card"><div class="panel-heading"><div><h2>قوالبي المحفوظة</h2><p>إعداداتك المخصصة التي تريد استخدامها مرة أخرى</p></div><span class="badge badge-neutral">' + userPresets.length + '</span></div><div class="toolbar-group">' + userPresets.map((preset) => '<div class="history-row" style="flex:1;min-width:210px"><strong>' + esc(preset.name) + '</strong><div class="toolbar-group"><button class="button button-secondary button-small" data-action="apply-saved-preset" data-preset-id="' + esc(preset.id) + '">تطبيق</button><button class="icon-action" title="حذف القالب" data-action="delete-saved-preset" data-preset-id="' + esc(preset.id) + '">×</button></div></div>').join('') + '</div></section>' : ''}
@@ -481,8 +481,8 @@
           <div id="stagePicker" class="advanced-panel" ${draft.source==="selected-stages"?"":"hidden"}><strong class="field-label">المراحل الداخلة في مجموعة الأسئلة</strong><div class="stage-checks">${stageOptions}</div></div>
           <details class="advanced-panel" open><summary>2. إعدادات متقدمة للتحكم في صعوبة التمرين</summary><div class="advanced-content">
             <div class="form-grid four">
-              <div class="field"><label for="difficultySelect">مستوى الصعوبة</label><select id="difficultySelect" class="control" name="difficulty"><option value="easy" ${draft.difficulty==="easy"?"selected":""}>سهل · خياران</option><option value="medium" ${draft.difficulty==="medium"?"selected":""}>متوسط · 3 خيارات</option><option value="hard" ${draft.difficulty==="hard"?"selected":""}>متقدم · 5 خيارات</option><option value="adaptive" ${draft.difficulty==="adaptive"?"selected":""}>متكيف مع الأداء</option><option value="custom" ${draft.difficulty==="custom"?"selected":""}>تحديد يدوي</option></select></div>
-              <div class="field"><label for="optionCountSelect">عدد الخيارات</label><select id="optionCountSelect" class="control" name="optionCount"><option value="2" ${draft.optionCount==2?"selected":""}>2 خيارات</option><option value="3" ${draft.optionCount==3?"selected":""}>3 خيارات</option><option value="4" ${draft.optionCount==4?"selected":""}>4 خيارات</option><option value="5" ${draft.optionCount==5?"selected":""}>5 خيارات</option></select></div>
+              <div class="field"><label>عدد الخيارات</label><div class="control" aria-readonly="true">4 خيارات ثابتة لكل سؤال</div></div>
+              <div class="field"><label>توليد المشتّتات</label><div class="helper-note">ثلاثة مشتّتات ديناميكية من النطاق المحدد، مع توسيع البنك عند الحاجة فقط.</div></div>
               <div class="field"><label for="timerSelect">الوقت لكل سؤال</label><select id="timerSelect" class="control" name="timerSeconds"><option value="0" ${draft.timerSeconds==0?"selected":""}>بدون مؤقت</option><option value="10" ${draft.timerSeconds==10?"selected":""}>10 ثوانٍ</option><option value="15" ${draft.timerSeconds==15?"selected":""}>15 ثانية</option><option value="20" ${draft.timerSeconds==20?"selected":""}>20 ثانية</option><option value="30" ${draft.timerSeconds==30?"selected":""}>30 ثانية</option><option value="45" ${draft.timerSeconds==45?"selected":""}>45 ثانية</option><option value="60" ${draft.timerSeconds==60?"selected":""}>60 ثانية</option></select></div>
               <div class="field"><label for="feedbackSelect">عرض التصحيح</label><select id="feedbackSelect" class="control" name="feedback"><option value="instant" ${draft.feedback==="instant"?"selected":""}>فوري بعد الإجابة</option><option value="end" ${draft.feedback==="end"?"selected":""}>في نهاية الجلسة</option></select></div>
             </div>
@@ -493,7 +493,7 @@
             </div>
             <div class="form-grid two" style="margin-top:14px">
               <div class="field"><label for="distractorScope">مصدر الخيارات الخاطئة</label><select id="distractorScope" name="distractorScope" class="control"><option value="library" ${draft.distractorScope==="library"?"selected":""}>كل المكتبة (موصى به)</option><option value="question-source" ${draft.distractorScope==="question-source"?"selected":""}>من مجموعة الأسئلة فقط</option></select></div>
-              <div class="field"><label>التكيف مع الأداء</label><div class="helper-note">في الوضع المتكيف يبدأ الاختبار بثلاثة خيارات؛ تصعب الأسئلة التالية بعد الإجابات الصحيحة وتتراجع عند تكرار الخطأ.</div></div>
+              <div class="field"><label>التكيف مع الأداء</label><div class="helper-note">تتكون جميع أسئلة الاختيار المتعدد من أربعة خيارات بالضبط؛ يتغير مصدر المشتّتات وفق نطاق التدريب لا عدد الخيارات.</div></div>
             </div>
           </div></details>
           <div class="form-actions"><button class="button button-primary" type="submit">إنشاء جلسة التدريب ↗</button><button class="button button-secondary" type="button" data-action="save-preset">حفظ هذه الإعدادات</button><span class="session-footnote" id="studioAvailability"></span></div>
@@ -1059,7 +1059,7 @@
     const pool = config.distractorPool || allWords();
     const scopeWords = Array.isArray(config.scopeWords) ? config.scopeWords : targetWords;
     const difficulty = config.difficulty || "medium";
-    const adaptiveOptions = difficulty === "easy" ? 2 : difficulty === "medium" ? 3 : difficulty === "hard" ? 5 : difficulty === "adaptive" ? 3 : Number(config.optionCount) || 4;
+    const adaptiveOptions = 4;
     const sessionData = ENGINE.buildSession(targetWords, {
       targetWords,
       distractorPool: pool,
@@ -1113,7 +1113,7 @@
       timerSeconds: mode === "matching" ? 0 : (Number(config.timerSeconds) || 0),
       remainingSeconds: mode === "matching" ? 0 : (Number(config.timerSeconds) || 0),
       startedAt: Date.now(),
-      currentAdaptiveOptions: Number(config.optionCount) || adaptiveOptions,
+      currentAdaptiveOptions: 4,
       config: { ...persistableConfig, mode, targetCount: targetIds.length },
       distractorPool: pool,
       warnings: sessionData.warnings,
@@ -1444,7 +1444,7 @@
     const nextIndex = session.current + 1;
     if (session.difficulty === "adaptive" && nextIndex < session.questions.length) {
       const direction = previousResult?.correct ? 1 : -1;
-      session.currentAdaptiveOptions = clamp(session.currentAdaptiveOptions + direction, 2, 5);
+      session.currentAdaptiveOptions = 4;
       const nextQuestion = session.questions[nextIndex];
       const nextWord = wordMap().get(nextQuestion.targetWordId);
       const adaptiveQuestion = ENGINE.buildQuestion(nextWord, session.distractorPool || allWords(), {
