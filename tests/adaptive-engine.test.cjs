@@ -282,10 +282,21 @@ test("the reset catalog has no bundled words and adaptive bridge rejects deleted
   for (const file of files) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context, { filename: file });
   }
-  assert.deepEqual(context.YaelCatalog.officialWords(), []);
-  assert.deepEqual(context.YaelAcademicTerms, []);
-  assert.deepEqual(context.YaelExpandedVocabulary.terms, []);
+  assert.equal(context.YaelCatalog.officialWords().length, 0);
+  assert.equal(context.YaelAcademicTerms.length, 0);
+  assert.equal(context.YaelExpandedVocabulary.terms.length, 0);
 
+  const emptyCatalogState = context.YaelStorage.createDefaultState();
+  emptyCatalogState.extras.push({
+    id: "reset-test-personal-word",
+    he: "מבחן",
+    ar: "اختبار",
+    category: "كلمات شخصية",
+    level: "مخصص",
+    source: "extra",
+    tags: []
+  });
+  storage.setItem("mila-yaelnet-studio-v3", JSON.stringify(emptyCatalogState));
   let appSource = fs.readFileSync(path.join(__dirname, "../static/app.js"), "utf8");
   appSource = appSource.replace("  initialize();\\n})();", "  window.__MilaTestBridge = window.MilaLearningBridge;\\n})();");
   vm.runInContext(appSource, context, { filename: "static/app.js" });
@@ -642,7 +653,7 @@ test("main learning progress uses directional FSRS and preserves spaced-success 
   appSource = appSource.replace("  initialize();\n})();", "  window.__MilaTestBridge = window.MilaLearningBridge;\n})();");
   vm.runInContext(appSource, context, { filename: "static/app.js" });
   const bridge = context.__MilaTestBridge;
-  const word = context.YaelCatalog.officialWords()[0];
+  const word = emptyCatalogState.extras[0];
   assert.ok(word?.id);
 
   for (let i = 0; i < 3; i += 1) {
@@ -763,11 +774,23 @@ test("adaptive answer bridge bounds persisted idempotency history to prevent loc
   context.MilaFSRS = createFakeFSRS();
   vm.createContext(context);
   for (const file of files) vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), context, { filename: file });
+  const emptyCatalogState = context.YaelStorage.createDefaultState();
+  emptyCatalogState.extras.push({
+    id: "reset-test-personal-word",
+    he: "מבחן",
+    ar: "اختبار",
+    category: "كلمات شخصية",
+    level: "مخصص",
+    source: "extra",
+    tags: []
+  });
+  storage.setItem("mila-yaelnet-studio-v3", JSON.stringify(emptyCatalogState));
   let appSource = fs.readFileSync(path.join(__dirname, "../static/app.js"), "utf8");
   appSource = appSource.replace("  initialize();\n})();", "  window.__MilaTestBridge = window.MilaLearningBridge;\n})();");
   vm.runInContext(appSource, context, { filename: "static/app.js" });
   const bridge = context.__MilaTestBridge;
-  const word = context.YaelCatalog.officialWords()[0];
+  const word = emptyCatalogState.extras[0];
+  assert.ok(word?.id);
   for (let i = 0; i < 2100; i += 1) {
     const result = bridge.recordAdaptiveAnswer({ eventId: "bounded-event-" + i, wordId: word.id, correct: true, at: i + 1 });
     assert.equal(result.accepted, true);
