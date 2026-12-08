@@ -163,9 +163,11 @@ function replayMainProgress(baseProgress, events, reviewFSRS, wordId) {
     const rating = ["again", "hard", "good", "easy"].includes(event.rating)
       ? event.rating : event.correct ? "good" : "again";
     if (typeof reviewFSRS !== "function") return null;
-    const updatedCard = reviewFSRS(fsrs[direction] || null, wordId, direction, rating, at);
-    if (!isObject(updatedCard)) return null;
-    fsrs[direction] = updatedCard;
+    if (event.schedulePending !== true) {
+      const updatedCard = reviewFSRS(fsrs[direction] || null, wordId, direction, rating, at);
+      if (!isObject(updatedCard)) return null;
+      fsrs[direction] = updatedCard;
+    }
 
     if (event.kind !== "review-rating") {
       progress = {
