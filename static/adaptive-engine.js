@@ -248,6 +248,15 @@
     return { state, accepted: true, correct, word, retryAfter };
   }
   function prioritizeCycle(state, ids, random, scheduleFor = null) {
+    if (typeof scheduleFor === "function") {
+      const now = Date.now();
+      return shuffle(ids, random).sort((a, b) => {
+        const da = Number(scheduleFor(a, state.session.direction)?.dueAt) || 0;
+        const db = Number(scheduleFor(b, state.session.direction)?.dueAt) || 0;
+        const rank = value => value > 0 && value <= now ? 0 : value === 0 ? 1 : 2;
+        return rank(da) - rank(db) || da - db;
+      });
+    }
     const eligible = [];
     for (const id of ids) {
       const card = cardFor(state, id, state.session.direction);
