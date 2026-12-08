@@ -382,6 +382,10 @@
     if (action === "end") {
       const session = state.session;
       if (!session) return;
+      if (session.lastResult && !session.lastResult.ratingSubmitted) {
+        toast("سجّل تقييم FSRS-7 للكلمة الحالية قبل إنهاء الجلسة.", true);
+        return;
+      }
       const wrongWordIds = Array.isArray(session.wrongWordIds) ? session.wrongWordIds : [...new Set(session.results.filter(item => !item.correct).map(item => item.wordId))];
       const bridge = window.MilaLearningBridge;
       const saved = session.attempts > 0 ? bridge?.recordAdaptiveSession({
