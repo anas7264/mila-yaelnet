@@ -879,7 +879,7 @@
     if (!eventId || !wordId || !wordMap().has(wordId) || typeof event.correct !== "boolean" ||
         !["again", "hard", "good", "easy"].includes(event.rating) ||
         (!event.correct && event.rating !== "again")) {
-      return { accepted: false, reason: "invalid-answer-or-rating" };
+      return { accepted: false, reason: "invalid-answer" };
     }
     const ledgerKey = "answer:" + eventId;
     if (state.adaptiveEventIds[ledgerKey]) return { accepted: true, duplicate: true };
