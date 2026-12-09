@@ -144,8 +144,33 @@ try {
 
     await page.locator("#adaptiveNavButton").click();
     await page.locator("#appView .adaptive-page").waitFor();
-    assert.equal(await page.locator("#appView [data-adaptive-start]").count(), 2);
+    assert.equal(await page.locator("#appView [data-adaptive-start]").count(), 4);
+    assert.equal(await page.locator('#appView [data-adaptive-mode="recall"]').count(), 2);
+    assert.equal(await page.locator('#appView [data-adaptive-mode="multiple-choice"]').count(), 2);
     assert.equal(await page.locator("#appView [data-adaptive-start]:disabled").count(), 0);
+
+    // Exercise an actual four-option question and its FSRS self-rating in both
+    // language directions, rather than asserting that the launch cards exist.
+    page.on("dialog", dialog => dialog.accept());
+    for (const [direction, expectedLanguage] of [["he-ar", "he"], ["ar-he", "ar"]]) {
+      await page.locator(`#appView [data-adaptive-mode="multiple-choice"][data-adaptive-start="${direction}"]`).click();
+      await page.locator("#appView .adaptive-choice").nth(0).waitFor();
+      assert.equal(
+        await page.locator("#appView .adaptive-mcq-question .adaptive-prompt").getAttribute("lang"),
+        expectedLanguage
+      );
+      assert.equal(await page.locator("#appView .adaptive-choice").count(), 4);
+      await page.locator("#appView .adaptive-choice").nth(0).click();
+      await page.locator('#appView [data-adaptive-rating="again"]').waitFor();
+      await page.locator('#appView [data-adaptive-rating="again"]').click();
+      await page.locator("#appView .adaptive-rating-saved").waitFor();
+      await page.locator('#appView [data-adaptive-action="exit"]').click();
+      await page.locator('#adaptiveNavButton').waitFor();
+      if (direction === "he-ar") {
+        await page.locator("#adaptiveNavButton").click();
+        await page.locator("#appView .adaptive-page").waitFor();
+      }
+    }
   }
 
   const firstPage = await openApp({ seedLegacy: true });
