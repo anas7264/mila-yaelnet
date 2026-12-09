@@ -18,9 +18,11 @@ function fakeLibrary() {
     async DefaultScheduler(options) {
       assert.equal(options.version, "FSRS-7");
       assert.equal(options.desiredRetention, 0.9);
-      assert.equal(options.enableShortTerm, false);
-      assert.deepEqual(options.learningSteps, []);
-      assert.deepEqual(options.relearningSteps, []);
+      assert.equal(options.enableShortTerm, true);
+      assert.deepEqual(options.learningSteps, ["1m", "10m"]);
+      assert.deepEqual(options.relearningSteps, ["10m"]);
+      assert.equal(options.graduatingInterval, 1);
+      assert.equal(options.allowModelOverride, true);
       return {
         newCard({ now, cardId }) {
           created.push({ now: now.getTime(), cardId });
