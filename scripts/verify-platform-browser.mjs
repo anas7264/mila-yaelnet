@@ -161,9 +161,25 @@ try {
       );
       assert.equal(await page.locator("#appView .adaptive-choice").count(), 4);
       await page.locator("#appView .adaptive-choice").nth(0).click();
+      await page.locator("#appView .adaptive-retention-field").waitFor();
+      assert.equal(await page.locator("#appView [data-adaptive-retention]").count(), 6);
+      if (direction === "he-ar") {
+        await page.locator('#appView [data-adaptive-retention="1-3-days"]').click();
+      } else {
+        await page.locator('#appView [data-adaptive-retention=""]').click();
+      }
       await page.locator('#appView [data-adaptive-rating="again"]').waitFor();
       await page.locator('#appView [data-adaptive-rating="again"]').click();
       await page.locator("#appView .adaptive-rating-saved").waitFor();
+      const retentionEvent = await page.evaluate((expectedDirection) => {
+        const state = JSON.parse(localStorage.getItem("mila-yaelnet-studio-v3") || "null");
+        return Object.values(state?.learningEvents || {}).find(event =>
+          event.mode === "adaptive-mcq-" + expectedDirection
+        ) || null;
+      }, direction);
+      assert.ok(retentionEvent, "adaptive FSRS event must be persisted");
+      if (direction === "he-ar") assert.equal(retentionEvent.retentionBand, "1-3-days");
+      else assert.equal(retentionEvent.retentionBand, undefined);
       await page.locator('#appView [data-adaptive-action="exit"]').click();
       await page.locator('#adaptiveNavButton').waitFor();
       if (direction === "he-ar") {
@@ -212,6 +228,9 @@ try {
   // Exercise the actual responsive layout at phone, tablet, laptop, and wide
   // desktop widths. Assert document-level overflow, not just the app container.
   const responsivePage = await openApp();
+  responsivePage.on("dialog", dialog => dialog.accept());
+  await responsivePage.locator("#adaptiveNavButton").click();
+  await responsivePage.locator("#appView .adaptive-page").waitFor();
   for (const viewport of [
     { width: 360, height: 800 },
     { width: 390, height: 844 },
@@ -221,15 +240,41 @@ try {
   ]) {
     await responsivePage.setViewportSize(viewport);
     await responsivePage.locator("#appView .page-title").waitFor();
-    const dimensions = await responsivePage.evaluate(() => ({
-      viewport: document.documentElement.clientWidth,
-      document: document.documentElement.scrollWidth,
-      body: document.body.scrollWidth
-    }));
+    const dimensions = await responsivePage.evaluate(() => {
+      const rect = element => {
+        const r = element.getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      };
+      const overlaps = selector => {
+        const nodes = [...document.querySelectorAll(selector)].filter(node => {
+          const r = node.getBoundingClientRect();
+          return r.width > 0 && r.height > 0;
+        });
+        for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+          const a = rect(nodes[i]), b = rect(nodes[j]);
+          if (a.left < b.right - 1 && a.right > b.left + 1 &&
+              a.top < b.bottom - 1 && a.bottom > b.top + 1) return true;
+        }
+        return false;
+      };
+      return {
+        viewport: document.documentElement.clientWidth,
+        document: document.documentElement.scrollWidth,
+        body: document.body.scrollWidth,
+        cardOverlap: overlaps(".adaptive-direction-card"),
+        actionOverlap: overlaps(".adaptive-session-actions .adaptive-button"),
+        retentionOverlap: overlaps(".adaptive-retention-options .adaptive-retention-option"),
+        choiceOverlap: overlaps(".adaptive-choice")
+      };
+    });
     assert.ok(
       dimensions.document <= dimensions.viewport + 1 && dimensions.body <= dimensions.viewport + 1,
       "horizontal overflow at " + viewport.width + "px: " + JSON.stringify(dimensions)
     );
+    assert.equal(dimensions.cardOverlap, false, "adaptive cards overlap at " + viewport.width + "px");
+    assert.equal(dimensions.actionOverlap, false, "session actions overlap at " + viewport.width + "px");
+    assert.equal(dimensions.retentionOverlap, false, "retention options overlap at " + viewport.width + "px");
+    assert.equal(dimensions.choiceOverlap, false, "multiple-choice options overlap at " + viewport.width + "px");
   }
 
   // The hidden file input must accept a malformed JSON file and reject it
@@ -260,7 +305,7 @@ try {
 
   assert.deepEqual(pageErrors, [], "the application must not throw uncaught browser exceptions");
   await context.close();
-  console.log("Mila platform Chromium smoke test passed: learner-data isolation, full 1,400-word catalogue, bilingual examples, 18 stages, library rendering, and enabled adaptive recall.");
+  console.log("Mila platform Chromium smoke test passed: learner-data isolation, full 1,400-word catalogue, FSRS-7 short-term learning, bidirectional adaptive MCQ, optional retention telemetry, and responsive adaptive layouts.");
 } finally {
   await browser.close();
   await new Promise(resolveClose => server.close(resolveClose));
