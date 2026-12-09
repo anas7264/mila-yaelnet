@@ -1,5 +1,5 @@
-const CACHE_NAME = "mila-yaelnet-v57";
-const FSRS_ADAPTER_URL = "/static/fsrs-engine.mjs?v=3";
+const CACHE_NAME = "mila-yaelnet-v58";
+const FSRS_ADAPTER_URL = "/static/fsrs-engine.mjs?v=4";
 const FSRS_CDN_URL = "https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm";
 const CORE_ASSETS = [
   "/",
@@ -12,15 +12,15 @@ const CORE_ASSETS = [
   "/static/academic-stage-data.js?v=1",
   "/static/stage-vocabulary.js?v=1",
   "/static/quiz-engine.js",
-  "/static/fsrs-engine.mjs?v=3",
+  "/static/fsrs-engine.mjs?v=4",
   "/static/storage.js",
   "/static/app.js",
-  "/static/adaptive.css",
+  "/static/adaptive.css?v=2",
   "/manifest",
   "/static/icon.svg",
   "/static/vendor/supabase.umd.js",
-  "/static/adaptive-engine.js?v=4",
-  "/static/adaptive-ui.js?v=4",
+  "/static/adaptive-engine.js?v=5",
+  "/static/adaptive-ui.js?v=5",
   "/sync-config.js?v=3",
   "/sync.js?v=14",
   "/sync-merge-core.mjs?v=6",
