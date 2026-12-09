@@ -430,7 +430,7 @@
 
   function rateAdaptiveAnswer(rating) {
     const session = state.session;
-    const result = session?.lastResult;
+    let result = session?.lastResult;
     if (!session || !session.answered || session.paused || !result || result.ratingSubmitted) return;
     const allowed = ["again", "hard", "good", "easy"];
     if (!allowed.includes(rating) || (!result.correct && rating !== "again")) return;
@@ -465,8 +465,18 @@
       toast("لم يتم اعتماد تقييم FSRS-7 (" + String(integrated?.reason || "سبب غير محدد") + "). حاول مجددًا.", true);
       return;
     }
-    result.rating = rating;
-    result.ratingSubmitted = true;
+    if (session.mode === "multiple-choice") {
+      const updated = Engine.applyMultipleChoiceRating(state, rating);
+      if (!updated.accepted) {
+        toast("لم يتم اعتماد تقييم التكيّف (" + String(updated.reason || "سبب غير محدد") + "). حاول مجددًا.", true);
+        return;
+      }
+      state = updated.state;
+      result = state.session.lastResult;
+    } else {
+      result.rating = rating;
+      result.ratingSubmitted = true;
+    }
     result.nextReviewAt = bridge.getFSRSCard?.(q.wordId, q.direction)?.dueAt || null;
     if (!save()) {
       result.ratingSubmitted = false;
