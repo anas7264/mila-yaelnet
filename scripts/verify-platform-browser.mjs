@@ -182,6 +182,9 @@ try {
       }, direction);
       assert.ok(retentionEvent, "adaptive FSRS event must be persisted");
       assert.ok(Number.isFinite(Date.parse(retentionEvent.fsrsDueAt)), "FSRS due date must be stored with the answer");
+      assert.ok(retentionEvent.fsrsRevlog, "the actual FSRS-7 revlog must be stored with the answer");
+      assert.equal(retentionEvent.fsrsRevlog.rating, 1, "Again must be represented in the FSRS revlog");
+      assert.equal(Date.parse(retentionEvent.fsrsRevlog.reviewTime), retentionEvent.at);
       if (direction === "he-ar") assert.equal(retentionEvent.retentionBand, "1-3-days");
       else assert.equal(retentionEvent.retentionBand, undefined);
       await page.locator('#appView [data-adaptive-action="exit"]').click();
