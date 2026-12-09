@@ -275,3 +275,48 @@ test("studio quiz events never mutate the separate adaptive retry progress", () 
   assert.equal(mergedMain.progress["word-1"].attempts, 3);
   assert.equal(mergedMain.progress["word-1"].fsrs["he-ar"].card.reps, 1);
 });
+
+test("adaptive correct-but-guessed answer replays as an FSRS lapse without corrupting accuracy or retention telemetry", () => {
+  const base = baseMain();
+  const baseAdaptive = {
+    version: 1,
+    progress: { "word-1": {
+      heToAr: { attempts: 0, correct: 0, incorrect: 0, consecutiveCorrect: 0, failures: 0, priority: 0, cooldownCycles: 0, lastSeenAt: 0, lastResult: null },
+      arToHe: { attempts: 0, correct: 0, incorrect: 0, consecutiveCorrect: 0, failures: 0, priority: 0, cooldownCycles: 0, lastSeenAt: 0, lastResult: null }
+    } },
+    session: null, policy: { minDelay: 2, maxDelay: 6, maxRetries: 3 }, migrations: {}
+  };
+  const local = structuredClone(base);
+  const remote = structuredClone(base);
+  const guessed = {
+    ...event("adaptive-guessed", true, 600, "he-ar"),
+    rating: "again",
+    section: "adaptive",
+    mode: "adaptive-mcq-he-ar",
+    retentionBand: "4-7-days"
+  };
+  local.learningEvents["answer:adaptive-guessed"] = guessed;
+  local.adaptiveEventIds["answer:adaptive-guessed"] = 600;
+
+  const result = mergeSnapshots(
+    snapshot(base, baseAdaptive),
+    snapshot(local, baseAdaptive),
+    snapshot(remote, baseAdaptive),
+    { reviewFSRS }
+  );
+  assert.equal(result.ok, true, result.conflicts?.join(", "));
+  const entries = Object.fromEntries(result.snapshot.entries);
+  const mergedMain = JSON.parse(entries[MAIN]);
+  const mergedAdaptive = JSON.parse(entries[ADAPTIVE]);
+  const card = mergedAdaptive.progress["word-1"].heToAr;
+
+  assert.equal(mergedMain.progress["word-1"].fsrs["he-ar"].card.lapses, 1);
+  assert.equal(mergedMain.progress["word-1"].consecutiveCorrect, 0);
+  assert.equal(mergedMain.progress["word-1"].mastered, false);
+  assert.equal(card.correct, 1);
+  assert.equal(card.incorrect, 0);
+  assert.equal(card.failures, 1);
+  assert.equal(card.consecutiveCorrect, 0);
+  assert.equal(card.priority, 3);
+  assert.equal(mergedMain.learningEvents["answer:adaptive-guessed"].retentionBand, "4-7-days");
+});
