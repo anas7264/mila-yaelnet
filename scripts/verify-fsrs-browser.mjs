@@ -38,7 +38,7 @@ const html = `<!doctype html>
       firstRevlogTime: Date.parse(first.revlog.reviewTime),
       firstAgainState: firstAgain.card.state,
       firstAgainSchedule: firstAgain.card.scheduleStatus,
-      firstAgainDueAt: firstAgain.card.dueAt.getTime(),
+      firstAgainDueAt: Date.parse(firstAgain.card.dueAt),
       lapseCount: second.card.lapses,
       relearningState: second.card.state,
       restoredReps: third.card.reps,
