@@ -922,9 +922,10 @@
     const finishedAt = Number(session.finishedAt) || Date.now();
     const isMultipleChoice = session.format === "multiple-choice";
     const completed = session.completed !== false;
+    const directionTitle = session.direction === "ar-he" ? "عربي إلى عبري" : "عبري إلى عربي";
     const record = {
       id: "adaptive-" + sessionId,
-      title: "التدريب التكيفي · " + (isMultipleChoice ? "اختبار أمريكي" : "استدعاء نشط") +
+      title: "التدريب التكيفي · " + (isMultipleChoice ? "اختبار أمريكي · " + directionTitle : directionTitle) +
         (isMultipleChoice && !completed ? " · غير مكتمل" : ""),
       startedAt: Number(session.startedAt) || finishedAt,
       finishedAt,
