@@ -18,7 +18,20 @@ test("learning answer events survive state sanitization with bounded validated p
       date: "2026-11-23",
       direction: "ar-he",
       retentionBand: "4-7-days",
-      fsrsDueAt: "2026-11-25T00:00:00.000Z"
+      fsrsDueAt: "2026-11-25T00:00:00.000Z",
+      fsrsRevlog: {
+        cardId: "word-4::he-ar",
+        dueAt: "2026-11-25T00:00:00.000Z",
+        lastReviewAt: null,
+        reviewTime: "2026-11-24T00:00:00.000Z",
+        stabilityFast: 0,
+        stability: 0,
+        difficulty: 0,
+        scheduledDays: 0,
+        state: 0,
+        scheduleStatus: "new",
+        rating: 3
+      }
     },
     "answer:bad": { wordId: {}, correct: "yes" },
     "__proto__": { wordId: "word-3", correct: true }
@@ -37,6 +50,19 @@ test("learning answer events survive state sanitization with bounded validated p
     direction: "ar-he",
     retentionBand: "4-7-days",
     fsrsDueAt: "2026-11-25T00:00:00.000Z",
+    fsrsRevlog: {
+        cardId: "word-4::he-ar",
+        dueAt: "2026-11-25T00:00:00.000Z",
+        lastReviewAt: null,
+        reviewTime: "2026-11-24T00:00:00.000Z",
+        stabilityFast: 0,
+        stability: 0,
+        difficulty: 0,
+        scheduledDays: 0,
+        state: 0,
+        scheduleStatus: "new",
+        rating: 3
+      },
     section: "adaptive",
     mode: "",
     scope: "",
@@ -70,7 +96,9 @@ test("answer recording attaches event payload and adaptive direction metadata", 
   assert.match(app, /sessionId: event\.sessionId/);
   assert.match(app, /retentionBand: event\.retentionBand/);
   assert.match(app, /fsrsDueAt/);
+  assert.match(app, /fsrsRevlog: fsrsState\.revlog/);
   assert.match(app, /fsrsIntervalDaysTotal/);
+  assert.match(fs.readFileSync(path.join(__dirname, "..", "static/storage.js"), "utf8"), /sanitizeFSRSRevlog/);
   assert.match(fs.readFileSync(path.join(__dirname, "..", "static/storage.js"), "utf8"), /retentionBand/);
   assert.match(fs.readFileSync(path.join(__dirname, "..", "static/storage.js"), "utf8"), /fsrsDueAt/);
 assert.match(app, /section: "adaptive"/);
@@ -116,7 +144,8 @@ test("invalid self-reported retention and FSRS dates are discarded without losin
   state.learningEvents = {
     "answer:invalid-telemetry": {
       eventId: "invalid-telemetry", wordId: "word-4", correct: true, at: 500,
-      retentionBand: "forever", fsrsDueAt: "not-a-date", section: "adaptive"
+      retentionBand: "forever", fsrsDueAt: "not-a-date",
+      fsrsRevlog: { cardId: "x", dueAt: "not-a-date" }, section: "adaptive"
     }
   };
   const clean = STORE.sanitizeState(state);
@@ -124,4 +153,5 @@ test("invalid self-reported retention and FSRS dates are discarded without losin
   assert.ok(event);
   assert.equal(event.retentionBand, undefined);
   assert.equal(event.fsrsDueAt, undefined);
+  assert.equal(event.fsrsRevlog, undefined);
 });
