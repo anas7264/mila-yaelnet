@@ -51,7 +51,7 @@ function fakeLibrary() {
           };
           return {
             card: next,
-            revlog: { cardId: card.cardId, rating: grade, reviewTime: now }
+            revlog: { ...card, rating: grade, reviewTime: now }
           };
         }
       };
@@ -73,6 +73,9 @@ test("FSRS maps four ratings and keeps each recall direction independent", async
   assert.notEqual(heAr.card.dueAt, arHe.card.dueAt);
   assert.equal(heAr.card.reps, 1);
   assert.equal(arHe.card.reps, 1);
+  assert.equal(heAr.revlog.rating, Rating.Again);
+  assert.equal(heAr.revlog.scheduleStatus, "new");
+  assert.equal(heAr.revlog.reviewTime, new Date(1000).toISOString());
   assert.notEqual(library.created[0].cardId, library.created[1].cardId);
 });
 
