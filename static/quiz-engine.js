@@ -62,14 +62,21 @@
     const distractors = shuffle(words.filter((item) =>
       item.id !== target.id && !haveMeaningConflict(target, item)
     ), random);
+    const choiceField = mode === "ar-he" ? "he" : "ar";
+    const promptField = mode === "ar-he" ? "ar" : "he";
+    // Eliminate distinct IDs whose visible translations normalize to the same label.
+    const seenChoiceTexts = new Set([normalizeText(target[choiceField])].filter(Boolean));
     const selected = [];
     for (const candidate of distractors) {
-      if (selected.every((item) => !haveMeaningConflict(item, candidate))) selected.push(candidate);
+      const choiceText = normalizeText(candidate[choiceField]);
+      if (!choiceText || seenChoiceTexts.has(choiceText)) continue;
+      if (selected.every((item) => !haveMeaningConflict(item, candidate))) {
+        selected.push(candidate);
+        seenChoiceTexts.add(choiceText);
+      }
       if (selected.length >= requested - 1) break;
     }
     if (!selected.length) return null;
-    const choiceField = mode === "ar-he" ? "he" : "ar";
-    const promptField = mode === "ar-he" ? "ar" : "he";
     const choices = shuffle(
       [target, ...selected].map((word) => ({ wordId: word.id, text: String(word[choiceField]).trim() })),
       random

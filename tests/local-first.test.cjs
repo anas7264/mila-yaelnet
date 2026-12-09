@@ -14,13 +14,13 @@ test("app entrypoint loads the automatic sync runtime", () => {
   assert.match(html, /static\/storage\.js/);
   assert.match(html, /MilaFSRSReady/);
   assert.match(html, /ts-fsrs@6\.0\.1/);
-  assert.match(html, /static\/adaptive-ui\.js\?v=3/);
+  assert.match(html, /static\/adaptive-ui\.js\?v=4/);
   assert.match(html, /static\/word-index\.js\?v=1/);
 });
 
 test("service worker precaches sync runtime and local Supabase SDK", () => {
   const sw = read("static/sw.js");
-  assert.match(sw, /mila-yaelnet-v56/);
+  assert.match(sw, /mila-yaelnet-v57/);
   assert.match(sw, /sync-config\.js/);
   assert.match(sw, /sync\.js/);
   assert.match(sw, /sync-core\.mjs/);
