@@ -231,6 +231,9 @@ try {
   responsivePage.on("dialog", dialog => dialog.accept());
   await responsivePage.locator("#adaptiveNavButton").click();
   await responsivePage.locator("#appView .adaptive-page").waitFor();
+  await responsivePage.locator('#appView [data-adaptive-mode="multiple-choice"][data-adaptive-start="he-ar"]').click();
+  await responsivePage.locator("#appView .adaptive-choice").nth(0).click();
+  await responsivePage.locator("#appView .adaptive-retention-field").waitFor();
   for (const viewport of [
     { width: 360, height: 800 },
     { width: 390, height: 844 },
@@ -276,6 +279,7 @@ try {
     assert.equal(dimensions.retentionOverlap, false, "retention options overlap at " + viewport.width + "px");
     assert.equal(dimensions.choiceOverlap, false, "multiple-choice options overlap at " + viewport.width + "px");
   }
+  await responsivePage.locator('#appView [data-adaptive-action="exit"]').click();
 
   // The hidden file input must accept a malformed JSON file and reject it
   // without opening the destructive restore confirmation or changing storage.
