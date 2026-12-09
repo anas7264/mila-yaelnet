@@ -286,7 +286,7 @@ try {
   assert.equal(await responsivePage.locator("#appView .adaptive-feedback").count(), 0);
   for (const viewport of adaptiveViewports) {
     await responsivePage.setViewportSize(viewport);
-    await responsivePage.locator("#appView .page-title").waitFor();
+    await responsivePage.locator("#appView .adaptive-page").waitFor();
     const dimensions = await responsivePage.evaluate(() => {
       const rect = element => {
         const r = element.getBoundingClientRect();
