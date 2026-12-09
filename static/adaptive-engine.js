@@ -288,7 +288,7 @@
     if (!word) return { state, accepted: false, reason: "word-unavailable" };
     const choiceIds = [...new Set((Array.isArray(options.choiceIds) ? options.choiceIds : [])
       .filter(id => typeof id === "string" && pool.some(item => item.id === id)))];
-    if (choiceIds.length < 2 || !choiceIds.includes(word.id) || !choiceIds.includes(selectedWordId)) {
+    if (choiceIds.length !== 4 || !choiceIds.includes(word.id) || !choiceIds.includes(selectedWordId)) {
       return { state, accepted: false, reason: "invalid-choice" };
     }
     return recordAttempt(state, word, selectedWordId === word.id, { ...options, selectedWordId });
@@ -334,7 +334,7 @@
       session.cursor = 0; session.retryCounts = {}; newCycle = true;
     }
     session.answered = false; session.lastResult = null; session.questionId = makeQuestionId(session);
-    return { state, advanced: true, newCycle, completed: false };
+    return { state, advanced: true, newCycle };
   }
   function setPaused(rawState, paused) {
     const state = normalizeState(rawState);
