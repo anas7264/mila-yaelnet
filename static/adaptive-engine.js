@@ -237,9 +237,14 @@
     const card = cardFor(state, word.id, session.direction);
     card.attempts += 1; card.lastSeenAt = now; card.lastResult = correct ? "correct" : "incorrect";
     if (correct) {
-      card.correct += 1; card.consecutiveCorrect += 1;
-      card.priority = Math.max(0, card.priority - (card.consecutiveCorrect >= 3 ? 2 : 1));
-      card.cooldownCycles = card.consecutiveCorrect >= 5 ? 2 : card.consecutiveCorrect >= 3 ? 1 : 0;
+      card.correct += 1;
+      // MCQ correctness alone is not enough evidence of recall: wait for
+      // the learner's FSRS self-rating before changing adaptive mastery priority.
+      if (session.mode !== "multiple-choice") {
+        card.consecutiveCorrect += 1;
+        card.priority = Math.max(0, card.priority - (card.consecutiveCorrect >= 3 ? 2 : 1));
+        card.cooldownCycles = card.consecutiveCorrect >= 5 ? 2 : card.consecutiveCorrect >= 3 ? 1 : 0;
+      }
     } else {
       card.incorrect += 1; card.failures += 1; card.consecutiveCorrect = 0; card.cooldownCycles = 0;
       card.priority = Math.min(100, card.priority + 2 + Math.min(card.failures, 3));
@@ -292,6 +297,32 @@
       return { state, accepted: false, reason: "invalid-choice" };
     }
     return recordAttempt(state, word, selectedWordId === word.id, { ...options, selectedWordId });
+  }
+
+  function applyMultipleChoiceRating(rawState, rating) {
+    const state = normalizeState(rawState), session = state.session, result = session?.lastResult;
+    if (!session || session.mode !== "multiple-choice" || !session.answered || !result || result.ratingSubmitted) {
+      return { state, accepted: false, reason: "missing-or-duplicate-rating" };
+    }
+    if (!["again", "hard", "good", "easy"].includes(rating) || (!result.correct && rating !== "again")) {
+      return { state, accepted: false, reason: "invalid-rating" };
+    }
+    const card = cardFor(state, result.wordId, session.direction);
+    if (result.correct) {
+      if (rating === "again") {
+        card.failures += 1;
+        card.consecutiveCorrect = 0;
+        card.cooldownCycles = 0;
+        card.priority = Math.min(100, card.priority + 2 + Math.min(card.failures, 3));
+      } else {
+        card.consecutiveCorrect += 1;
+        card.priority = Math.max(0, card.priority - (card.consecutiveCorrect >= 3 ? 2 : 1));
+        card.cooldownCycles = card.consecutiveCorrect >= 5 ? 2 : card.consecutiveCorrect >= 3 ? 1 : 0;
+      }
+    }
+    result.rating = rating;
+    result.ratingSubmitted = true;
+    return { state, accepted: true };
   }
 
   function prioritizeCycle(state, ids, random, scheduleFor = null) {
@@ -413,6 +444,6 @@
     return normalizeCard(record?.[direction === "he-ar" ? "heToAr" : "arToHe"]);
   }
   return { VERSION, DIRECTIONS, DEFAULT_POLICY, normalizeText, aliases, uniqueWords, gradeAnswer,
-    createState, normalizeState, migrateWordIds, startSession, currentQuestion, submitAnswer, submitChoiceAnswer, advance,
+    createState, normalizeState, migrateWordIds, startSession, currentQuestion, submitAnswer, submitChoiceAnswer, applyMultipleChoiceRating, advance,
     setPaused, endSession, getCard, getAnalytics };
 });
