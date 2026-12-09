@@ -301,7 +301,12 @@
         const da = Number(scheduleFor(a, state.session.direction)?.dueAt) || 0;
         const db = Number(scheduleFor(b, state.session.direction)?.dueAt) || 0;
         const rank = value => value > 0 && value <= now ? 0 : value === 0 ? 1 : 2;
-        return rank(da) - rank(db) || da - db;
+        const priorityScore = id => {
+          const card = cardFor(state, id, state.session.direction);
+          return card.priority + Math.min(card.failures, 10) * 0.15 -
+            Math.min(card.consecutiveCorrect, 5) * 0.2;
+        };
+        return rank(da) - rank(db) || da - db || priorityScore(b) - priorityScore(a);
       });
     }
     const eligible = [];
