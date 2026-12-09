@@ -324,6 +324,12 @@ try {
     assert.equal(dimensions.choiceOverlap, false, "multiple-choice options overlap at " + viewport.width + "px");
   }
   await responsivePage.locator('#appView [data-adaptive-action="exit"]').click();
+  await responsivePage.locator('#mainNav button[data-view="analytics"]').click();
+  await responsivePage.locator("#appView .adaptive-retention-analytics").waitFor();
+  const retentionAnalytics = await responsivePage.locator("#appView .adaptive-retention-analytics").innerText();
+  assert.match(retentionAnalytics, /مدة التذكّر المبلّغ عنها/);
+  assert.match(retentionAnalytics, /متوسط موعد FSRS-7 التالي/);
+  assert.match(retentionAnalytics, /1–3 أيام/);
 
   // The hidden file input must accept a malformed JSON file and reject it
   // without opening the destructive restore confirmation or changing storage.
