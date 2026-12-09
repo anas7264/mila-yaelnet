@@ -51,6 +51,7 @@ test("MCQ submissions reject invalid, typed, stale and duplicate responses",()=>
   assert.equal(result.state.session.queue.length,10);
   assert.equal(result.state.session.incorrect,1);
   assert.equal(Engine.getCard(result.state,current.wordId,"ar-he").incorrect,1);
+  assert.equal(Engine.applyMultipleChoiceRating(result.state,"good").accepted,false);
   assert.equal(Engine.submitChoiceAnswer(result.state,words,wrong.wordId,options).accepted,false);
   assert.equal(Engine.advance(result.state,words).advanced,false);
 });
