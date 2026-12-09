@@ -857,10 +857,11 @@ test("optional retention report is validated, persisted through reload, and can 
   const restored = Engine.normalizeState(JSON.parse(JSON.stringify(selected)));
   assert.equal(restored.session.lastResult.retentionBand, "4-7-days");
   assert.equal(restored.session.results[0].retentionBand, "4-7-days");
-  const skipped = Engine.setRetentionBand(restored, null);
+  const skipped = Engine.setRetentionBand(answered.state, null);
   assert.equal(skipped.accepted, true);
   assert.equal(skipped.state.session.lastResult.retentionBand, null);
-  assert.equal(Engine.setRetentionBand(skipped.state, "invalid").accepted, false);
+  assert.equal(skipped.state.session.lastResult.retentionConfirmed, true);
+  assert.equal(Engine.setRetentionBand(answered.state, "invalid").accepted, false);
 });
 
 test("a correct typed answer rated Again increases priority instead of being treated as mastery", () => {
