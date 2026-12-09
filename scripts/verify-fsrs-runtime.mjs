@@ -7,6 +7,10 @@ const now = Date.parse("2026-12-05T10:00:00.000Z");
 
 const first = engine.reviewCardState(null, "runtime-word", "he-ar", "easy", now);
 assert.equal(first.card.reps, 1);
+assert.equal(first.revlog.rating, Rating.Easy);
+assert.equal(first.revlog.scheduleStatus, "new");
+assert.equal(Date.parse(first.revlog.reviewTime), now);
+assert.equal(first.revlog.stabilityFast, 0);
 const firstAgain = engine.reviewCardState(null, "runtime-again", "he-ar", "again", now);
 assert.equal(firstAgain.card.scheduleStatus, "learning");
 assert.ok(Date.parse(firstAgain.card.dueAt) > now);
