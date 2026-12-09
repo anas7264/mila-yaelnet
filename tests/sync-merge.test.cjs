@@ -288,6 +288,7 @@ test("adaptive correct-but-guessed answer replays as an FSRS lapse without corru
   };
   const local = structuredClone(base);
   const remote = structuredClone(base);
+  const localAdaptive = structuredClone(baseAdaptive);
   const guessed = {
     ...event("adaptive-guessed", true, 600, "he-ar"),
     rating: "again",
@@ -297,10 +298,24 @@ test("adaptive correct-but-guessed answer replays as an FSRS lapse without corru
   };
   local.learningEvents["answer:adaptive-guessed"] = guessed;
   local.adaptiveEventIds["answer:adaptive-guessed"] = 600;
+  local.progress["word-1"] = {
+    ...baseProgress,
+    attempts: baseProgress.attempts + 1,
+    correct: baseProgress.correct + 1,
+    consecutiveCorrect: 0,
+    lastAnswerAt: 600,
+    mastered: false,
+    fsrs: { "he-ar": reviewFSRS(baseProgress.fsrs["he-ar"], "word-1", "he-ar", "again", 600) }
+  };
+  localAdaptive.progress["word-1"].heToAr = {
+    ...baseAdaptive.progress["word-1"].heToAr,
+    attempts: 1, correct: 1, incorrect: 0, consecutiveCorrect: 0,
+    failures: 1, priority: 3, cooldownCycles: 0, lastSeenAt: 600, lastResult: "correct"
+  };
 
   const result = mergeSnapshots(
     snapshot(base, baseAdaptive),
-    snapshot(local, baseAdaptive),
+    snapshot(local, localAdaptive),
     snapshot(remote, baseAdaptive),
     { reviewFSRS }
   );
