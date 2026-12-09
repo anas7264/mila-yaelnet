@@ -72,6 +72,9 @@ function start(direction = "he-ar", pool = words) {
 function move(state, pool) {
   let ready = state;
   if (ready.session?.lastResult && !ready.session.lastResult.ratingSubmitted) {
+    if (!ready.session.lastResult.retentionConfirmed) {
+      ready = Engine.setRetentionBand(ready, null).state;
+    }
     const rating = ready.session.lastResult.correct ? "good" : "again";
     ready = Engine.applySelfRating(ready, rating).state;
   }
@@ -127,7 +130,8 @@ test("correct answers wait for FSRS self-rating before lowering adaptive priorit
   assert.equal(result.correct, true);
   assert.equal(result.state.session.queue.length, 1);
   assert.equal(Engine.getCard(result.state, "w1", "he-ar").priority, 7);
-  const rated = Engine.applySelfRating(result.state, "good");
+  const reported = Engine.setRetentionBand(result.state, null);
+  const rated = Engine.applySelfRating(reported.state, "good");
   assert.equal(rated.accepted, true);
   assert.equal(Engine.getCard(rated.state, "w1", "he-ar").priority, 6);
 });
@@ -862,7 +866,8 @@ test("a correct typed answer rated Again increases priority instead of being tre
   const question = Engine.currentQuestion(initial, pool);
   const answered = Engine.submitAnswer(initial, pool, "ar-word-1", { questionId: question.questionId, now: 1000 });
   assert.equal(answered.correct, true);
-  const rated = Engine.applySelfRating(answered.state, "again");
+  const reported = Engine.setRetentionBand(answered.state, null);
+  const rated = Engine.applySelfRating(reported.state, "again");
   assert.equal(rated.accepted, true);
   const card = Engine.getCard(rated.state, "w1", "he-ar");
   assert.equal(card.correct, 1);
@@ -883,7 +888,8 @@ test("adaptive priority distinguishes Hard, Good and Easy self-ratings", () => {
     const answer = Engine.submitAnswer(state, pool, "ar-word-1", {
       questionId: question.questionId, now: 1000
     });
-    const rated = Engine.applySelfRating(answer.state, rating);
+    const reported = Engine.setRetentionBand(answer.state, null);
+    const rated = Engine.applySelfRating(reported.state, rating);
     assert.equal(rated.accepted, true);
     assert.equal(Engine.getCard(rated.state, "w1", "he-ar").priority, expectedPriority);
   }
