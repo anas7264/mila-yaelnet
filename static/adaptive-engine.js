@@ -105,6 +105,9 @@
         lastResult: session.lastResult && typeof session.lastResult === "object" ? {
           ...session.lastResult,
           retentionBand: normalizeRetentionBand(session.lastResult.retentionBand),
+          // Legacy answered sessions already exposed their answer; new answers
+          // require an explicit retention choice or skip before feedback reveal.
+          retentionConfirmed: session.lastResult.retentionConfirmed !== false,
           // Old sessions had no explicit self-rating step; treat them as completed.
           ratingSubmitted: session.lastResult.ratingSubmitted !== false
         } : null
@@ -252,7 +255,8 @@
     if (correct) session.correct += 1; else session.incorrect += 1;
     const selectedWordId = typeof options.selectedWordId === "string" ? options.selectedWordId.slice(0, 120) : null;
     session.answered = true;
-    session.lastResult = { wordId: word.id, correct, at: now, ratingSubmitted: false, retentionBand: null,
+    session.lastResult = { wordId: word.id, correct, at: now, ratingSubmitted: false,
+      retentionBand: null, retentionConfirmed: false,
       ...(selectedWordId ? { selectedWordId } : {}) };
     session.results.push({ questionId: session.questionId, wordId: word.id, correct, at: now,
       direction: session.direction, retentionBand: null, ...(selectedWordId ? { selectedWordId } : {}) });
@@ -300,7 +304,8 @@
 
   function setRetentionBand(rawState, retentionBand) {
     const state = normalizeState(rawState), session = state.session, result = session?.lastResult;
-    if (!session || !session.answered || session.paused || !result || result.ratingSubmitted) {
+    if (!session || !session.answered || session.paused || !result ||
+        result.ratingSubmitted || result.retentionConfirmed) {
       return { state, accepted: false, reason: "no-editable-answer" };
     }
     if (retentionBand !== null && retentionBand !== "" && !RETENTION_BANDS.includes(retentionBand)) {
@@ -308,6 +313,7 @@
     }
     const normalized = retentionBand ? normalizeRetentionBand(retentionBand) : null;
     result.retentionBand = normalized;
+    result.retentionConfirmed = true;
     const row = session.results.find(item => item.questionId === session.questionId);
     if (row) row.retentionBand = normalized;
     return { state, accepted: true, retentionBand: normalized };
@@ -315,8 +321,9 @@
 
   function applySelfRating(rawState, rating) {
     const state = normalizeState(rawState), session = state.session, result = session?.lastResult;
-    if (!session || !session.answered || session.paused || !result || result.ratingSubmitted) {
-      return { state, accepted: false, reason: "missing-or-duplicate-rating" };
+    if (!session || !session.answered || session.paused || !result ||
+        !result.retentionConfirmed || result.ratingSubmitted) {
+      return { state, accepted: false, reason: "missing-retention-confirmation-or-duplicate-rating" };
     }
     if (!["again", "hard", "good", "easy"].includes(rating) || (!result.correct && rating !== "again")) {
       return { state, accepted: false, reason: "invalid-rating" };
