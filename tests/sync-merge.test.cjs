@@ -295,7 +295,13 @@ test("adaptive correct-but-guessed answer replays as an FSRS lapse without corru
     section: "adaptive",
     mode: "adaptive-mcq-he-ar",
     retentionBand: "4-7-days",
-    fsrsDueAt: new Date(600 + 60000).toISOString()
+    fsrsDueAt: new Date(600 + 60000).toISOString(),
+    fsrsRevlog: {
+      cardId: "word-1::he-ar", dueAt: new Date(600).toISOString(),
+      lastReviewAt: null, reviewTime: new Date(600).toISOString(),
+      stabilityFast: 0, stability: 0, difficulty: 0, scheduledDays: 0,
+      state: 0, scheduleStatus: "new", rating: 1
+    }
   };
   local.learningEvents["answer:adaptive-guessed"] = guessed;
   local.adaptiveEventIds["answer:adaptive-guessed"] = 600;
@@ -336,4 +342,5 @@ test("adaptive correct-but-guessed answer replays as an FSRS lapse without corru
   assert.equal(card.priority, 3);
   assert.equal(mergedMain.learningEvents["answer:adaptive-guessed"].retentionBand, "4-7-days");
   assert.equal(mergedMain.learningEvents["answer:adaptive-guessed"].fsrsDueAt, new Date(600 + 60000).toISOString());
+  assert.equal(mergedMain.learningEvents["answer:adaptive-guessed"].fsrsRevlog.rating, 1);
 });
