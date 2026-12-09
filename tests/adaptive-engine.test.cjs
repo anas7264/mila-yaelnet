@@ -198,7 +198,7 @@ test("consistently remembered words are skipped in short-term cycles", () => {
     state = move(state, pool);
   }
   assert.deepEqual(state.session.queue, ["w2"]);
-  assert.equal(Engine.getCard(state, "w1", "he-ar").cooldownCycles, 1);
+  assert.equal(Engine.getCard(state, "w1", "he-ar").cooldownCycles, 0); // The one-cycle cooldown was consumed when the next cycle was built.
 });
 
 test("short-term retries are bounded and defer when there is not enough spacing left", () => {
