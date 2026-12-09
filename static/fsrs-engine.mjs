@@ -84,9 +84,11 @@ export async function createFSRSEngine(library) {
     desiredRetention: 0.9,
     maximumInterval: 36500,
     enableFuzz: false,
-    enableShortTerm: false,
-    learningSteps: [],
-    relearningSteps: []
+    enableShortTerm: true,
+    learningSteps: ["1m", "10m"],
+    relearningSteps: ["10m"],
+    graduatingInterval: 1,
+    allowModelOverride: true
   });
 
   if (!scheduler || typeof scheduler.newCard !== "function" || typeof scheduler.review !== "function") {
