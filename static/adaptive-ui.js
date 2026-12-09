@@ -599,6 +599,10 @@
     if (action === "end") {
       const session = state.session;
       if (!session) return;
+      if (session.lastResult && !session.lastResult.retentionConfirmed) {
+        toast("سجّل مدة التذكّر أو تخطّها لعرض التصحيح، ثم قيّم الإجابة.", true);
+        return;
+      }
       if (session.lastResult && !session.lastResult.ratingSubmitted) {
         toast("سجّل تقييم FSRS-7 للكلمة الحالية قبل إنهاء الجلسة.", true);
         return;
