@@ -7,6 +7,10 @@ const now = Date.parse("2026-12-05T10:00:00.000Z");
 
 const first = engine.reviewCardState(null, "runtime-word", "he-ar", "easy", now);
 assert.equal(first.card.reps, 1);
+const firstAgain = engine.reviewCardState(null, "runtime-again", "he-ar", "again", now);
+assert.equal(firstAgain.card.scheduleStatus, "learning");
+assert.ok(Date.parse(firstAgain.card.dueAt) > now);
+assert.ok(Date.parse(firstAgain.card.dueAt) <= now + 60_000 + 2_000);
 assert.equal(first.card.cardId, "runtime-word::he-ar");
 assert.ok(Number.isFinite(Date.parse(first.card.dueAt)));
 
