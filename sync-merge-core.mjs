@@ -176,7 +176,9 @@ function replayMainProgress(baseProgress, events, reviewFSRS, wordId) {
         correct: safeNumber(progress.correct) + (event.correct ? 1 : 0),
         incorrect: safeNumber(progress.incorrect) + (event.correct ? 0 : 1),
         mistakes: safeNumber(progress.mistakes) + (event.correct ? 0 : 1),
-        consecutiveCorrect: event.correct ? safeNumber(progress.consecutiveCorrect) + 1 : 0,
+        consecutiveCorrect: event.correct && rating !== "again"
+          ? safeNumber(progress.consecutiveCorrect) + 1 : 0,
+        mastered: rating === "again" ? false : Boolean(progress.mastered),
         lastAnswerAt: at
       };
     }
@@ -203,7 +205,7 @@ function replayAdaptiveCard(baseCard, events) {
     card.attempts += 1;
     card.lastSeenAt = at;
     card.lastResult = event.correct ? "correct" : "incorrect";
-    if (event.correct) {
+    if (event.correct && event.rating !== "again") {
       card.correct += 1;
       card.consecutiveCorrect += 1;
       card.priority = Math.max(0, card.priority - (card.consecutiveCorrect >= 3 ? 2 : 1));
