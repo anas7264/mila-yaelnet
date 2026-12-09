@@ -105,6 +105,9 @@ test("adaptive page exposes both MCQ directions and the analytics format",()=>{
   assert.match(ui,/data-adaptive-start="ar-he" data-adaptive-mode="multiple-choice"/);
   assert.match(ui,/data-adaptive-choice/);
   assert.match(ui,/submitChoiceAnswer/);
+  assert.match(ui,/data-adaptive-retention/);
+  assert.match(ui,/Engine\.applySelfRating/);
+  assert.match(app,/مدة التذكّر المبلّغ عنها/);
   assert.match(app,/adaptive-mcq-he-ar/);
   assert.match(app,/adaptive-mcq-ar-he/);
 });
