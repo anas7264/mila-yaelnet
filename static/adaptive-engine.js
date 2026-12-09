@@ -325,7 +325,10 @@
   }
   function advance(rawState, words, random = Math.random, scheduleFor = null) {
     const state = normalizeState(rawState), session = state.session;
-    if (!session || !session.answered || session.paused) return { state, advanced: false };
+    if (!session || !session.answered || session.paused ||
+        (session.mode === "multiple-choice" && !session.lastResult?.ratingSubmitted)) {
+      return { state, advanced: false };
+    }
     session.cursor += 1;
     if (session.mode === "multiple-choice" && session.cursor >= session.queue.length) {
       session.completed = true;
