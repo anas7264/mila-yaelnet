@@ -5,6 +5,14 @@
   const Quiz = window.VocabularyQuizEngine;
   if (!Engine) return;
   const STORAGE_KEY = "mila-yaelnet-adaptive-v1";
+  const RETENTION_OPTIONS = Object.freeze([
+    { value: "today", label: "اليوم" },
+    { value: "1-3-days", label: "1–3 أيام" },
+    { value: "4-7-days", label: "4–7 أيام" },
+    { value: "over-7-days", label: "أكثر من أسبوع" },
+    { value: "not-known", label: "لم تكن محفوظة" }
+  ]);
+  const retentionLabel = value => RETENTION_OPTIONS.find(item => item.value === value)?.label || "لم تُحدّد";
   const $ = (id) => document.getElementById(id);
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, ch => ({
     "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
@@ -269,19 +277,33 @@
     const card = Engine.getCard(state, q.wordId, q.direction);
     const pct = Math.round(((session.cursor + (session.answered ? 1 : 0)) / Math.max(1, session.queue.length)) * 100);
     const result = session.lastResult;
+    const retentionControls = result ? result.ratingSubmitted
+      ? `<div class="adaptive-retention-saved" role="status">مدة التذكّر المبلّغ عنها: <strong>${retentionLabel(result.retentionBand)}</strong></div>`
+      : `<fieldset class="adaptive-retention-field">
+          <legend>منذ متى كانت هذه الكلمة محفوظة في ذاكرتك؟ <span>اختياري</span></legend>
+          <p>تقريرك يساعد على مقارنة مدة التذكّر مع طريقة الإجابة وجدولة FSRS-7. يمكنك تركه دون تحديد.</p>
+          <div class="adaptive-retention-options">
+            ${RETENTION_OPTIONS.map(item => `<button type="button" class="adaptive-retention-option ${result.retentionBand === item.value ? "is-selected" : ""}"
+              data-adaptive-retention="${item.value}" aria-pressed="${result.retentionBand === item.value ? "true" : "false"}">${item.label}</button>`).join("")}
+            <button type="button" class="adaptive-retention-option adaptive-retention-skip ${result.retentionBand ? "" : "is-selected"}"
+              data-adaptive-retention="" aria-pressed="${result.retentionBand ? "false" : "true"}">تخطي</button>
+          </div>
+        </fieldset>` : "";
     const ratingControls = result && !result.ratingSubmitted ? `
+      ${retentionControls}
       <div class="adaptive-rating-panel" aria-label="قيّم سهولة تذكّر الكلمة">
-        <strong>${isMultipleChoice ? "ما مدى معرفتك بالإجابة قبل رؤية الخيارات؟" : "كيف كان تذكّرك قبل إظهار الإجابة؟"}</strong>
-        <p>${isMultipleChoice ? "قد تصل إلى الإجابة الصحيحة بالتخمين. اختر «كان تخمينًا» إذا لم تكن تعرفها، حتى لا يبالغ FSRS-7 في تقدير إتقانك." : "يستخدم FSRS-7 تقييمك لحساب موعد المراجعة التالية. قيّم ما حدث فعلًا."}</p>
+        <strong>كيف كانت قدرتك الفعلية على تذكّر الإجابة؟</strong>
+        <p>${isMultipleChoice ? "صحة الاختيار وحدها لا تثبت الحفظ؛ إذا كانت الإجابة بالتخمين فاختر «Again»." : "يستخدم FSRS-7 هذا التقييم مع سجل المراجعات لحساب الموعد التالي. اختر ما يعكس قوة تذكّرك فعلًا."}</p>
         ${result.correct ? `
           <div class="adaptive-rating-actions">
-            <button class="adaptive-button adaptive-forgot" data-adaptive-rating="again">${isMultipleChoice ? "كان تخمينًا" : "تذكّرتها بالتخمين"}</button>
+            <button class="adaptive-button adaptive-forgot" data-adaptive-rating="again">${isMultipleChoice ? "كان تخمينًا" : "لم أكن أتذكرها بثبات"}</button>
             <button class="adaptive-button adaptive-quiet" data-adaptive-rating="hard">بصعوبة</button>
             <button class="adaptive-button adaptive-primary" data-adaptive-rating="good">بشكل جيد</button>
             <button class="adaptive-button adaptive-quiet" data-adaptive-rating="easy">بسهولة</button>
           </div>` : `
-          <div class="adaptive-rating-actions"><button class="adaptive-button adaptive-forgot" data-adaptive-rating="again">لم أتذكرها — مراجعة قريبة</button></div>`}
+          <div class="adaptive-rating-actions"><button class="adaptive-button adaptive-forgot" data-adaptive-rating="again">لم أتذكرها — Again</button></div>`}
       </div>` : result?.ratingSubmitted ? `
+        ${retentionControls}
         <div class="adaptive-rating-saved" role="status">تم تسجيل تقييمك وجدولة المراجعة بواسطة FSRS-7.</div>` : "";
     let feedback;
     if (isMultipleChoice) {
@@ -428,6 +450,22 @@
     renderSession();
   }
 
+  function setAdaptiveRetentionBand(retentionBand) {
+    if (!state.session?.answered || state.session.paused || state.session.lastResult?.ratingSubmitted) return;
+    const previous = state;
+    const updated = Engine.setRetentionBand(state, retentionBand);
+    if (!updated.accepted) {
+      toast("تعذر حفظ مدة التذكّر الاختيارية.", true);
+      return;
+    }
+    state = updated.state;
+    if (!save()) {
+      state = previous;
+      return;
+    }
+    renderSession();
+  }
+
   function rateAdaptiveAnswer(rating) {
     const session = state.session;
     let result = session?.lastResult;
@@ -454,7 +492,8 @@
         direction: q.direction,
         format: session.mode === "multiple-choice" ? "multiple-choice" : "recall",
         at: result.at,
-        sessionId: session.id
+        sessionId: session.id,
+        retentionBand: result.retentionBand || null
       });
     } catch (error) {
       window.MilaErrorMonitor?.captureException?.(error, { area: "adaptive", action: "record-fsrs-rating" });
@@ -465,18 +504,13 @@
       toast("لم يتم اعتماد تقييم FSRS-7 (" + String(integrated?.reason || "سبب غير محدد") + "). حاول مجددًا.", true);
       return;
     }
-    if (session.mode === "multiple-choice") {
-      const updated = Engine.applyMultipleChoiceRating(state, rating);
-      if (!updated.accepted) {
-        toast("لم يتم اعتماد تقييم التكيّف (" + String(updated.reason || "سبب غير محدد") + "). حاول مجددًا.", true);
-        return;
-      }
-      state = updated.state;
-      result = state.session.lastResult;
-    } else {
-      result.rating = rating;
-      result.ratingSubmitted = true;
+    const updated = Engine.applySelfRating(state, rating);
+    if (!updated.accepted) {
+      toast("لم يتم اعتماد تقييم التكيّف (" + String(updated.reason || "سبب غير محدد") + "). حاول مجددًا.", true);
+      return;
     }
+    state = updated.state;
+    result = state.session.lastResult;
     result.nextReviewAt = bridge.getFSRSCard?.(q.wordId, q.direction)?.dueAt || null;
     if (!save()) {
       result.ratingSubmitted = false;
@@ -593,6 +627,17 @@
         console.error("Adaptive navigation failed:", error);
         window.MilaErrorMonitor?.captureException?.(error,{area:"adaptive",action:"navigation"});
         toast("تعذر فتح التدريب التكيفي: " + (error?.message || "خطأ غير متوقع"), true);
+      }
+      return;
+    }
+    const retentionButton = origin?.closest("[data-adaptive-retention]");
+    if (retentionButton) {
+      event.preventDefault();
+      try { setAdaptiveRetentionBand(retentionButton.getAttribute("data-adaptive-retention") || null); }
+      catch (error) {
+        console.error("Adaptive retention self-report failed:", error);
+        window.MilaErrorMonitor?.captureException?.(error, { area: "adaptive", action: "retention-band" });
+        toast("تعذر حفظ اختيار مدة التذكّر.", true);
       }
       return;
     }
