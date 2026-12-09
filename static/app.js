@@ -890,6 +890,7 @@
         sessionId: String(metadata?.sessionId || ui.session?.id || "").slice(0, 120) || null,
         ...(fsrsState && Number.isFinite(Date.parse(fsrsState.card.dueAt))
           ? { fsrsDueAt: new Date(fsrsState.card.dueAt).toISOString() } : {}),
+        ...(fsrsState?.revlog ? { fsrsRevlog: fsrsState.revlog } : {}),
         ...( ["today", "1-3-days", "4-7-days", "over-7-days", "not-known"].includes(metadata?.retentionBand)
           ? { retentionBand: metadata.retentionBand } : {})
       };
