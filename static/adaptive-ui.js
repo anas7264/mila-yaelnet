@@ -236,7 +236,7 @@
       <section class="adaptive-page adaptive-study" dir="rtl">
         <header class="adaptive-session-top">
           <div><div class="adaptive-eyebrow">MULTIPLE CHOICE · ${directionLabel(session.direction)}</div><h1>اكتمل الاختبار</h1></div>
-          <div class="adaptive-session-actions"><button class="adaptive-button adaptive-quiet" data-adaptive-action="exit">الخروج مع حفظ النتيجة</button></div>
+          <div class="adaptive-session-actions"><button class="adaptive-button adaptive-quiet" data-adaptive-action="exit">الخروج مع حفظ التقدم</button></div>
         </header>
         <section class="adaptive-quiz-result">
           <div class="adaptive-quiz-score"><strong>${accuracy}%</strong><span>الدقة النهائية</span></div>
