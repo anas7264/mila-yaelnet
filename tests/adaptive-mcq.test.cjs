@@ -63,7 +63,8 @@ test("MCQ scoring updates only its translation direction",()=>{
   assert.equal(result.correct,true);
   assert.equal(Engine.getCard(result.state,current.wordId,"he-ar").correct,1);
   assert.equal(Engine.getCard(result.state,current.wordId,"ar-he").attempts,0);
-  const rated=Engine.applyMultipleChoiceRating(result.state,"good");
+  const reported=Engine.setRetentionBand(result.state,null);
+  const rated=Engine.applyMultipleChoiceRating(reported.state,"good");
   assert.equal(rated.accepted,true);
   assert.equal(Engine.getCard(rated.state,current.wordId,"he-ar").consecutiveCorrect,1);
   assert.equal(Engine.advance(rated.state,words).advanced,true);
@@ -76,6 +77,7 @@ test("the tenth MCQ answer completes the test without starting another cycle",()
     const result=Engine.submitChoiceAnswer(state,words,current.wordId,{questionId:current.questionId,choiceIds:question.choices.map(c=>c.wordId),now:3000+i});
     assert.equal(result.accepted,true);
     state=result.state;
+    state=Engine.setRetentionBand(state,null).state;
     const rated=Engine.applyMultipleChoiceRating(state,"good");
     assert.equal(rated.accepted,true);
     state=rated.state;
@@ -131,7 +133,8 @@ test("a correct option marked as a guess keeps the adaptive word high priority",
   const before=Engine.getCard(submitted.state,current.wordId,"he-ar");
   assert.equal(before.priority,0);
   assert.equal(before.consecutiveCorrect,0);
-  const rated=Engine.applyMultipleChoiceRating(submitted.state,"again");
+  const reported=Engine.setRetentionBand(submitted.state,null);
+  const rated=Engine.applyMultipleChoiceRating(reported.state,"again");
   assert.equal(rated.accepted,true);
   const after=Engine.getCard(rated.state,current.wordId,"he-ar");
   assert.equal(after.priority,3);
