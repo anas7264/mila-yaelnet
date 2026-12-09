@@ -211,8 +211,11 @@ function replayAdaptiveCard(baseCard, events) {
     else card.incorrect += 1;
     if (event.correct && event.rating !== "again") {
       card.consecutiveCorrect += 1;
-      card.priority = Math.max(0, card.priority - (card.consecutiveCorrect >= 3 ? 2 : 1));
-      card.cooldownCycles = card.consecutiveCorrect >= 5 ? 2 : card.consecutiveCorrect >= 3 ? 1 : 0;
+      const priorityReduction = event.rating === "easy" ? 2 : event.rating === "good" ? 1 : 0;
+      card.priority = Math.max(0, card.priority - priorityReduction);
+      card.cooldownCycles = event.rating === "easy"
+        ? (card.consecutiveCorrect >= 5 ? 2 : card.consecutiveCorrect >= 3 ? 1 : 0)
+        : event.rating === "good" && card.consecutiveCorrect >= 5 ? 1 : 0;
     } else {
       card.failures += 1;
       card.consecutiveCorrect = 0;
