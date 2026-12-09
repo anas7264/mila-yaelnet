@@ -162,12 +162,15 @@ try {
       assert.equal(await page.locator("#appView .adaptive-choice").count(), 4);
       await page.locator("#appView .adaptive-choice").nth(0).click();
       await page.locator("#appView .adaptive-retention-field").waitFor();
+      assert.equal(await page.locator("#appView .adaptive-feedback").count(), 0, "answer feedback must stay hidden before retention self-report");
+      assert.equal(await page.locator("#appView .adaptive-choice-mark").count(), 0, "correct choice must not be revealed before retention self-report");
       assert.equal(await page.locator("#appView [data-adaptive-retention]").count(), 6);
       if (direction === "he-ar") {
         await page.locator('#appView [data-adaptive-retention="1-3-days"]').click();
       } else {
         await page.locator('#appView [data-adaptive-retention=""]').click();
       }
+      await page.locator("#appView .adaptive-feedback").waitFor();
       await page.locator('#appView [data-adaptive-rating="again"]').waitFor();
       await page.locator('#appView [data-adaptive-rating="again"]').click();
       await page.locator("#appView .adaptive-rating-saved").waitFor();
@@ -235,6 +238,7 @@ try {
   await responsivePage.locator('#appView [data-adaptive-mode="multiple-choice"][data-adaptive-start="he-ar"]').click();
   await responsivePage.locator("#appView .adaptive-choice").nth(0).click();
   await responsivePage.locator("#appView .adaptive-retention-field").waitFor();
+  assert.equal(await responsivePage.locator("#appView .adaptive-feedback").count(), 0);
   for (const viewport of [
     { width: 360, height: 800 },
     { width: 390, height: 844 },
