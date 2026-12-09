@@ -390,7 +390,8 @@
   }
   function advance(rawState, words, random = Math.random, scheduleFor = null) {
     const state = normalizeState(rawState), session = state.session;
-    if (!session || !session.answered || session.paused || !session.lastResult?.ratingSubmitted) {
+    if (!session || !session.answered || session.paused ||
+        !session.lastResult?.retentionConfirmed || !session.lastResult?.ratingSubmitted) {
       return { state, advanced: false };
     }
     session.cursor += 1;
