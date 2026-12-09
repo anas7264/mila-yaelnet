@@ -468,7 +468,7 @@
 
   function rateAdaptiveAnswer(rating) {
     const session = state.session;
-    let result = session?.lastResult;
+    const result = session?.lastResult;
     if (!session || !session.answered || session.paused || !result || result.ratingSubmitted) return;
     const allowed = ["again", "hard", "good", "easy"];
     if (!allowed.includes(rating) || (!result.correct && rating !== "again")) return;
@@ -482,6 +482,21 @@
       toast("تعذر تحميل وحدة حفظ التقدم. لم يُسجل التقييم؛ حدّث الصفحة وحاول مجددًا.", true);
       return;
     }
+
+    // Validate and persist the adaptive state first. If the FSRS bridge rejects
+    // the event, roll this local transition back instead of leaving split state.
+    const previousState = state;
+    const updated = Engine.applySelfRating(state, rating);
+    if (!updated.accepted) {
+      toast("لم يتم اعتماد تقييم التكيّف (" + String(updated.reason || "سبب غير محدد") + "). حاول مجددًا.", true);
+      return;
+    }
+    state = updated.state;
+    if (!save()) {
+      state = previousState;
+      return;
+    }
+
     let integrated;
     try {
       integrated = bridge.recordAdaptiveAnswer({
@@ -496,28 +511,26 @@
         retentionBand: result.retentionBand || null
       });
     } catch (error) {
+      state = previousState;
+      save();
       window.MilaErrorMonitor?.captureException?.(error, { area: "adaptive", action: "record-fsrs-rating" });
       toast("تعذر حفظ تقييم FSRS-7. لم ننتقل إلى السؤال التالي.", true);
       return;
     }
     if (!integrated?.accepted) {
+      state = previousState;
+      save();
       toast("لم يتم اعتماد تقييم FSRS-7 (" + String(integrated?.reason || "سبب غير محدد") + "). حاول مجددًا.", true);
       return;
     }
-    const updated = Engine.applySelfRating(state, rating);
-    if (!updated.accepted) {
-      toast("لم يتم اعتماد تقييم التكيّف (" + String(updated.reason || "سبب غير محدد") + "). حاول مجددًا.", true);
-      return;
-    }
-    state = updated.state;
-    result = state.session.lastResult;
-    result.nextReviewAt = bridge.getFSRSCard?.(q.wordId, q.direction)?.dueAt || null;
+
+    const ratedResult = state.session.lastResult;
+    ratedResult.nextReviewAt = bridge.getFSRSCard?.(q.wordId, q.direction)?.dueAt || null;
     if (!save()) {
-      result.ratingSubmitted = false;
-      result.rating = null;
-      result.nextReviewAt = null;
-      toast("حُفظ التقييم في سجل التعلّم، لكن تعذر حفظ حالة الجلسة محليًا. أعد المحاولة قبل المتابعة.", true);
-      return;
+      // The FSRS event and the ratingSubmitted state were already saved; the
+      // due-date display is supplementary and must not block question advance.
+      delete ratedResult.nextReviewAt;
+      toast("تم حفظ التقييم وجدولة FSRS-7؛ تعذر حفظ موعد العرض المحلي فقط.", true);
     }
     renderSession();
   }
