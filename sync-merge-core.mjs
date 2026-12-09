@@ -205,13 +205,13 @@ function replayAdaptiveCard(baseCard, events) {
     card.attempts += 1;
     card.lastSeenAt = at;
     card.lastResult = event.correct ? "correct" : "incorrect";
+    if (event.correct) card.correct += 1;
+    else card.incorrect += 1;
     if (event.correct && event.rating !== "again") {
-      card.correct += 1;
       card.consecutiveCorrect += 1;
       card.priority = Math.max(0, card.priority - (card.consecutiveCorrect >= 3 ? 2 : 1));
       card.cooldownCycles = card.consecutiveCorrect >= 5 ? 2 : card.consecutiveCorrect >= 3 ? 1 : 0;
     } else {
-      card.incorrect += 1;
       card.failures += 1;
       card.consecutiveCorrect = 0;
       card.cooldownCycles = 0;
