@@ -607,6 +607,33 @@
       .sort((a, b) => (Number(a.at) || 0) - (Number(b.at) || 0));
     const reviewEvents = Object.values(state.learningEvents || {})
       .filter(event => event?.kind === "review-rating");
+    const retentionLabels = {
+      today: "اليوم", "1-3-days": "1–3 أيام", "4-7-days": "4–7 أيام",
+      "over-7-days": "أكثر من أسبوع", "not-known": "لم تكن محفوظة"
+    };
+    const retentionGroups = new Map();
+    for (const event of answerEvents) {
+      if (event.section !== "adaptive" || !retentionLabels[event.retentionBand]) continue;
+      const mode = String(event.mode || "adaptive");
+      const key = mode + "|" + event.retentionBand;
+      const group = retentionGroups.get(key) || {
+        mode, retentionBand: event.retentionBand, attempts: 0, correct: 0
+      };
+      group.attempts += 1;
+      if (event.correct) group.correct += 1;
+      retentionGroups.set(key, group);
+    }
+    const retentionRows = [...retentionGroups.values()]
+      .sort((a, b) => a.mode.localeCompare(b.mode) || a.retentionBand.localeCompare(b.retentionBand))
+      .map(group => {
+        const modeLabel = ({
+          "adaptive-he-ar": "استدعاء كتابي · عبري إلى عربي",
+          "adaptive-ar-he": "استدعاء كتابي · عربي إلى عبري",
+          "adaptive-mcq-he-ar": "اختبار أمريكي · عبري إلى عربي",
+          "adaptive-mcq-ar-he": "اختبار أمريكي · عربي إلى عبري"
+        })[group.mode] || group.mode;
+        return `<tr><td>${esc(modeLabel)}</td><td>${esc(retentionLabels[group.retentionBand])}</td><td>${group.attempts}</td><td>${group.correct}</td><td>${Math.round(group.correct / Math.max(1, group.attempts) * 100)}%</td></tr>`;
+      }).join("");
     const answerGroups = new Map();
     for (const event of answerEvents) {
       const scope = String(event.scope || "all");
@@ -667,6 +694,11 @@
       <section class="panel-card" style="margin-bottom:16px" dir="rtl">
         <div class="panel-heading"><div><h2>آخر الإجابات المسجلة</h2><p>من جميع أقسام الموقع، بما فيها التدريب التكيفي والبطاقات التعليمية.</p></div><span class="badge badge-neutral">${Math.min(20, answerEvents.length)} / ${answerEvents.length}</span></div>
         <div class="table-wrap"><table class="data-table"><thead><tr><th>الكلمة</th><th>القسم</th><th>نطاق الكلمات</th><th>الاتجاه</th><th>النتيجة</th><th>التاريخ</th></tr></thead><tbody>${recentAnswerRows || '<tr><td colspan="6">لا توجد إجابات محفوظة بعد.</td></tr>'}</tbody></table></div>
+      </section>
+      <section class="panel-card adaptive-retention-analytics" style="margin-bottom:16px" dir="rtl">
+        <div class="panel-heading"><div><h2>مدة التذكّر المبلّغ عنها</h2><p>تقرير اختياري من المستخدم، مفصول حسب طريقة الإجابة والاتجاه. لا يستبدل قياس FSRS-7 الفعلي.</p></div><span class="badge badge-neutral">${[...retentionGroups.values()].reduce((sum, item) => sum + item.attempts, 0)} تقريرًا</span></div>
+        <div class="table-wrap"><table class="data-table"><thead><tr><th>طريقة الإجابة</th><th>المدة التي أبلغ عنها المستخدم</th><th>الإجابات</th><th>صحيحة</th><th>الدقة</th></tr></thead><tbody>${retentionRows || '<tr><td colspan="5">لم تُسجّل تقارير مدة تذكّر بعد. هذا الحقل اختياري ويمكن تجاوزه في كل سؤال.</td></tr>'}</tbody></table></div>
+        <p class="helper-note" style="margin-top:10px">هذه المدة تقدير ذاتي يضيف سياقًا إلى سجل المراجعة؛ مواعيد المراجعة نفسها يحسبها FSRS-7 من تاريخ المراجعة وتقييم Again / Hard / Good / Easy.</p>
       </section>
       <div class="analytics-grid">
         <section class="panel-card"><div class="panel-heading"><div><h2>دقة آخر الجلسات</h2><p>آخر 7 جلسات محفوظة، من جميع أوضاع التدريب</p></div><span class="badge badge-gold">TREND</span></div>
