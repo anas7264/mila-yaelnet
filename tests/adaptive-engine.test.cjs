@@ -871,3 +871,20 @@ test("a correct typed answer rated Again increases priority instead of being tre
   assert.equal(card.priority, 3);
   assert.equal(card.consecutiveCorrect, 0);
 });
+
+
+test("adaptive priority distinguishes Hard, Good and Easy self-ratings", () => {
+  const pool = [words[0]];
+  for (const [rating, expectedPriority] of [["hard", 8], ["good", 7], ["easy", 6]]) {
+    let state = Engine.createState();
+    state.progress.w1 = { heToAr: { priority: 8 }, arToHe: {} };
+    state = Engine.startSession(state, pool, "he-ar", fixedRandom);
+    const question = Engine.currentQuestion(state, pool);
+    const answer = Engine.submitAnswer(state, pool, "ar-word-1", {
+      questionId: question.questionId, now: 1000
+    });
+    const rated = Engine.applySelfRating(answer.state, rating);
+    assert.equal(rated.accepted, true);
+    assert.equal(Engine.getCard(rated.state, "w1", "he-ar").priority, expectedPriority);
+  }
+});
