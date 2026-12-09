@@ -39,7 +39,11 @@ test("adaptive self-rating is the only point that sends an FSRS review event", (
   assert.doesNotMatch(submit, /recordAdaptiveAnswer/);
   assert.match(rate, /recordAdaptiveAnswer/);
   assert.match(rate, /rating,/);
+  assert.match(rate, /retentionBand: result\.retentionBand/);
+  assert.match(rate, /Engine\.applySelfRating/);
+  assert.match(ui, /data-adaptive-retention/);
   assert.match(app, /!\["again", "hard", "good", "easy"\]\.includes\(event\.rating\)/);
+  assert.match(app, /retentionBand: event\.retentionBand/);
   assert.match(app, /getFSRSCard/);
 });
 
