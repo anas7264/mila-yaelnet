@@ -76,6 +76,8 @@ test("FSRS maps four ratings and keeps each recall direction independent", async
   assert.equal(heAr.revlog.rating, Rating.Again);
   assert.equal(heAr.revlog.scheduleStatus, "new");
   assert.equal(heAr.revlog.reviewTime, new Date(1000).toISOString());
+  assert.equal(heAr.revlog.dueAt, new Date(1000).toISOString());
+  assert.equal(heAr.revlog.cardId, "word-1::he-ar");
   assert.notEqual(library.created[0].cardId, library.created[1].cardId);
 });
 
