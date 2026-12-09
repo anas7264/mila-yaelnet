@@ -70,7 +70,15 @@ function start(direction = "he-ar", pool = words) {
   return Engine.startSession(Engine.createState(), pool, direction, fixedRandom);
 }
 function move(state, pool) {
-  return Engine.advance(state, pool, fixedRandom).state;
+  let ready = state;
+  if (ready.session?.lastResult && !ready.session.lastResult.ratingSubmitted) {
+    if (!ready.session.lastResult.retentionConfirmed) {
+      ready = Engine.setRetentionBand(ready, null).state;
+    }
+    const rating = ready.session.lastResult.correct ? "good" : "again";
+    ready = Engine.applySelfRating(ready, rating).state;
+  }
+  return Engine.advance(ready, pool, fixedRandom).state;
 }
 
 test("incorrect answer is reinserted after 2–4 intervening questions", () => {
@@ -112,7 +120,7 @@ test("repeated errors increase the directional priority score", () => {
   assert.ok(afterSecond > afterFirst);
 });
 
-test("correct answers lower priority and do not enqueue an immediate retry", () => {
+test("correct answers wait for FSRS self-rating before lowering adaptive priority", () => {
   const pool = [words[0]];
   let state = Engine.createState();
   state.progress.w1 = { heToAr: { priority: 7 }, arToHe: {} };
@@ -121,7 +129,11 @@ test("correct answers lower priority and do not enqueue an immediate retry", () 
   const result = Engine.submitAnswer(state, pool, "ar-word-1", { questionId: q.questionId, now: 1000, random: fixedRandom });
   assert.equal(result.correct, true);
   assert.equal(result.state.session.queue.length, 1);
-  assert.equal(Engine.getCard(result.state, "w1", "he-ar").priority, 6);
+  assert.equal(Engine.getCard(result.state, "w1", "he-ar").priority, 7);
+  const reported = Engine.setRetentionBand(result.state, null);
+  const rated = Engine.applySelfRating(reported.state, "good");
+  assert.equal(rated.accepted, true);
+  assert.equal(Engine.getCard(rated.state, "w1", "he-ar").priority, 6);
 });
 
 test("Hebrew-to-Arabic and Arabic-to-Hebrew histories are independent", () => {
@@ -190,7 +202,7 @@ test("consistently remembered words are skipped in short-term cycles", () => {
     state = move(state, pool);
   }
   assert.deepEqual(state.session.queue, ["w2"]);
-  assert.equal(Engine.getCard(state, "w1", "he-ar").cooldownCycles, 1);
+  assert.equal(Engine.getCard(state, "w1", "he-ar").cooldownCycles, 0); // The one-cycle cooldown was consumed when the next cycle was built.
 });
 
 test("short-term retries are bounded and defer when there is not enough spacing left", () => {
@@ -230,7 +242,7 @@ test("adaptive session persists start time and a deduplicatable answer history",
   assert.equal(result.accepted, true);
   assert.equal(result.state.session.startedAt, startedAt);
   assert.deepEqual(result.state.session.results, [{
-    questionId: q.questionId, wordId: "w1", correct: true, at: 123456, direction: "he-ar"
+    questionId: q.questionId, wordId: "w1", correct: true, at: 123456, direction: "he-ar", retentionBand: null
   }]);
   const restored = Engine.normalizeState(JSON.parse(JSON.stringify(result.state)));
   assert.deepEqual(restored.session.results, result.state.session.results);
@@ -508,7 +520,7 @@ test("adaptive controls dispatch in capture phase and protect touch interactions
 
 test("service worker cache is versioned so updated scripts replace stale cached assets", () => {
   const sw = fs.readFileSync(path.join(__dirname, "../static/sw.js"), "utf8");
-  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v57"/);
+  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v58"/);
   assert.match(sw, /cache\.add\(asset\)/);
   assert.match(sw, /key !== CACHE_NAME\)\.map\(\(key\) => caches\.delete\(key\)\)/);
   assert.match(sw, /await self\.skipWaiting\(\)/);
@@ -695,6 +707,13 @@ test("main learning progress uses directional FSRS and preserves spaced-success 
   saved = JSON.parse(values.get("mila-yaelnet-studio-v3"));
   assert.equal(saved.progress[word.id].fsrs["ar-he"].card.lapses, 1);
   assert.equal(saved.progress[word.id].mastered, true);
+  const forgottenHeAr = bridge.recordAdaptiveAnswer({
+    eventId: "fsrs-he-ar-lapse", wordId: word.id, correct: true, rating: "again",
+    direction: "he-ar", at: 10000
+  });
+  assert.equal(forgottenHeAr.accepted, true);
+  saved = JSON.parse(values.get("mila-yaelnet-studio-v3"));
+  assert.equal(saved.progress[word.id].mastered, false);
 });
 
 
@@ -819,4 +838,63 @@ test("adaptive answer UI distinguishes a missing platform bridge from a failed s
   assert.match(ui, /typeof bridge\.recordAdaptiveAnswer\s*!==\s*"function"/);
   assert.match(ui, /record-fsrs-rating/);
   assert.match(ui, /تعذر حفظ تقييم FSRS-7/);
+});
+
+
+test("optional retention report is validated, persisted through reload, and can be skipped", () => {
+  const pool = [words[0]];
+  const initial = Engine.startSession(Engine.createState(), pool, "he-ar", fixedRandom);
+  const question = Engine.currentQuestion(initial, pool);
+  const answered = Engine.submitAnswer(initial, pool, "ar-word-1", { questionId: question.questionId, now: 1000 });
+  assert.equal(answered.accepted, true);
+  assert.equal(answered.state.session.lastResult.retentionConfirmed, false);
+  assert.equal(Engine.applySelfRating(answered.state, "good").accepted, false);
+  assert.equal(Engine.setRetentionBand(answered.state, "4-7-days").accepted, true);
+  const selected = Engine.setRetentionBand(answered.state, "4-7-days").state;
+  assert.equal(selected.session.lastResult.retentionConfirmed, true);
+  assert.equal(selected.session.lastResult.retentionBand, "4-7-days");
+  assert.equal(selected.session.results[0].retentionBand, "4-7-days");
+  const restored = Engine.normalizeState(JSON.parse(JSON.stringify(selected)));
+  assert.equal(restored.session.lastResult.retentionBand, "4-7-days");
+  assert.equal(restored.session.results[0].retentionBand, "4-7-days");
+  const skipped = Engine.setRetentionBand(answered.state, null);
+  assert.equal(skipped.accepted, true);
+  assert.equal(skipped.state.session.lastResult.retentionBand, null);
+  assert.equal(skipped.state.session.lastResult.retentionConfirmed, true);
+  assert.equal(Engine.setRetentionBand(answered.state, "invalid").accepted, false);
+});
+
+test("a correct typed answer rated Again increases priority instead of being treated as mastery", () => {
+  const pool = [words[0]];
+  const initial = Engine.startSession(Engine.createState(), pool, "he-ar", fixedRandom);
+  const question = Engine.currentQuestion(initial, pool);
+  const answered = Engine.submitAnswer(initial, pool, "ar-word-1", { questionId: question.questionId, now: 1000 });
+  assert.equal(answered.correct, true);
+  const reported = Engine.setRetentionBand(answered.state, null);
+  const rated = Engine.applySelfRating(reported.state, "again");
+  assert.equal(rated.accepted, true);
+  const card = Engine.getCard(rated.state, "w1", "he-ar");
+  assert.equal(card.correct, 1);
+  assert.equal(card.incorrect, 0);
+  assert.equal(card.failures, 1);
+  assert.equal(card.priority, 3);
+  assert.equal(card.consecutiveCorrect, 0);
+});
+
+
+test("adaptive priority distinguishes Hard, Good and Easy self-ratings", () => {
+  const pool = [words[0]];
+  for (const [rating, expectedPriority] of [["hard", 8], ["good", 7], ["easy", 6]]) {
+    let state = Engine.createState();
+    state.progress.w1 = { heToAr: { priority: 8 }, arToHe: {} };
+    state = Engine.startSession(state, pool, "he-ar", fixedRandom);
+    const question = Engine.currentQuestion(state, pool);
+    const answer = Engine.submitAnswer(state, pool, "ar-word-1", {
+      questionId: question.questionId, now: 1000
+    });
+    const reported = Engine.setRetentionBand(answer.state, null);
+    const rated = Engine.applySelfRating(reported.state, rating);
+    assert.equal(rated.accepted, true);
+    assert.equal(Engine.getCard(rated.state, "w1", "he-ar").priority, expectedPriority);
+  }
 });

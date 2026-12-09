@@ -607,6 +607,45 @@
       .sort((a, b) => (Number(a.at) || 0) - (Number(b.at) || 0));
     const reviewEvents = Object.values(state.learningEvents || {})
       .filter(event => event?.kind === "review-rating");
+    const retentionLabels = {
+      today: "اليوم", "1-3-days": "1–3 أيام", "4-7-days": "4–7 أيام",
+      "over-7-days": "أكثر من أسبوع", "not-known": "لم تكن محفوظة"
+    };
+    const retentionGroups = new Map();
+    for (const event of answerEvents) {
+      if (event.section !== "adaptive" || !retentionLabels[event.retentionBand]) continue;
+      const mode = String(event.mode || "adaptive");
+      const key = mode + "|" + event.retentionBand;
+      const group = retentionGroups.get(key) || {
+        mode, retentionBand: event.retentionBand, attempts: 0, correct: 0,
+        fsrsIntervalDaysTotal: 0, fsrsIntervalCount: 0
+      };
+      group.attempts += 1;
+      if (event.correct) group.correct += 1;
+      const dueAt = Date.parse(event.fsrsDueAt || "");
+      const answeredAt = Number(event.at) || 0;
+      if (Number.isFinite(dueAt) && answeredAt > 0 && dueAt >= answeredAt) {
+        group.fsrsIntervalDaysTotal += (dueAt - answeredAt) / 86400000;
+        group.fsrsIntervalCount += 1;
+      }
+      retentionGroups.set(key, group);
+    }
+    const retentionRows = [...retentionGroups.values()]
+      .sort((a, b) => a.mode.localeCompare(b.mode) || a.retentionBand.localeCompare(b.retentionBand))
+      .map(group => {
+        const modeLabel = ({
+          "adaptive-he-ar": "استدعاء كتابي · عبري إلى عربي",
+          "adaptive-ar-he": "استدعاء كتابي · عربي إلى عبري",
+          "adaptive-mcq-he-ar": "اختبار أمريكي · عبري إلى عربي",
+          "adaptive-mcq-ar-he": "اختبار أمريكي · عربي إلى عبري"
+        })[group.mode] || group.mode;
+        const averageDays = group.fsrsIntervalCount
+          ? group.fsrsIntervalDaysTotal / group.fsrsIntervalCount : null;
+        const averageInterval = averageDays === null ? "غير متاح"
+          : averageDays < 1 ? Math.max(1, Math.round(averageDays * 1440)) + " دقيقة"
+            : averageDays.toFixed(1) + " يوم";
+        return `<tr><td>${esc(modeLabel)}</td><td>${esc(retentionLabels[group.retentionBand])}</td><td>${group.attempts}</td><td>${group.correct}</td><td>${Math.round(group.correct / Math.max(1, group.attempts) * 100)}%</td><td>${averageInterval}</td></tr>`;
+      }).join("");
     const answerGroups = new Map();
     for (const event of answerEvents) {
       const scope = String(event.scope || "all");
@@ -667,6 +706,11 @@
       <section class="panel-card" style="margin-bottom:16px" dir="rtl">
         <div class="panel-heading"><div><h2>آخر الإجابات المسجلة</h2><p>من جميع أقسام الموقع، بما فيها التدريب التكيفي والبطاقات التعليمية.</p></div><span class="badge badge-neutral">${Math.min(20, answerEvents.length)} / ${answerEvents.length}</span></div>
         <div class="table-wrap"><table class="data-table"><thead><tr><th>الكلمة</th><th>القسم</th><th>نطاق الكلمات</th><th>الاتجاه</th><th>النتيجة</th><th>التاريخ</th></tr></thead><tbody>${recentAnswerRows || '<tr><td colspan="6">لا توجد إجابات محفوظة بعد.</td></tr>'}</tbody></table></div>
+      </section>
+      <section class="panel-card adaptive-retention-analytics" style="margin-bottom:16px" dir="rtl">
+        <div class="panel-heading"><div><h2>مدة التذكّر المبلّغ عنها</h2><p>تقرير اختياري من المستخدم، مفصول حسب طريقة الإجابة والاتجاه. لا يستبدل قياس FSRS-7 الفعلي.</p></div><span class="badge badge-neutral">${[...retentionGroups.values()].reduce((sum, item) => sum + item.attempts, 0)} تقريرًا</span></div>
+        <div class="table-wrap"><table class="data-table"><thead><tr><th>طريقة الإجابة</th><th>المدة التي أبلغ عنها المستخدم</th><th>الإجابات</th><th>صحيحة</th><th>الدقة</th><th>متوسط موعد FSRS-7 التالي</th></tr></thead><tbody>${retentionRows || '<tr><td colspan="6">لم تُسجّل تقارير مدة تذكّر بعد. هذا الحقل اختياري ويمكن تجاوزه في كل سؤال.</td></tr>'}</tbody></table></div>
+        <p class="helper-note" style="margin-top:10px">المدة المبلّغ عنها تقدير ذاتي، والعمود الأخير يعرض متوسط الفاصل الذي جدوله FSRS-7 فعليًا. لا تُغيّر الإجابة الاختيارية الموعد؛ التقييم والتاريخ هما ما يحددان الجدولة.</p>
       </section>
       <div class="analytics-grid">
         <section class="panel-card"><div class="panel-heading"><div><h2>دقة آخر الجلسات</h2><p>آخر 7 جلسات محفوظة، من جميع أوضاع التدريب</p></div><span class="badge badge-gold">TREND</span></div>
@@ -806,12 +850,16 @@
       next.correct = (Number(previous.correct) || 0) + (correct ? 1 : 0);
       next.incorrect = (Number(previous.incorrect) || 0) + (correct ? 0 : 1);
       next.mistakes = (Number(previous.mistakes) || 0) + (correct ? 0 : 1);
-      next.consecutiveCorrect = correct ? (Number(previous.consecutiveCorrect) || 0) + 1 : 0;
+      next.consecutiveCorrect = correct && requestedRating !== "again"
+        ? (Number(previous.consecutiveCorrect) || 0) + 1 : 0;
       next.lastAnswerAt = now;
     }
-    if (fsrsState && requestedRating !== "again" &&
-        fsrsState.card.reps >= 3 && fsrsState.card.scheduledDays >= 6) {
-      next.mastered = true;
+    if (fsrsState) {
+      // Mastery is directional: forgetting one translation must not erase
+      // a separately mastered reverse-direction card.
+      next.mastered = Object.values(next.fsrs || {}).some(item =>
+        item?.card?.state === 2 && item.card.reps >= 3 && item.card.scheduledDays >= 6
+      );
     }
     state.progress[wordId] = next;
 
@@ -839,7 +887,12 @@
                 : ["due", "mistakes", "weak", "favorites"].includes(ui.session?.config?.source) ? "review" : "studio"),
         mode: String(metadata?.mode || ui.session?.mode || (source === "التدريب التكيفي" ? "adaptive-" + direction : direction)).slice(0, 40),
         scope: String(metadata?.scope || ui.session?.config?.source || (source === "التدريب التكيفي" ? "adaptive" : "all")).slice(0, 40),
-        sessionId: String(metadata?.sessionId || ui.session?.id || "").slice(0, 120) || null
+        sessionId: String(metadata?.sessionId || ui.session?.id || "").slice(0, 120) || null,
+        ...(fsrsState && Number.isFinite(Date.parse(fsrsState.card.dueAt))
+          ? { fsrsDueAt: new Date(fsrsState.card.dueAt).toISOString() } : {}),
+        ...(fsrsState?.revlog ? { fsrsRevlog: fsrsState.revlog } : {}),
+        ...( ["today", "1-3-days", "4-7-days", "over-7-days", "not-known"].includes(metadata?.retentionBand)
+          ? { retentionBand: metadata.retentionBand } : {})
       };
       const eventIds = Object.keys(state.adaptiveEventIds);
       if (eventIds.length > ADAPTIVE_EVENT_LIMIT) {
@@ -881,7 +934,9 @@
     if (!eventId || !wordId || !wordMap().has(wordId) || typeof event.correct !== "boolean" ||
         !["again", "hard", "good", "easy"].includes(event.rating) ||
         (!event.correct && event.rating !== "again") ||
-        (event.format !== undefined && !["recall", "multiple-choice"].includes(event.format))) {
+        (event.format !== undefined && !["recall", "multiple-choice"].includes(event.format)) ||
+        (event.retentionBand !== undefined && event.retentionBand !== null &&
+          !["today", "1-3-days", "4-7-days", "over-7-days", "not-known"].includes(event.retentionBand))) {
       return { accepted: false, reason: "invalid-answer" };
     }
     const ledgerKey = "answer:" + eventId;
@@ -895,7 +950,7 @@
       direction: event.direction, at: event.at, rating: event.rating, section: "adaptive",
       mode: (event.format === "multiple-choice" ? "adaptive-mcq-" : "adaptive-") +
         (event.direction === "ar-he" ? "ar-he" : "he-ar"),
-      scope: "adaptive", sessionId: event.sessionId
+      scope: "adaptive", sessionId: event.sessionId, retentionBand: event.retentionBand
     });
     rememberAdaptiveEvent(ledgerKey);
     if (!persist()) {

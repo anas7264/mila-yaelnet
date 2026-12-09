@@ -275,3 +275,72 @@ test("studio quiz events never mutate the separate adaptive retry progress", () 
   assert.equal(mergedMain.progress["word-1"].attempts, 3);
   assert.equal(mergedMain.progress["word-1"].fsrs["he-ar"].card.reps, 1);
 });
+
+test("adaptive correct-but-guessed answer replays as an FSRS lapse without corrupting accuracy or retention telemetry", () => {
+  const base = baseMain();
+  const baseAdaptive = {
+    version: 1,
+    progress: { "word-1": {
+      heToAr: { attempts: 0, correct: 0, incorrect: 0, consecutiveCorrect: 0, failures: 0, priority: 0, cooldownCycles: 0, lastSeenAt: 0, lastResult: null },
+      arToHe: { attempts: 0, correct: 0, incorrect: 0, consecutiveCorrect: 0, failures: 0, priority: 0, cooldownCycles: 0, lastSeenAt: 0, lastResult: null }
+    } },
+    session: null, policy: { minDelay: 2, maxDelay: 6, maxRetries: 3 }, migrations: {}
+  };
+  const local = structuredClone(base);
+  const remote = structuredClone(base);
+  const localAdaptive = structuredClone(baseAdaptive);
+  const guessed = {
+    ...event("adaptive-guessed", true, 600, "he-ar"),
+    rating: "again",
+    section: "adaptive",
+    mode: "adaptive-mcq-he-ar",
+    retentionBand: "4-7-days",
+    fsrsDueAt: new Date(600 + 60000).toISOString(),
+    fsrsRevlog: {
+      cardId: "word-1::he-ar", dueAt: new Date(600).toISOString(),
+      lastReviewAt: null, reviewTime: new Date(600).toISOString(),
+      stabilityFast: 0, stability: 0, difficulty: 0, scheduledDays: 0,
+      state: 0, scheduleStatus: "new", rating: 1
+    }
+  };
+  local.learningEvents["answer:adaptive-guessed"] = guessed;
+  local.adaptiveEventIds["answer:adaptive-guessed"] = 600;
+  local.progress["word-1"] = {
+    ...baseProgress,
+    attempts: baseProgress.attempts + 1,
+    correct: baseProgress.correct + 1,
+    consecutiveCorrect: 0,
+    lastAnswerAt: 600,
+    mastered: false,
+    fsrs: { "he-ar": reviewFSRS(baseProgress.fsrs["he-ar"], "word-1", "he-ar", "again", 600) }
+  };
+  localAdaptive.progress["word-1"].heToAr = {
+    ...baseAdaptive.progress["word-1"].heToAr,
+    attempts: 1, correct: 1, incorrect: 0, consecutiveCorrect: 0,
+    failures: 1, priority: 3, cooldownCycles: 0, lastSeenAt: 600, lastResult: "correct"
+  };
+
+  const result = mergeSnapshots(
+    snapshot(base, baseAdaptive),
+    snapshot(local, localAdaptive),
+    snapshot(remote, baseAdaptive),
+    { reviewFSRS }
+  );
+  assert.equal(result.ok, true, result.conflicts?.join(", "));
+  const entries = Object.fromEntries(result.snapshot.entries);
+  const mergedMain = JSON.parse(entries[MAIN]);
+  const mergedAdaptive = JSON.parse(entries[ADAPTIVE]);
+  const card = mergedAdaptive.progress["word-1"].heToAr;
+
+  assert.equal(mergedMain.progress["word-1"].fsrs["he-ar"].card.lapses, 1);
+  assert.equal(mergedMain.progress["word-1"].consecutiveCorrect, 0);
+  assert.equal(mergedMain.progress["word-1"].mastered, false);
+  assert.equal(card.correct, 1);
+  assert.equal(card.incorrect, 0);
+  assert.equal(card.failures, 1);
+  assert.equal(card.consecutiveCorrect, 0);
+  assert.equal(card.priority, 3);
+  assert.equal(mergedMain.learningEvents["answer:adaptive-guessed"].retentionBand, "4-7-days");
+  assert.equal(mergedMain.learningEvents["answer:adaptive-guessed"].fsrsDueAt, new Date(600 + 60000).toISOString());
+  assert.equal(mergedMain.learningEvents["answer:adaptive-guessed"].fsrsRevlog.rating, 1);
+});

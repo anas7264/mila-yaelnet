@@ -11,12 +11,13 @@ const html = `<!doctype html>
 <script type="module">
   try {
     const [adapter, library] = await Promise.all([
-      import("/static/fsrs-engine.mjs?v=3"),
+      import("/static/fsrs-engine.mjs?v=4"),
       import("https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm")
     ]);
     const engine = await adapter.createFSRSEngine(library);
     const now = Date.parse("2026-12-05T10:00:00.000Z");
     const first = engine.reviewCardState(null, "browser-word", "he-ar", "easy", now);
+    const firstAgain = engine.reviewCardState(null, "browser-again", "he-ar", "again", now);
     const second = engine.reviewCardState(JSON.parse(JSON.stringify(first)), "browser-word", "he-ar", "again", now + 86400000);
     const third = engine.reviewCardState(JSON.parse(JSON.stringify(second)), "browser-word", "he-ar", "good", now + 86460000);
     const reverse = engine.reviewCardState(null, "browser-word", "ar-he", "hard", now);
@@ -32,6 +33,12 @@ const html = `<!doctype html>
     window.__FSRS_BROWSER_RESULT__ = {
       ok: true,
       firstReps: first.card.reps,
+      firstRevlogRating: first.revlog.rating,
+      firstRevlogState: first.revlog.state,
+      firstRevlogTime: Date.parse(first.revlog.reviewTime),
+      firstAgainState: firstAgain.card.state,
+      firstAgainSchedule: firstAgain.card.scheduleStatus,
+      firstAgainDueAt: Date.parse(firstAgain.card.dueAt),
       lapseCount: second.card.lapses,
       relearningState: second.card.state,
       restoredReps: third.card.reps,
@@ -75,6 +82,13 @@ try {
   const result = await page.evaluate(() => window.__FSRS_BROWSER_RESULT__);
   assert.equal(result.ok, true, result.error || "Browser FSRS initialization failed");
   assert.equal(result.firstReps, 1);
+  assert.equal(result.firstRevlogRating, 4);
+  assert.equal(result.firstRevlogState, 0);
+  assert.equal(result.firstRevlogTime, Date.parse("2026-12-05T10:00:00.000Z"));
+  assert.equal(result.firstAgainState, 1);
+  assert.equal(result.firstAgainSchedule, "learning");
+  assert.ok(result.firstAgainDueAt > Date.parse("2026-12-05T10:00:00.000Z"));
+  assert.ok(result.firstAgainDueAt <= Date.parse("2026-12-05T10:01:02.000Z"));
   assert.equal(result.lapseCount, 1);
   assert.equal(result.relearningState, 3);
   assert.equal(result.restoredReps, 3);

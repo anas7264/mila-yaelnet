@@ -5,6 +5,14 @@
   const Quiz = window.VocabularyQuizEngine;
   if (!Engine) return;
   const STORAGE_KEY = "mila-yaelnet-adaptive-v1";
+  const RETENTION_OPTIONS = Object.freeze([
+    { value: "today", label: "اليوم" },
+    { value: "1-3-days", label: "1–3 أيام" },
+    { value: "4-7-days", label: "4–7 أيام" },
+    { value: "over-7-days", label: "أكثر من أسبوع" },
+    { value: "not-known", label: "لم تكن محفوظة" }
+  ]);
+  const retentionLabel = value => RETENTION_OPTIONS.find(item => item.value === value)?.label || "لم تُحدّد";
   const $ = (id) => document.getElementById(id);
   const esc = (value) => String(value ?? "").replace(/[&<>"']/g, ch => ({
     "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"
@@ -269,19 +277,34 @@
     const card = Engine.getCard(state, q.wordId, q.direction);
     const pct = Math.round(((session.cursor + (session.answered ? 1 : 0)) / Math.max(1, session.queue.length)) * 100);
     const result = session.lastResult;
-    const ratingControls = result && !result.ratingSubmitted ? `
+    const retentionControls = result && !result.retentionConfirmed ? `
+      <fieldset class="adaptive-retention-field">
+        <legend>منذ متى كانت هذه الكلمة محفوظة في ذاكرتك؟ <span>اختياري</span></legend>
+        <p>أجب قبل كشف التصحيح إن رغبت؛ سنقارن تقريرك بطريقة الإجابة وموعد FSRS-7. يمكنك التخطي.</p>
+        <div class="adaptive-retention-options">
+          ${RETENTION_OPTIONS.map(item => `<button type="button" class="adaptive-retention-option"
+            data-adaptive-retention="${item.value}" aria-pressed="false">${item.label}</button>`).join("")}
+          <button type="button" class="adaptive-retention-option adaptive-retention-skip"
+            data-adaptive-retention="" aria-pressed="false">تخطي وعرض التصحيح</button>
+        </div>
+      </fieldset>` : result?.retentionConfirmed
+        ? `<div class="adaptive-retention-saved" role="status">مدة التذكّر: <strong>${retentionLabel(result.retentionBand)}</strong></div>`
+        : "";
+    const ratingControls = result?.retentionConfirmed && !result.ratingSubmitted ? `
+      ${retentionControls}
       <div class="adaptive-rating-panel" aria-label="قيّم سهولة تذكّر الكلمة">
-        <strong>${isMultipleChoice ? "ما مدى معرفتك بالإجابة قبل رؤية الخيارات؟" : "كيف كان تذكّرك قبل إظهار الإجابة؟"}</strong>
-        <p>${isMultipleChoice ? "قد تصل إلى الإجابة الصحيحة بالتخمين. اختر «كان تخمينًا» إذا لم تكن تعرفها، حتى لا يبالغ FSRS-7 في تقدير إتقانك." : "يستخدم FSRS-7 تقييمك لحساب موعد المراجعة التالية. قيّم ما حدث فعلًا."}</p>
+        <strong>كيف كانت قدرتك الفعلية على تذكّر الإجابة؟</strong>
+        <p>${isMultipleChoice ? "صحة الاختيار وحدها لا تثبت الحفظ؛ إذا كانت الإجابة بالتخمين فاختر «Again»." : "يستخدم FSRS-7 هذا التقييم مع سجل المراجعات لحساب الموعد التالي. اختر ما يعكس قوة تذكّرك فعلًا."}</p>
         ${result.correct ? `
           <div class="adaptive-rating-actions">
-            <button class="adaptive-button adaptive-forgot" data-adaptive-rating="again">${isMultipleChoice ? "كان تخمينًا" : "تذكّرتها بالتخمين"}</button>
+            <button class="adaptive-button adaptive-forgot" data-adaptive-rating="again">${isMultipleChoice ? "كان تخمينًا" : "لم أكن أتذكرها بثبات"}</button>
             <button class="adaptive-button adaptive-quiet" data-adaptive-rating="hard">بصعوبة</button>
             <button class="adaptive-button adaptive-primary" data-adaptive-rating="good">بشكل جيد</button>
             <button class="adaptive-button adaptive-quiet" data-adaptive-rating="easy">بسهولة</button>
           </div>` : `
-          <div class="adaptive-rating-actions"><button class="adaptive-button adaptive-forgot" data-adaptive-rating="again">لم أتذكرها — مراجعة قريبة</button></div>`}
+          <div class="adaptive-rating-actions"><button class="adaptive-button adaptive-forgot" data-adaptive-rating="again">لم أتذكرها — Again</button></div>`}
       </div>` : result?.ratingSubmitted ? `
+        ${retentionControls}
         <div class="adaptive-rating-saved" role="status">تم تسجيل تقييمك وجدولة المراجعة بواسطة FSRS-7.</div>` : "";
     let feedback;
     if (isMultipleChoice) {
@@ -295,22 +318,25 @@
       }
       const choices = question.choices.map((choice,index) => {
         const selected = result?.selectedWordId === choice.wordId, correctChoice = choice.wordId === q.wordId;
-        const choiceClass = result ? (correctChoice ? "is-correct" : selected ? "is-wrong" : "is-muted") : "";
+        const choiceClass = result ? (result.retentionConfirmed
+          ? (correctChoice ? "is-correct" : selected ? "is-wrong" : "is-muted")
+          : selected ? "is-selected" : "") : "";
         return `<button type="button" class="adaptive-choice ${choiceClass}" data-adaptive-choice="${esc(choice.wordId)}"
           ${result || session.paused ? "disabled" : ""} aria-pressed="${selected ? "true" : "false"}">
           <span class="adaptive-choice-number">${["١","٢","٣","٤"][index]}</span>
           <span class="adaptive-choice-text" dir="${answerDir}" lang="${q.direction === "he-ar" ? "ar" : "he"}">${esc(choice.text)}</span>
-          ${result && correctChoice ? '<span class="adaptive-choice-mark" aria-label="الإجابة الصحيحة">✓</span>' : ""}
+          ${result?.retentionConfirmed && correctChoice ? '<span class="adaptive-choice-mark" aria-label="الإجابة الصحيحة">✓</span>' : ""}
         </button>`;
       }).join("");
-      const choiceFeedback = result ? `
+      const choiceFeedback = result ? result.retentionConfirmed ? `
         <div class="adaptive-feedback ${result.correct ? "is-correct" : "is-wrong"}" role="status" aria-live="polite">
           <strong>${result.correct ? "إجابة صحيحة" : "إجابة غير صحيحة"}</strong>
           <span class="adaptive-answer" dir="${answerDir}">${esc(q.word[answerField])}</span>
           <small>${result.correct ? "قد تكون الإجابة بالتخمين؛ قيّم معرفتك الفعلية قبل رؤية البدائل." : "تم تحديد الإجابة الصحيحة أعلاه. رُفعت أولوية هذه الكلمة لتظهر في تدريبك القادم."}</small>
         </div>
         ${ratingControls}
-        ${result.ratingSubmitted ? '<button class="adaptive-button adaptive-primary adaptive-full" data-adaptive-action="next">السؤال التالي <span aria-hidden="true">←</span></button>' : '<p class="adaptive-session-hint">قيّم معرفتك أولًا حتى يُحدّث FSRS-7 بطاقة المراجعة.</p>'}` : "";
+        ${result.ratingSubmitted ? '<button class="adaptive-button adaptive-primary adaptive-full" data-adaptive-action="next">السؤال التالي <span aria-hidden="true">←</span></button>' : '<p class="adaptive-session-hint">قيّم معرفتك أولًا حتى يُحدّث FSRS-7 بطاقة المراجعة.</p>'}`
+        : `${retentionControls}<p class="adaptive-session-hint">يمكنك تسجيل مدة التذكّر أو تخطيها لعرض التصحيح.</p>` : "";
       feedback = `<div class="adaptive-mcq-question">
         <div class="adaptive-prompt" dir="${promptDir}" lang="${q.direction === "he-ar" ? "he" : "ar"}">${esc(question.prompt)}</div>
         <p class="adaptive-mcq-instruction">اختر المقابل الصحيح من أربعة خيارات.</p>
@@ -318,14 +344,15 @@
         ${session.paused ? '<div class="adaptive-paused" role="status">الاختبار متوقف. ستبقى خيارات السؤال وإجاباتك محفوظة.</div>' : choiceFeedback}
       </div>`;
     } else {
-      const recallFeedback = session.answered && result ? `
+      const recallFeedback = session.answered && result ? result.retentionConfirmed ? `
         <div class="adaptive-feedback ${result.correct ? "is-correct" : "is-wrong"}" role="status" aria-live="polite">
           <strong>${result.correct ? "إجابة صحيحة" : "ليست مطابقة للإجابة المسجلة"}</strong>
           <span class="adaptive-answer" dir="${answerDir}">${esc(q.word[answerField])}</span>
           <small>${result.correct ? "قيّم مدى سهولة استدعائك للكلمة قبل الانتقال." : "لم تُستدعَ الكلمة بصورة صحيحة؛ ستُسجل كـ Again في FSRS-7."}</small>
         </div>
         ${ratingControls}
-        ${result.ratingSubmitted ? '<button class="adaptive-button adaptive-primary adaptive-full" data-adaptive-action="next">السؤال التالي <span aria-hidden="true">←</span></button>' : '<p class="adaptive-session-hint">اختر تقييمك أولًا؛ لن ننتقل قبل تحديث بطاقة FSRS-7.</p>'}` : `
+        ${result.ratingSubmitted ? '<button class="adaptive-button adaptive-primary adaptive-full" data-adaptive-action="next">السؤال التالي <span aria-hidden="true">←</span></button>' : '<p class="adaptive-session-hint">اختر تقييمك أولًا؛ لن ننتقل قبل تحديث بطاقة FSRS-7.</p>'}`
+        : `${retentionControls}<p class="adaptive-session-hint">يمكنك تسجيل مدة التذكّر أو تخطيها لعرض التصحيح.</p>` : `
         <form id="adaptiveAnswerForm" class="adaptive-answer-form" autocomplete="off">
           <label for="adaptiveAnswer">${q.direction === "he-ar" ? "اكتب الترجمة العربية" : "اكتب الكلمة العبرية"}</label>
           <input id="adaptiveAnswer" name="answer" type="text" dir="${answerDir}" lang="${q.direction === "he-ar" ? "ar" : "he"}" autocapitalize="off" spellcheck="false" required maxlength="240" placeholder="${q.direction === "he-ar" ? "اكتب المعنى بالعربية…" : "اكتب الكلمة بالعبرية…"}">
@@ -428,10 +455,27 @@
     renderSession();
   }
 
+  function setAdaptiveRetentionBand(retentionBand) {
+    if (!state.session?.answered || state.session.paused || state.session.lastResult?.ratingSubmitted) return;
+    const previous = state;
+    const updated = Engine.setRetentionBand(state, retentionBand);
+    if (!updated.accepted) {
+      toast("تعذر حفظ مدة التذكّر الاختيارية.", true);
+      return;
+    }
+    state = updated.state;
+    if (!save()) {
+      state = previous;
+      return;
+    }
+    renderSession();
+  }
+
   function rateAdaptiveAnswer(rating) {
     const session = state.session;
-    let result = session?.lastResult;
-    if (!session || !session.answered || session.paused || !result || result.ratingSubmitted) return;
+    const result = session?.lastResult;
+    if (!session || !session.answered || session.paused || !result ||
+        !result.retentionConfirmed || result.ratingSubmitted) return;
     const allowed = ["again", "hard", "good", "easy"];
     if (!allowed.includes(rating) || (!result.correct && rating !== "again")) return;
     const q = Engine.currentQuestion(state, words);
@@ -444,6 +488,21 @@
       toast("تعذر تحميل وحدة حفظ التقدم. لم يُسجل التقييم؛ حدّث الصفحة وحاول مجددًا.", true);
       return;
     }
+
+    // Validate and persist the adaptive state first. If the FSRS bridge rejects
+    // the event, roll this local transition back instead of leaving split state.
+    const previousState = state;
+    const updated = Engine.applySelfRating(state, rating);
+    if (!updated.accepted) {
+      toast("لم يتم اعتماد تقييم التكيّف (" + String(updated.reason || "سبب غير محدد") + "). حاول مجددًا.", true);
+      return;
+    }
+    state = updated.state;
+    if (!save()) {
+      state = previousState;
+      return;
+    }
+
     let integrated;
     try {
       integrated = bridge.recordAdaptiveAnswer({
@@ -454,36 +513,30 @@
         direction: q.direction,
         format: session.mode === "multiple-choice" ? "multiple-choice" : "recall",
         at: result.at,
-        sessionId: session.id
+        sessionId: session.id,
+        retentionBand: result.retentionBand || null
       });
     } catch (error) {
+      state = previousState;
+      save();
       window.MilaErrorMonitor?.captureException?.(error, { area: "adaptive", action: "record-fsrs-rating" });
       toast("تعذر حفظ تقييم FSRS-7. لم ننتقل إلى السؤال التالي.", true);
       return;
     }
     if (!integrated?.accepted) {
+      state = previousState;
+      save();
       toast("لم يتم اعتماد تقييم FSRS-7 (" + String(integrated?.reason || "سبب غير محدد") + "). حاول مجددًا.", true);
       return;
     }
-    if (session.mode === "multiple-choice") {
-      const updated = Engine.applyMultipleChoiceRating(state, rating);
-      if (!updated.accepted) {
-        toast("لم يتم اعتماد تقييم التكيّف (" + String(updated.reason || "سبب غير محدد") + "). حاول مجددًا.", true);
-        return;
-      }
-      state = updated.state;
-      result = state.session.lastResult;
-    } else {
-      result.rating = rating;
-      result.ratingSubmitted = true;
-    }
-    result.nextReviewAt = bridge.getFSRSCard?.(q.wordId, q.direction)?.dueAt || null;
+
+    const ratedResult = state.session.lastResult;
+    ratedResult.nextReviewAt = bridge.getFSRSCard?.(q.wordId, q.direction)?.dueAt || null;
     if (!save()) {
-      result.ratingSubmitted = false;
-      result.rating = null;
-      result.nextReviewAt = null;
-      toast("حُفظ التقييم في سجل التعلّم، لكن تعذر حفظ حالة الجلسة محليًا. أعد المحاولة قبل المتابعة.", true);
-      return;
+      // The FSRS event and the ratingSubmitted state were already saved; the
+      // due-date display is supplementary and must not block question advance.
+      delete ratedResult.nextReviewAt;
+      toast("تم حفظ التقييم وجدولة FSRS-7؛ تعذر حفظ موعد العرض المحلي فقط.", true);
     }
     renderSession();
   }
@@ -546,6 +599,10 @@
     if (action === "end") {
       const session = state.session;
       if (!session) return;
+      if (session.lastResult && !session.lastResult.retentionConfirmed) {
+        toast("سجّل مدة التذكّر أو تخطّها لعرض التصحيح، ثم قيّم الإجابة.", true);
+        return;
+      }
       if (session.lastResult && !session.lastResult.ratingSubmitted) {
         toast("سجّل تقييم FSRS-7 للكلمة الحالية قبل إنهاء الجلسة.", true);
         return;
@@ -593,6 +650,17 @@
         console.error("Adaptive navigation failed:", error);
         window.MilaErrorMonitor?.captureException?.(error,{area:"adaptive",action:"navigation"});
         toast("تعذر فتح التدريب التكيفي: " + (error?.message || "خطأ غير متوقع"), true);
+      }
+      return;
+    }
+    const retentionButton = origin?.closest("[data-adaptive-retention]");
+    if (retentionButton) {
+      event.preventDefault();
+      try { setAdaptiveRetentionBand(retentionButton.getAttribute("data-adaptive-retention") || null); }
+      catch (error) {
+        console.error("Adaptive retention self-report failed:", error);
+        window.MilaErrorMonitor?.captureException?.(error, { area: "adaptive", action: "retention-band" });
+        toast("تعذر حفظ اختيار مدة التذكّر.", true);
       }
       return;
     }

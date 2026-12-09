@@ -25,6 +25,37 @@
   const makeId = () => `extra-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
   const normalize = (value) => String(value ?? "").normalize("NFC").replace(/\s+/g, " ").trim().toLocaleLowerCase();
 
+  function sanitizeFSRSRevlog(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const cardId = String(value.cardId ?? "");
+    const dueAt = typeof value.dueAt === "string" && Number.isFinite(Date.parse(value.dueAt))
+      ? new Date(value.dueAt).toISOString() : null;
+    const reviewTime = typeof value.reviewTime === "string" && Number.isFinite(Date.parse(value.reviewTime))
+      ? new Date(value.reviewTime).toISOString() : null;
+    const lastReviewAt = value.lastReviewAt == null ? null
+      : typeof value.lastReviewAt === "string" && Number.isFinite(Date.parse(value.lastReviewAt))
+        ? new Date(value.lastReviewAt).toISOString() : undefined;
+    const numeric = ["stabilityFast", "stability", "difficulty", "scheduledDays", "state", "rating"];
+    if (!cardId || !dueAt || !reviewTime || lastReviewAt === undefined ||
+        numeric.some(key => !Number.isFinite(Number(value[key]))) ||
+        !Number.isInteger(Number(value.state)) || Number(value.state) < 0 || Number(value.state) > 3 ||
+        !Number.isInteger(Number(value.rating)) || Number(value.rating) < 1 || Number(value.rating) > 4 ||
+        ["stabilityFast", "stability", "difficulty", "scheduledDays"].some(key => Number(value[key]) < 0) ||
+        !["new", "learning", "review"].includes(value.scheduleStatus)) return null;
+    const output = {
+      cardId: cardId.slice(0, 160), dueAt, lastReviewAt, reviewTime,
+      stabilityFast: Number(value.stabilityFast), stability: Number(value.stability),
+      difficulty: Number(value.difficulty), scheduledDays: Number(value.scheduledDays),
+      state: Math.floor(Number(value.state)), scheduleStatus: value.scheduleStatus,
+      rating: Math.floor(Number(value.rating))
+    };
+    if (value.learningStep !== undefined && value.learningStep !== null) {
+      if (!Number.isFinite(Number(value.learningStep)) || Number(value.learningStep) < 0) return null;
+      output.learningStep = Math.floor(Number(value.learningStep));
+    }
+    return output;
+  }
+
   function createDefaultState() {
     return {
       version: 3,
@@ -292,6 +323,7 @@
             !item || typeof item !== "object" || Array.isArray(item) ||
             typeof item.wordId !== "string" || !item.wordId || item.wordId.length > 120 ||
             typeof item.correct !== "boolean") continue;
+        const fsrsRevlog = sanitizeFSRSRevlog(item.fsrsRevlog);
         learningEvents[id] = {
           eventId: String(item.eventId || id.slice(7)).slice(0, 180),
           wordId: item.wordId,
@@ -309,7 +341,12 @@
             : (item.source === "التدريب التكيفي" ? "adaptive" : item.kind === "review-rating" ? "review" : "studio"),
           mode: typeof item.mode === "string" ? item.mode.slice(0, 40) : "",
           scope: typeof item.scope === "string" ? item.scope.slice(0, 40) : "",
-          sessionId: typeof item.sessionId === "string" ? item.sessionId.slice(0, 120) : null
+          sessionId: typeof item.sessionId === "string" ? item.sessionId.slice(0, 120) : null,
+          ...(typeof item.fsrsDueAt === "string" && Number.isFinite(Date.parse(item.fsrsDueAt))
+            ? { fsrsDueAt: new Date(item.fsrsDueAt).toISOString() } : {}),
+          ...(fsrsRevlog ? { fsrsRevlog } : {}),
+          ...(["today", "1-3-days", "4-7-days", "over-7-days", "not-known"].includes(item.retentionBand)
+            ? { retentionBand: item.retentionBand } : {})
         };
       }
     }

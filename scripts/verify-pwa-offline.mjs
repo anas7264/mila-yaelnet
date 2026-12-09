@@ -98,12 +98,12 @@ try {
         }, { once: true });
       });
     }
-    const cache = await caches.open("mila-yaelnet-v57");
+    const cache = await caches.open("mila-yaelnet-v58");
     return {
       active: ready.active?.state,
       controlled: Boolean(navigator.serviceWorker.controller),
       shell: Boolean(await cache.match("/")),
-      adapter: Boolean(await cache.match("/static/fsrs-engine.mjs?v=3")),
+      adapter: Boolean(await cache.match("/static/fsrs-engine.mjs?v=4")),
       runtime: Boolean(await cache.match("https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm")),
       app: Boolean(await cache.match("/static/app.js")),
       catalogue: Boolean(await cache.match("/static/catalog.js?v=2"))
@@ -132,7 +132,7 @@ try {
     const [appResponse, catalogueResponse, adapterResponse, runtimeResponse] = await Promise.all([
       fetch("/static/app.js", { cache: "no-store" }),
       fetch("/static/catalog.js?v=2", { cache: "no-store" }),
-      fetch("/static/fsrs-engine.mjs?v=3", { cache: "no-store" }),
+      fetch("/static/fsrs-engine.mjs?v=4", { cache: "no-store" }),
       fetch("https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm", { cache: "no-store" })
     ]);
     return {

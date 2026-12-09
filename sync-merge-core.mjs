@@ -176,10 +176,14 @@ function replayMainProgress(baseProgress, events, reviewFSRS, wordId) {
         correct: safeNumber(progress.correct) + (event.correct ? 1 : 0),
         incorrect: safeNumber(progress.incorrect) + (event.correct ? 0 : 1),
         mistakes: safeNumber(progress.mistakes) + (event.correct ? 0 : 1),
-        consecutiveCorrect: event.correct ? safeNumber(progress.consecutiveCorrect) + 1 : 0,
+        consecutiveCorrect: event.correct && rating !== "again"
+          ? safeNumber(progress.consecutiveCorrect) + 1 : 0,
         lastAnswerAt: at
       };
     }
+    progress.mastered = Object.values(fsrs).some(item =>
+      item?.card?.state === 2 && safeNumber(item.card.reps) >= 3 && safeNumber(item.card.scheduledDays) >= 6
+    );
   }
   progress.fsrs = fsrs;
   return progress;
@@ -203,13 +207,16 @@ function replayAdaptiveCard(baseCard, events) {
     card.attempts += 1;
     card.lastSeenAt = at;
     card.lastResult = event.correct ? "correct" : "incorrect";
-    if (event.correct) {
-      card.correct += 1;
+    if (event.correct) card.correct += 1;
+    else card.incorrect += 1;
+    if (event.correct && event.rating !== "again") {
       card.consecutiveCorrect += 1;
-      card.priority = Math.max(0, card.priority - (card.consecutiveCorrect >= 3 ? 2 : 1));
-      card.cooldownCycles = card.consecutiveCorrect >= 5 ? 2 : card.consecutiveCorrect >= 3 ? 1 : 0;
+      const priorityReduction = event.rating === "easy" ? 2 : event.rating === "good" ? 1 : 0;
+      card.priority = Math.max(0, card.priority - priorityReduction);
+      card.cooldownCycles = event.rating === "easy"
+        ? (card.consecutiveCorrect >= 5 ? 2 : card.consecutiveCorrect >= 3 ? 1 : 0)
+        : event.rating === "good" && card.consecutiveCorrect >= 5 ? 1 : 0;
     } else {
-      card.incorrect += 1;
       card.failures += 1;
       card.consecutiveCorrect = 0;
       card.cooldownCycles = 0;

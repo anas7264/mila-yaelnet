@@ -18,9 +18,11 @@ function fakeLibrary() {
     async DefaultScheduler(options) {
       assert.equal(options.version, "FSRS-7");
       assert.equal(options.desiredRetention, 0.9);
-      assert.equal(options.enableShortTerm, false);
-      assert.deepEqual(options.learningSteps, []);
-      assert.deepEqual(options.relearningSteps, []);
+      assert.equal(options.enableShortTerm, true);
+      assert.deepEqual(options.learningSteps, ["1m", "10m"]);
+      assert.deepEqual(options.relearningSteps, ["10m"]);
+      assert.equal(options.graduatingInterval, 1);
+      assert.equal(options.allowModelOverride, true);
       return {
         newCard({ now, cardId }) {
           created.push({ now: now.getTime(), cardId });
@@ -49,7 +51,7 @@ function fakeLibrary() {
           };
           return {
             card: next,
-            revlog: { cardId: card.cardId, rating: grade, reviewTime: now }
+            revlog: { ...card, rating: grade, reviewTime: now }
           };
         }
       };
@@ -71,6 +73,11 @@ test("FSRS maps four ratings and keeps each recall direction independent", async
   assert.notEqual(heAr.card.dueAt, arHe.card.dueAt);
   assert.equal(heAr.card.reps, 1);
   assert.equal(arHe.card.reps, 1);
+  assert.equal(heAr.revlog.rating, Rating.Again);
+  assert.equal(heAr.revlog.scheduleStatus, "new");
+  assert.equal(heAr.revlog.reviewTime, new Date(1000).toISOString());
+  assert.equal(heAr.revlog.dueAt, new Date(1000).toISOString());
+  assert.equal(heAr.revlog.cardId, "word-1::he-ar");
   assert.notEqual(library.created[0].cardId, library.created[1].cardId);
 });
 

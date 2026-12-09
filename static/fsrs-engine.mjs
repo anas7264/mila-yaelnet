@@ -59,6 +59,52 @@ function serializeCard(card) {
   return output;
 }
 
+function serializeRevlog(revlog) {
+  if (!revlog || typeof revlog !== "object") throw new TypeError("FSRS review log is missing.");
+  const cardId = String(revlog.cardId ?? "");
+  if (!cardId) throw new TypeError("FSRS review log cardId is missing.");
+  const dueAt = asDate(revlog.dueAt, "revlog.dueAt");
+  const reviewTime = asDate(revlog.reviewTime, "revlog.reviewTime");
+  const lastReviewAt = revlog.lastReviewAt == null
+    ? null
+    : asDate(revlog.lastReviewAt, "revlog.lastReviewAt");
+  const numeric = ["stabilityFast", "stability", "difficulty", "scheduledDays", "state", "rating"];
+  if (numeric.some(key => !Number.isFinite(Number(revlog[key])))) {
+    throw new TypeError("FSRS review log contains an invalid numeric field.");
+  }
+  if (!Number.isInteger(Number(revlog.state)) || Number(revlog.state) < 0 || Number(revlog.state) > 3) {
+    throw new TypeError("FSRS review log contains an invalid state.");
+  }
+  if (!Number.isInteger(Number(revlog.rating)) || Number(revlog.rating) < 1 || Number(revlog.rating) > 4) {
+    throw new TypeError("FSRS review log contains an invalid rating.");
+  }
+  if (["stabilityFast", "stability", "difficulty", "scheduledDays"].some(key => Number(revlog[key]) < 0)) {
+    throw new TypeError("FSRS review log contains a negative numeric field.");
+  }
+  const scheduleStatus = ["new", "learning", "review"].includes(revlog.scheduleStatus)
+    ? revlog.scheduleStatus
+    : null;
+  if (!scheduleStatus) throw new TypeError("FSRS review log has an invalid schedule status.");
+  const output = {
+    cardId,
+    dueAt: dueAt.toISOString(),
+    lastReviewAt: lastReviewAt ? lastReviewAt.toISOString() : null,
+    reviewTime: reviewTime.toISOString(),
+    stabilityFast: Number(revlog.stabilityFast),
+    stability: Number(revlog.stability),
+    difficulty: Number(revlog.difficulty),
+    scheduledDays: Number(revlog.scheduledDays),
+    state: Math.floor(Number(revlog.state)),
+    scheduleStatus,
+    rating: Math.floor(Number(revlog.rating))
+  };
+  if (revlog.learningStep !== undefined && revlog.learningStep !== null) {
+    if (!Number.isFinite(Number(revlog.learningStep))) throw new TypeError("revlog.learningStep must be numeric.");
+    output.learningStep = Math.max(0, Math.floor(Number(revlog.learningStep)));
+  }
+  return output;
+}
+
 function reviveCard(state) {
   if (!state || state.version !== 1 || !state.card || typeof state.card !== "object" ||
       !DIRECTIONS.includes(state.direction) || typeof state.wordId !== "string") {
@@ -84,9 +130,11 @@ export async function createFSRSEngine(library) {
     desiredRetention: 0.9,
     maximumInterval: 36500,
     enableFuzz: false,
-    enableShortTerm: false,
-    learningSteps: [],
-    relearningSteps: []
+    enableShortTerm: true,
+    learningSteps: ["1m", "10m"],
+    relearningSteps: ["10m"],
+    graduatingInterval: 1,
+    allowModelOverride: true
   });
 
   if (!scheduler || typeof scheduler.newCard !== "function" || typeof scheduler.review !== "function") {
@@ -112,14 +160,16 @@ export async function createFSRSEngine(library) {
     if (grade === undefined) throw new TypeError("ts-fsrs Rating." + gradeKey + " is unavailable.");
 
     const result = scheduler.review({ card, grade, now });
-    if (!result?.card) throw new Error("FSRS did not return a scheduled card.");
+    if (!result?.card || !result?.revlog) throw new Error("FSRS did not return both the scheduled card and review log.");
 
-    // Full review-event history (rating, direction, timestamp) remains in learningEvents.
+    // Preserve the actual v6 revlog (pre-review state, grade and review time)
+    // alongside the card. The app appends it to the immutable learning event ledger.
     return {
       version: 1,
       wordId,
       direction,
-      card: serializeCard(result.card)
+      card: serializeCard(result.card),
+      revlog: serializeRevlog(result.revlog)
     };
   }
 
