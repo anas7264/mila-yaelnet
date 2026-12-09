@@ -70,7 +70,12 @@ function start(direction = "he-ar", pool = words) {
   return Engine.startSession(Engine.createState(), pool, direction, fixedRandom);
 }
 function move(state, pool) {
-  return Engine.advance(state, pool, fixedRandom).state;
+  let ready = state;
+  if (ready.session?.lastResult && !ready.session.lastResult.ratingSubmitted) {
+    const rating = ready.session.lastResult.correct ? "good" : "again";
+    ready = Engine.applySelfRating(ready, rating).state;
+  }
+  return Engine.advance(ready, pool, fixedRandom).state;
 }
 
 test("incorrect answer is reinserted after 2–4 intervening questions", () => {
@@ -233,7 +238,7 @@ test("adaptive session persists start time and a deduplicatable answer history",
   assert.equal(result.accepted, true);
   assert.equal(result.state.session.startedAt, startedAt);
   assert.deepEqual(result.state.session.results, [{
-    questionId: q.questionId, wordId: "w1", correct: true, at: 123456, direction: "he-ar"
+    questionId: q.questionId, wordId: "w1", correct: true, at: 123456, direction: "he-ar", retentionBand: null
   }]);
   const restored = Engine.normalizeState(JSON.parse(JSON.stringify(result.state)));
   assert.deepEqual(restored.session.results, result.state.session.results);
@@ -698,6 +703,13 @@ test("main learning progress uses directional FSRS and preserves spaced-success 
   saved = JSON.parse(values.get("mila-yaelnet-studio-v3"));
   assert.equal(saved.progress[word.id].fsrs["ar-he"].card.lapses, 1);
   assert.equal(saved.progress[word.id].mastered, true);
+  const forgottenHeAr = bridge.recordAdaptiveAnswer({
+    eventId: "fsrs-he-ar-lapse", wordId: word.id, correct: true, rating: "again",
+    direction: "he-ar", at: 10000
+  });
+  assert.equal(forgottenHeAr.accepted, true);
+  saved = JSON.parse(values.get("mila-yaelnet-studio-v3"));
+  assert.equal(saved.progress[word.id].mastered, false);
 });
 
 
