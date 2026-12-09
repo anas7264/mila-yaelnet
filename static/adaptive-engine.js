@@ -6,7 +6,9 @@
   "use strict";
   const VERSION = 1;
   const DIRECTIONS = Object.freeze(["he-ar", "ar-he"]);
+  const RETENTION_BANDS = Object.freeze(["today", "1-3-days", "4-7-days", "over-7-days", "not-known"]);
   const DEFAULT_POLICY = Object.freeze({ minDelay: 2, maxDelay: 4, maxRetries: 3 });
+  const normalizeRetentionBand = value => RETENTION_BANDS.includes(value) ? value : null;
   const clamp = (value, min, max) => Math.max(min, Math.min(max, Number(value) || 0));
   const randomIndex = (random, min, max) => min + Math.floor(clamp(random(), 0, 0.999999999) * (max - min + 1));
 
@@ -93,7 +95,8 @@
             const result = {
               questionId: item.questionId.slice(0, 180), wordId: item.wordId.slice(0, 120),
               correct: item.correct, at: Math.max(0, Number(item.at) || 0),
-              direction: DIRECTIONS.includes(item.direction) ? item.direction : session.direction
+              direction: DIRECTIONS.includes(item.direction) ? item.direction : session.direction,
+              retentionBand: normalizeRetentionBand(item.retentionBand)
             };
             if (typeof item.selectedWordId === "string") result.selectedWordId = item.selectedWordId.slice(0, 120);
             return result;
@@ -101,6 +104,7 @@
         wrongWordIds: Array.isArray(session.wrongWordIds) ? [...new Set(session.wrongWordIds.filter(id => typeof id === "string").map(id => id.slice(0, 120)))].slice(0, 200) : [],
         lastResult: session.lastResult && typeof session.lastResult === "object" ? {
           ...session.lastResult,
+          retentionBand: normalizeRetentionBand(session.lastResult.retentionBand),
           // Old sessions had no explicit self-rating step; treat them as completed.
           ratingSubmitted: session.lastResult.ratingSubmitted !== false
         } : null
@@ -237,14 +241,9 @@
     const card = cardFor(state, word.id, session.direction);
     card.attempts += 1; card.lastSeenAt = now; card.lastResult = correct ? "correct" : "incorrect";
     if (correct) {
+      // Correctness and memory strength are separate signals. Do not lower
+      // adaptive priority until the learner has submitted the FSRS self-rating.
       card.correct += 1;
-      // MCQ correctness alone is not enough evidence of recall: wait for
-      // the learner's FSRS self-rating before changing adaptive mastery priority.
-      if (session.mode !== "multiple-choice") {
-        card.consecutiveCorrect += 1;
-        card.priority = Math.max(0, card.priority - (card.consecutiveCorrect >= 3 ? 2 : 1));
-        card.cooldownCycles = card.consecutiveCorrect >= 5 ? 2 : card.consecutiveCorrect >= 3 ? 1 : 0;
-      }
     } else {
       card.incorrect += 1; card.failures += 1; card.consecutiveCorrect = 0; card.cooldownCycles = 0;
       card.priority = Math.min(100, card.priority + 2 + Math.min(card.failures, 3));
@@ -253,10 +252,10 @@
     if (correct) session.correct += 1; else session.incorrect += 1;
     const selectedWordId = typeof options.selectedWordId === "string" ? options.selectedWordId.slice(0, 120) : null;
     session.answered = true;
-    session.lastResult = { wordId: word.id, correct, at: now, ratingSubmitted: false,
+    session.lastResult = { wordId: word.id, correct, at: now, ratingSubmitted: false, retentionBand: null,
       ...(selectedWordId ? { selectedWordId } : {}) };
     session.results.push({ questionId: session.questionId, wordId: word.id, correct, at: now,
-      direction: session.direction, ...(selectedWordId ? { selectedWordId } : {}) });
+      direction: session.direction, retentionBand: null, ...(selectedWordId ? { selectedWordId } : {}) });
     if (!correct && !session.wrongWordIds.includes(word.id) && session.wrongWordIds.length < 200) session.wrongWordIds.push(word.id);
     if (session.results.length > 10000) session.results.splice(0, session.results.length - 10000);
     let retryAfter = null;
@@ -299,9 +298,24 @@
     return recordAttempt(state, word, selectedWordId === word.id, { ...options, selectedWordId });
   }
 
-  function applyMultipleChoiceRating(rawState, rating) {
+  function setRetentionBand(rawState, retentionBand) {
     const state = normalizeState(rawState), session = state.session, result = session?.lastResult;
-    if (!session || session.mode !== "multiple-choice" || !session.answered || !result || result.ratingSubmitted) {
+    if (!session || !session.answered || session.paused || !result || result.ratingSubmitted) {
+      return { state, accepted: false, reason: "no-editable-answer" };
+    }
+    if (retentionBand !== null && retentionBand !== "" && !RETENTION_BANDS.includes(retentionBand)) {
+      return { state, accepted: false, reason: "invalid-retention-band" };
+    }
+    const normalized = retentionBand ? normalizeRetentionBand(retentionBand) : null;
+    result.retentionBand = normalized;
+    const row = session.results.find(item => item.questionId === session.questionId);
+    if (row) row.retentionBand = normalized;
+    return { state, accepted: true, retentionBand: normalized };
+  }
+
+  function applySelfRating(rawState, rating) {
+    const state = normalizeState(rawState), session = state.session, result = session?.lastResult;
+    if (!session || !session.answered || session.paused || !result || result.ratingSubmitted) {
       return { state, accepted: false, reason: "missing-or-duplicate-rating" };
     }
     if (!["again", "hard", "good", "easy"].includes(rating) || (!result.correct && rating !== "again")) {
@@ -310,6 +324,8 @@
     const card = cardFor(state, result.wordId, session.direction);
     if (result.correct) {
       if (rating === "again") {
+        // A correct MCQ/typed response can still be a guess or an unstable
+        // memory. Treat Again as a lapse for adaptive prioritization as well.
         card.failures += 1;
         card.consecutiveCorrect = 0;
         card.cooldownCycles = 0;
@@ -323,6 +339,14 @@
     result.rating = rating;
     result.ratingSubmitted = true;
     return { state, accepted: true };
+  }
+
+  function applyMultipleChoiceRating(rawState, rating) {
+    const state = normalizeState(rawState);
+    if (state.session?.mode !== "multiple-choice") {
+      return { state, accepted: false, reason: "not-multiple-choice" };
+    }
+    return applySelfRating(state, rating);
   }
 
   function prioritizeCycle(state, ids, random, scheduleFor = null) {
@@ -443,7 +467,8 @@
     const state = normalizeState(rawState), record = state.progress[wordId];
     return normalizeCard(record?.[direction === "he-ar" ? "heToAr" : "arToHe"]);
   }
-  return { VERSION, DIRECTIONS, DEFAULT_POLICY, normalizeText, aliases, uniqueWords, gradeAnswer,
-    createState, normalizeState, migrateWordIds, startSession, currentQuestion, submitAnswer, submitChoiceAnswer, applyMultipleChoiceRating, advance,
+  return { VERSION, DIRECTIONS, RETENTION_BANDS, DEFAULT_POLICY, normalizeText, aliases, uniqueWords, gradeAnswer,
+    createState, normalizeState, migrateWordIds, startSession, currentQuestion, submitAnswer, submitChoiceAnswer,
+    setRetentionBand, applySelfRating, applyMultipleChoiceRating, advance,
     setPaused, endSession, getCard, getAnalytics };
 });
