@@ -806,12 +806,14 @@
       next.correct = (Number(previous.correct) || 0) + (correct ? 1 : 0);
       next.incorrect = (Number(previous.incorrect) || 0) + (correct ? 0 : 1);
       next.mistakes = (Number(previous.mistakes) || 0) + (correct ? 0 : 1);
-      next.consecutiveCorrect = correct ? (Number(previous.consecutiveCorrect) || 0) + 1 : 0;
+      next.consecutiveCorrect = correct && requestedRating !== "again"
+        ? (Number(previous.consecutiveCorrect) || 0) + 1 : 0;
       next.lastAnswerAt = now;
     }
-    if (fsrsState && requestedRating !== "again" &&
-        fsrsState.card.reps >= 3 && fsrsState.card.scheduledDays >= 6) {
-      next.mastered = true;
+    if (fsrsState) {
+      // A forgotten/guessed answer must revoke mastery even if the option was correct.
+      next.mastered = requestedRating !== "again" &&
+        fsrsState.card.reps >= 3 && fsrsState.card.scheduledDays >= 6;
     }
     state.progress[wordId] = next;
 
@@ -839,7 +841,9 @@
                 : ["due", "mistakes", "weak", "favorites"].includes(ui.session?.config?.source) ? "review" : "studio"),
         mode: String(metadata?.mode || ui.session?.mode || (source === "التدريب التكيفي" ? "adaptive-" + direction : direction)).slice(0, 40),
         scope: String(metadata?.scope || ui.session?.config?.source || (source === "التدريب التكيفي" ? "adaptive" : "all")).slice(0, 40),
-        sessionId: String(metadata?.sessionId || ui.session?.id || "").slice(0, 120) || null
+        sessionId: String(metadata?.sessionId || ui.session?.id || "").slice(0, 120) || null,
+        ...( ["today", "1-3-days", "4-7-days", "over-7-days", "not-known"].includes(metadata?.retentionBand)
+          ? { retentionBand: metadata.retentionBand } : {})
       };
       const eventIds = Object.keys(state.adaptiveEventIds);
       if (eventIds.length > ADAPTIVE_EVENT_LIMIT) {
@@ -881,7 +885,9 @@
     if (!eventId || !wordId || !wordMap().has(wordId) || typeof event.correct !== "boolean" ||
         !["again", "hard", "good", "easy"].includes(event.rating) ||
         (!event.correct && event.rating !== "again") ||
-        (event.format !== undefined && !["recall", "multiple-choice"].includes(event.format))) {
+        (event.format !== undefined && !["recall", "multiple-choice"].includes(event.format)) ||
+        (event.retentionBand !== undefined && event.retentionBand !== null &&
+          !["today", "1-3-days", "4-7-days", "over-7-days", "not-known"].includes(event.retentionBand))) {
       return { accepted: false, reason: "invalid-answer" };
     }
     const ledgerKey = "answer:" + eventId;
@@ -895,7 +901,7 @@
       direction: event.direction, at: event.at, rating: event.rating, section: "adaptive",
       mode: (event.format === "multiple-choice" ? "adaptive-mcq-" : "adaptive-") +
         (event.direction === "ar-he" ? "ar-he" : "he-ar"),
-      scope: "adaptive", sessionId: event.sessionId
+      scope: "adaptive", sessionId: event.sessionId, retentionBand: event.retentionBand
     });
     rememberAdaptiveEvent(ledgerKey);
     if (!persist()) {
