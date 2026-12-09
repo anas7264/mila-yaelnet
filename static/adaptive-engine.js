@@ -332,8 +332,11 @@
         card.priority = Math.min(100, card.priority + 2 + Math.min(card.failures, 3));
       } else {
         card.consecutiveCorrect += 1;
-        card.priority = Math.max(0, card.priority - (card.consecutiveCorrect >= 3 ? 2 : 1));
-        card.cooldownCycles = card.consecutiveCorrect >= 5 ? 2 : card.consecutiveCorrect >= 3 ? 1 : 0;
+        const priorityReduction = rating === "easy" ? 2 : rating === "good" ? 1 : 0;
+        card.priority = Math.max(0, card.priority - priorityReduction);
+        card.cooldownCycles = rating === "easy"
+          ? (card.consecutiveCorrect >= 5 ? 2 : card.consecutiveCorrect >= 3 ? 1 : 0)
+          : rating === "good" && card.consecutiveCorrect >= 5 ? 1 : 0;
       }
     }
     result.rating = rating;
