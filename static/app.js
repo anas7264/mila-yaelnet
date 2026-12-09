@@ -626,7 +626,8 @@
         const modeLabel = directionLabels[group.mode] || ({
           "typed-he-ar": "كتابة: عبري إلى عربي", "typed-ar-he": "كتابة: عربي إلى عبري",
           "flashcards": "بطاقات تعليمية", "matching": "مطابقة",
-          "adaptive-he-ar": "تكيفي: عبري إلى عربي", "adaptive-ar-he": "تكيفي: عربي إلى عبري"
+          "adaptive-he-ar": "استدعاء نشط: عبري إلى عربي", "adaptive-ar-he": "استدعاء نشط: عربي إلى عبري",
+          "adaptive-mcq-he-ar": "اختبار أمريكي: عبري إلى عربي", "adaptive-mcq-ar-he": "اختبار أمريكي: عربي إلى عبري"
         }[group.mode] || group.mode);
         return `<tr><td>${esc(sectionLabels[group.section] || group.section)}</td><td>${esc(scopeLabels[group.scope] || group.scope)}</td><td>${esc(modeLabel)}</td><td>${group.attempts}</td><td>${group.correct}</td><td>${group.incorrect}</td><td>${accuracy}%</td></tr>`;
       }).join("");
@@ -879,7 +880,8 @@
     const wordId = String(event.wordId || "").slice(0, 120);
     if (!eventId || !wordId || !wordMap().has(wordId) || typeof event.correct !== "boolean" ||
         !["again", "hard", "good", "easy"].includes(event.rating) ||
-        (!event.correct && event.rating !== "again")) {
+        (!event.correct && event.rating !== "again") ||
+        (event.format !== undefined && !["recall", "multiple-choice"].includes(event.format))) {
       return { accepted: false, reason: "invalid-answer" };
     }
     const ledgerKey = "answer:" + eventId;
@@ -891,7 +893,8 @@
     const previousLearningEvents = { ...(state.learningEvents || {}) };
     recordAnswer(wordId, event.correct, null, "التدريب التكيفي", eventId, {
       direction: event.direction, at: event.at, rating: event.rating, section: "adaptive",
-      mode: "adaptive-" + (event.direction === "ar-he" ? "ar-he" : "he-ar"),
+      mode: (event.format === "multiple-choice" ? "adaptive-mcq-" : "adaptive-") +
+        (event.direction === "ar-he" ? "ar-he" : "he-ar"),
       scope: "adaptive", sessionId: event.sessionId
     });
     rememberAdaptiveEvent(ledgerKey);
@@ -917,17 +920,24 @@
     const wrongWordIds = [...new Set((Array.isArray(session.wrongWordIds) ? session.wrongWordIds : [])
       .filter((id) => typeof id === "string" && wordMap().has(id)))].slice(0, 200);
     const finishedAt = Number(session.finishedAt) || Date.now();
+    const isMultipleChoice = session.format === "multiple-choice";
+    const completed = session.completed !== false;
     const record = {
       id: "adaptive-" + sessionId,
-      title: "التدريب التكيفي · " + (session.direction === "ar-he" ? "عربي إلى عبري" : "عبري إلى عربي"),
+      title: "التدريب التكيفي · " + (isMultipleChoice ? "اختبار أمريكي" : "استدعاء نشط") +
+        (isMultipleChoice && !completed ? " · غير مكتمل" : ""),
       startedAt: Number(session.startedAt) || finishedAt,
       finishedAt,
-      total,
-      correct,
-      incorrect: total - correct,
+      total, correct, incorrect: total - correct,
       accuracy: Math.round(correct / total * 100),
       wrongWordIds,
-      settings: { mode: "adaptive-" + (session.direction === "ar-he" ? "ar-he" : "he-ar"), source: "adaptive" }
+      settings: {
+        mode: "adaptive-" + (session.direction === "ar-he" ? "ar-he" : "he-ar"),
+        format: isMultipleChoice ? "multiple-choice" : "recall",
+        completed,
+        questionLimit: Math.max(0, Number(session.questionLimit) || 0),
+        source: "adaptive"
+      }
     };
     const previousSessions = state.sessions.slice();
     const previousLastSessionSummary = state.lastSessionSummary || null;
