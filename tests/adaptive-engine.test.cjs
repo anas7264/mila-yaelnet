@@ -112,7 +112,7 @@ test("repeated errors increase the directional priority score", () => {
   assert.ok(afterSecond > afterFirst);
 });
 
-test("correct answers lower priority and do not enqueue an immediate retry", () => {
+test("correct answers wait for FSRS self-rating before lowering adaptive priority", () => {
   const pool = [words[0]];
   let state = Engine.createState();
   state.progress.w1 = { heToAr: { priority: 7 }, arToHe: {} };
@@ -121,7 +121,10 @@ test("correct answers lower priority and do not enqueue an immediate retry", () 
   const result = Engine.submitAnswer(state, pool, "ar-word-1", { questionId: q.questionId, now: 1000, random: fixedRandom });
   assert.equal(result.correct, true);
   assert.equal(result.state.session.queue.length, 1);
-  assert.equal(Engine.getCard(result.state, "w1", "he-ar").priority, 6);
+  assert.equal(Engine.getCard(result.state, "w1", "he-ar").priority, 7);
+  const rated = Engine.applySelfRating(result.state, "good");
+  assert.equal(rated.accepted, true);
+  assert.equal(Engine.getCard(rated.state, "w1", "he-ar").priority, 6);
 });
 
 test("Hebrew-to-Arabic and Arabic-to-Hebrew histories are independent", () => {
@@ -819,4 +822,40 @@ test("adaptive answer UI distinguishes a missing platform bridge from a failed s
   assert.match(ui, /typeof bridge\.recordAdaptiveAnswer\s*!==\s*"function"/);
   assert.match(ui, /record-fsrs-rating/);
   assert.match(ui, /تعذر حفظ تقييم FSRS-7/);
+});
+
+
+test("optional retention report is validated, persisted through reload, and can be skipped", () => {
+  const pool = [words[0]];
+  const initial = Engine.startSession(Engine.createState(), pool, "he-ar", fixedRandom);
+  const question = Engine.currentQuestion(initial, pool);
+  const answered = Engine.submitAnswer(initial, pool, "ar-word-1", { questionId: question.questionId, now: 1000 });
+  assert.equal(answered.accepted, true);
+  assert.equal(Engine.setRetentionBand(answered.state, "4-7-days").accepted, true);
+  const selected = Engine.setRetentionBand(answered.state, "4-7-days").state;
+  assert.equal(selected.session.lastResult.retentionBand, "4-7-days");
+  assert.equal(selected.session.results[0].retentionBand, "4-7-days");
+  const restored = Engine.normalizeState(JSON.parse(JSON.stringify(selected)));
+  assert.equal(restored.session.lastResult.retentionBand, "4-7-days");
+  assert.equal(restored.session.results[0].retentionBand, "4-7-days");
+  const skipped = Engine.setRetentionBand(restored, null);
+  assert.equal(skipped.accepted, true);
+  assert.equal(skipped.state.session.lastResult.retentionBand, null);
+  assert.equal(Engine.setRetentionBand(skipped.state, "invalid").accepted, false);
+});
+
+test("a correct typed answer rated Again increases priority instead of being treated as mastery", () => {
+  const pool = [words[0]];
+  const initial = Engine.startSession(Engine.createState(), pool, "he-ar", fixedRandom);
+  const question = Engine.currentQuestion(initial, pool);
+  const answered = Engine.submitAnswer(initial, pool, "ar-word-1", { questionId: question.questionId, now: 1000 });
+  assert.equal(answered.correct, true);
+  const rated = Engine.applySelfRating(answered.state, "again");
+  assert.equal(rated.accepted, true);
+  const card = Engine.getCard(rated.state, "w1", "he-ar");
+  assert.equal(card.correct, 1);
+  assert.equal(card.incorrect, 0);
+  assert.equal(card.failures, 1);
+  assert.equal(card.priority, 3);
+  assert.equal(card.consecutiveCorrect, 0);
 });
