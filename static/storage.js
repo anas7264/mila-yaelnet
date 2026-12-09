@@ -309,7 +309,9 @@
             : (item.source === "التدريب التكيفي" ? "adaptive" : item.kind === "review-rating" ? "review" : "studio"),
           mode: typeof item.mode === "string" ? item.mode.slice(0, 40) : "",
           scope: typeof item.scope === "string" ? item.scope.slice(0, 40) : "",
-          sessionId: typeof item.sessionId === "string" ? item.sessionId.slice(0, 120) : null
+          sessionId: typeof item.sessionId === "string" ? item.sessionId.slice(0, 120) : null,
+          ...(["today", "1-3-days", "4-7-days", "over-7-days", "not-known"].includes(item.retentionBand)
+            ? { retentionBand: item.retentionBand } : {})
         };
       }
     }
