@@ -277,19 +277,20 @@
     const card = Engine.getCard(state, q.wordId, q.direction);
     const pct = Math.round(((session.cursor + (session.answered ? 1 : 0)) / Math.max(1, session.queue.length)) * 100);
     const result = session.lastResult;
-    const retentionControls = result ? result.ratingSubmitted
-      ? `<div class="adaptive-retention-saved" role="status">مدة التذكّر المبلّغ عنها: <strong>${retentionLabel(result.retentionBand)}</strong></div>`
-      : `<fieldset class="adaptive-retention-field">
-          <legend>منذ متى كانت هذه الكلمة محفوظة في ذاكرتك؟ <span>اختياري</span></legend>
-          <p>تقريرك يساعد على مقارنة مدة التذكّر مع طريقة الإجابة وجدولة FSRS-7. يمكنك تركه دون تحديد.</p>
-          <div class="adaptive-retention-options">
-            ${RETENTION_OPTIONS.map(item => `<button type="button" class="adaptive-retention-option ${result.retentionBand === item.value ? "is-selected" : ""}"
-              data-adaptive-retention="${item.value}" aria-pressed="${result.retentionBand === item.value ? "true" : "false"}">${item.label}</button>`).join("")}
-            <button type="button" class="adaptive-retention-option adaptive-retention-skip ${result.retentionBand ? "" : "is-selected"}"
-              data-adaptive-retention="" aria-pressed="${result.retentionBand ? "false" : "true"}">تخطي</button>
-          </div>
-        </fieldset>` : "";
-    const ratingControls = result && !result.ratingSubmitted ? `
+    const retentionControls = result && !result.retentionConfirmed ? `
+      <fieldset class="adaptive-retention-field">
+        <legend>منذ متى كانت هذه الكلمة محفوظة في ذاكرتك؟ <span>اختياري</span></legend>
+        <p>أجب قبل كشف التصحيح إن رغبت؛ سنقارن تقريرك بطريقة الإجابة وموعد FSRS-7. يمكنك التخطي.</p>
+        <div class="adaptive-retention-options">
+          ${RETENTION_OPTIONS.map(item => `<button type="button" class="adaptive-retention-option"
+            data-adaptive-retention="${item.value}" aria-pressed="false">${item.label}</button>`).join("")}
+          <button type="button" class="adaptive-retention-option adaptive-retention-skip"
+            data-adaptive-retention="" aria-pressed="false">تخطي وعرض التصحيح</button>
+        </div>
+      </fieldset>` : result?.retentionConfirmed
+        ? `<div class="adaptive-retention-saved" role="status">مدة التذكّر: <strong>${retentionLabel(result.retentionBand)}</strong></div>`
+        : "";
+    const ratingControls = result?.retentionConfirmed && !result.ratingSubmitted ? `
       ${retentionControls}
       <div class="adaptive-rating-panel" aria-label="قيّم سهولة تذكّر الكلمة">
         <strong>كيف كانت قدرتك الفعلية على تذكّر الإجابة؟</strong>
@@ -317,22 +318,25 @@
       }
       const choices = question.choices.map((choice,index) => {
         const selected = result?.selectedWordId === choice.wordId, correctChoice = choice.wordId === q.wordId;
-        const choiceClass = result ? (correctChoice ? "is-correct" : selected ? "is-wrong" : "is-muted") : "";
+        const choiceClass = result ? (result.retentionConfirmed
+          ? (correctChoice ? "is-correct" : selected ? "is-wrong" : "is-muted")
+          : selected ? "is-selected" : "") : "";
         return `<button type="button" class="adaptive-choice ${choiceClass}" data-adaptive-choice="${esc(choice.wordId)}"
           ${result || session.paused ? "disabled" : ""} aria-pressed="${selected ? "true" : "false"}">
           <span class="adaptive-choice-number">${["١","٢","٣","٤"][index]}</span>
           <span class="adaptive-choice-text" dir="${answerDir}" lang="${q.direction === "he-ar" ? "ar" : "he"}">${esc(choice.text)}</span>
-          ${result && correctChoice ? '<span class="adaptive-choice-mark" aria-label="الإجابة الصحيحة">✓</span>' : ""}
+          ${result?.retentionConfirmed && correctChoice ? '<span class="adaptive-choice-mark" aria-label="الإجابة الصحيحة">✓</span>' : ""}
         </button>`;
       }).join("");
-      const choiceFeedback = result ? `
+      const choiceFeedback = result ? result.retentionConfirmed ? `
         <div class="adaptive-feedback ${result.correct ? "is-correct" : "is-wrong"}" role="status" aria-live="polite">
           <strong>${result.correct ? "إجابة صحيحة" : "إجابة غير صحيحة"}</strong>
           <span class="adaptive-answer" dir="${answerDir}">${esc(q.word[answerField])}</span>
           <small>${result.correct ? "قد تكون الإجابة بالتخمين؛ قيّم معرفتك الفعلية قبل رؤية البدائل." : "تم تحديد الإجابة الصحيحة أعلاه. رُفعت أولوية هذه الكلمة لتظهر في تدريبك القادم."}</small>
         </div>
         ${ratingControls}
-        ${result.ratingSubmitted ? '<button class="adaptive-button adaptive-primary adaptive-full" data-adaptive-action="next">السؤال التالي <span aria-hidden="true">←</span></button>' : '<p class="adaptive-session-hint">قيّم معرفتك أولًا حتى يُحدّث FSRS-7 بطاقة المراجعة.</p>'}` : "";
+        ${result.ratingSubmitted ? '<button class="adaptive-button adaptive-primary adaptive-full" data-adaptive-action="next">السؤال التالي <span aria-hidden="true">←</span></button>' : '<p class="adaptive-session-hint">قيّم معرفتك أولًا حتى يُحدّث FSRS-7 بطاقة المراجعة.</p>'}`
+        : `${retentionControls}<p class="adaptive-session-hint">يمكنك تسجيل مدة التذكّر أو تخطيها لعرض التصحيح.</p>` : "";
       feedback = `<div class="adaptive-mcq-question">
         <div class="adaptive-prompt" dir="${promptDir}" lang="${q.direction === "he-ar" ? "he" : "ar"}">${esc(question.prompt)}</div>
         <p class="adaptive-mcq-instruction">اختر المقابل الصحيح من أربعة خيارات.</p>
@@ -340,14 +344,15 @@
         ${session.paused ? '<div class="adaptive-paused" role="status">الاختبار متوقف. ستبقى خيارات السؤال وإجاباتك محفوظة.</div>' : choiceFeedback}
       </div>`;
     } else {
-      const recallFeedback = session.answered && result ? `
+      const recallFeedback = session.answered && result ? result.retentionConfirmed ? `
         <div class="adaptive-feedback ${result.correct ? "is-correct" : "is-wrong"}" role="status" aria-live="polite">
           <strong>${result.correct ? "إجابة صحيحة" : "ليست مطابقة للإجابة المسجلة"}</strong>
           <span class="adaptive-answer" dir="${answerDir}">${esc(q.word[answerField])}</span>
           <small>${result.correct ? "قيّم مدى سهولة استدعائك للكلمة قبل الانتقال." : "لم تُستدعَ الكلمة بصورة صحيحة؛ ستُسجل كـ Again في FSRS-7."}</small>
         </div>
         ${ratingControls}
-        ${result.ratingSubmitted ? '<button class="adaptive-button adaptive-primary adaptive-full" data-adaptive-action="next">السؤال التالي <span aria-hidden="true">←</span></button>' : '<p class="adaptive-session-hint">اختر تقييمك أولًا؛ لن ننتقل قبل تحديث بطاقة FSRS-7.</p>'}` : `
+        ${result.ratingSubmitted ? '<button class="adaptive-button adaptive-primary adaptive-full" data-adaptive-action="next">السؤال التالي <span aria-hidden="true">←</span></button>' : '<p class="adaptive-session-hint">اختر تقييمك أولًا؛ لن ننتقل قبل تحديث بطاقة FSRS-7.</p>'}`
+        : `${retentionControls}<p class="adaptive-session-hint">يمكنك تسجيل مدة التذكّر أو تخطيها لعرض التصحيح.</p>` : `
         <form id="adaptiveAnswerForm" class="adaptive-answer-form" autocomplete="off">
           <label for="adaptiveAnswer">${q.direction === "he-ar" ? "اكتب الترجمة العربية" : "اكتب الكلمة العبرية"}</label>
           <input id="adaptiveAnswer" name="answer" type="text" dir="${answerDir}" lang="${q.direction === "he-ar" ? "ar" : "he"}" autocapitalize="off" spellcheck="false" required maxlength="240" placeholder="${q.direction === "he-ar" ? "اكتب المعنى بالعربية…" : "اكتب الكلمة بالعبرية…"}">
