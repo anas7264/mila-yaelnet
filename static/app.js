@@ -617,10 +617,17 @@
       const mode = String(event.mode || "adaptive");
       const key = mode + "|" + event.retentionBand;
       const group = retentionGroups.get(key) || {
-        mode, retentionBand: event.retentionBand, attempts: 0, correct: 0
+        mode, retentionBand: event.retentionBand, attempts: 0, correct: 0,
+        fsrsIntervalDaysTotal: 0, fsrsIntervalCount: 0
       };
       group.attempts += 1;
       if (event.correct) group.correct += 1;
+      const dueAt = Date.parse(event.fsrsDueAt || "");
+      const answeredAt = Number(event.at) || 0;
+      if (Number.isFinite(dueAt) && answeredAt > 0 && dueAt >= answeredAt) {
+        group.fsrsIntervalDaysTotal += (dueAt - answeredAt) / 86400000;
+        group.fsrsIntervalCount += 1;
+      }
       retentionGroups.set(key, group);
     }
     const retentionRows = [...retentionGroups.values()]
@@ -632,7 +639,12 @@
           "adaptive-mcq-he-ar": "اختبار أمريكي · عبري إلى عربي",
           "adaptive-mcq-ar-he": "اختبار أمريكي · عربي إلى عبري"
         })[group.mode] || group.mode;
-        return `<tr><td>${esc(modeLabel)}</td><td>${esc(retentionLabels[group.retentionBand])}</td><td>${group.attempts}</td><td>${group.correct}</td><td>${Math.round(group.correct / Math.max(1, group.attempts) * 100)}%</td></tr>`;
+        const averageDays = group.fsrsIntervalCount
+          ? group.fsrsIntervalDaysTotal / group.fsrsIntervalCount : null;
+        const averageInterval = averageDays === null ? "غير متاح"
+          : averageDays < 1 ? Math.max(1, Math.round(averageDays * 1440)) + " دقيقة"
+            : averageDays.toFixed(1) + " يوم";
+        return `<tr><td>${esc(modeLabel)}</td><td>${esc(retentionLabels[group.retentionBand])}</td><td>${group.attempts}</td><td>${group.correct}</td><td>${Math.round(group.correct / Math.max(1, group.attempts) * 100)}%</td><td>${averageInterval}</td></tr>`;
       }).join("");
     const answerGroups = new Map();
     for (const event of answerEvents) {
@@ -697,8 +709,8 @@
       </section>
       <section class="panel-card adaptive-retention-analytics" style="margin-bottom:16px" dir="rtl">
         <div class="panel-heading"><div><h2>مدة التذكّر المبلّغ عنها</h2><p>تقرير اختياري من المستخدم، مفصول حسب طريقة الإجابة والاتجاه. لا يستبدل قياس FSRS-7 الفعلي.</p></div><span class="badge badge-neutral">${[...retentionGroups.values()].reduce((sum, item) => sum + item.attempts, 0)} تقريرًا</span></div>
-        <div class="table-wrap"><table class="data-table"><thead><tr><th>طريقة الإجابة</th><th>المدة التي أبلغ عنها المستخدم</th><th>الإجابات</th><th>صحيحة</th><th>الدقة</th></tr></thead><tbody>${retentionRows || '<tr><td colspan="5">لم تُسجّل تقارير مدة تذكّر بعد. هذا الحقل اختياري ويمكن تجاوزه في كل سؤال.</td></tr>'}</tbody></table></div>
-        <p class="helper-note" style="margin-top:10px">هذه المدة تقدير ذاتي يضيف سياقًا إلى سجل المراجعة؛ مواعيد المراجعة نفسها يحسبها FSRS-7 من تاريخ المراجعة وتقييم Again / Hard / Good / Easy.</p>
+        <div class="table-wrap"><table class="data-table"><thead><tr><th>طريقة الإجابة</th><th>المدة التي أبلغ عنها المستخدم</th><th>الإجابات</th><th>صحيحة</th><th>الدقة</th><th>متوسط موعد FSRS-7 التالي</th></tr></thead><tbody>${retentionRows || '<tr><td colspan="6">لم تُسجّل تقارير مدة تذكّر بعد. هذا الحقل اختياري ويمكن تجاوزه في كل سؤال.</td></tr>'}</tbody></table></div>
+        <p class="helper-note" style="margin-top:10px">المدة المبلّغ عنها تقدير ذاتي، والعمود الأخير يعرض متوسط الفاصل الذي جدوله FSRS-7 فعليًا. لا تُغيّر الإجابة الاختيارية الموعد؛ التقييم والتاريخ هما ما يحددان الجدولة.</p>
       </section>
       <div class="analytics-grid">
         <section class="panel-card"><div class="panel-heading"><div><h2>دقة آخر الجلسات</h2><p>آخر 7 جلسات محفوظة، من جميع أوضاع التدريب</p></div><span class="badge badge-gold">TREND</span></div>
