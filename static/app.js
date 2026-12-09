@@ -855,9 +855,11 @@
       next.lastAnswerAt = now;
     }
     if (fsrsState) {
-      // A forgotten/guessed answer must revoke mastery even if the option was correct.
-      next.mastered = requestedRating !== "again" &&
-        fsrsState.card.reps >= 3 && fsrsState.card.scheduledDays >= 6;
+      // Mastery is directional: forgetting one translation must not erase
+      // a separately mastered reverse-direction card.
+      next.mastered = Object.values(next.fsrs || {}).some(item =>
+        item?.card?.state === 2 && item.card.reps >= 3 && item.card.scheduledDays >= 6
+      );
     }
     state.progress[wordId] = next;
 
