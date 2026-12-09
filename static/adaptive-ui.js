@@ -374,9 +374,11 @@
         toast("لا تتوفر كلمات كافية لإنشاء أربعة خيارات غير ملتبسة. أضف كلمات أخرى إلى مكتبتك قبل بدء الاختبار.", true);
         return;
       }
-      state = Engine.startSession(state, pool, direction, Math.random, scheduleFor, {
-        mode: isMultipleChoice ? "multiple-choice" : "recall", questionLimit: 10
-      });
+      state = isMultipleChoice
+        ? Engine.startSession(state, pool, direction, Math.random, scheduleFor, {
+            mode: "multiple-choice", questionLimit: 10
+          })
+        : Engine.startSession(state, words, direction, Math.random, scheduleFor);
       if (!save()) return;
       openMode();
       renderSession();
