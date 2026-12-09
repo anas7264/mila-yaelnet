@@ -474,7 +474,8 @@
   function rateAdaptiveAnswer(rating) {
     const session = state.session;
     const result = session?.lastResult;
-    if (!session || !session.answered || session.paused || !result || result.ratingSubmitted) return;
+    if (!session || !session.answered || session.paused || !result ||
+        !result.retentionConfirmed || result.ratingSubmitted) return;
     const allowed = ["again", "hard", "good", "easy"];
     if (!allowed.includes(rating) || (!result.correct && rating !== "again")) return;
     const q = Engine.currentQuestion(state, words);
