@@ -235,17 +235,53 @@ try {
   responsivePage.on("dialog", dialog => dialog.accept());
   await responsivePage.locator("#adaptiveNavButton").click();
   await responsivePage.locator("#appView .adaptive-page").waitFor();
-  await responsivePage.locator('#appView [data-adaptive-mode="multiple-choice"][data-adaptive-start="he-ar"]').click();
-  await responsivePage.locator("#appView .adaptive-choice").nth(0).click();
-  await responsivePage.locator("#appView .adaptive-retention-field").waitFor();
-  assert.equal(await responsivePage.locator("#appView .adaptive-feedback").count(), 0);
-  for (const viewport of [
+  const adaptiveViewports = [
     { width: 360, height: 800 },
     { width: 390, height: 844 },
     { width: 768, height: 1024 },
     { width: 1366, height: 900 },
     { width: 1920, height: 1080 }
-  ]) {
+  ];
+  for (const viewport of adaptiveViewports) {
+    await responsivePage.setViewportSize(viewport);
+    const homeLayout = await responsivePage.evaluate(() => {
+      const rect = element => {
+        const r = element.getBoundingClientRect();
+        return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      };
+      const overlaps = selector => {
+        const nodes = [...document.querySelectorAll(selector)].filter(node => {
+          const r = node.getBoundingClientRect();
+          return r.width > 0 && r.height > 0;
+        });
+        for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+          const a = rect(nodes[i]), b = rect(nodes[j]);
+          if (a.left < b.right - 1 && a.right > b.left + 1 &&
+              a.top < b.bottom - 1 && a.bottom > b.top + 1) return true;
+        }
+        return false;
+      };
+      return {
+        viewport: document.documentElement.clientWidth,
+        document: document.documentElement.scrollWidth,
+        body: document.body.scrollWidth,
+        cards: overlaps(".adaptive-direction-card"),
+        headings: overlaps(".adaptive-mode-heading > div, .adaptive-mode-heading > .adaptive-mode-tag"),
+        pageHeader: overlaps(".adaptive-heading > div, .adaptive-heading > .adaptive-button"),
+        footer: overlaps(".adaptive-footer-note > span")
+      };
+    });
+    assert.ok(homeLayout.document <= homeLayout.viewport + 1 && homeLayout.body <= homeLayout.viewport + 1,
+      "adaptive home overflow at " + viewport.width + "px: " + JSON.stringify(homeLayout));
+    for (const key of ["cards", "headings", "pageHeader", "footer"]) {
+      assert.equal(homeLayout[key], false, "adaptive home " + key + " overlap at " + viewport.width + "px");
+    }
+  }
+  await responsivePage.locator('#appView [data-adaptive-mode="multiple-choice"][data-adaptive-start="he-ar"]').click();
+  await responsivePage.locator("#appView .adaptive-choice").nth(0).click();
+  await responsivePage.locator("#appView .adaptive-retention-field").waitFor();
+  assert.equal(await responsivePage.locator("#appView .adaptive-feedback").count(), 0);
+  for (const viewport of adaptiveViewports) {
     await responsivePage.setViewportSize(viewport);
     await responsivePage.locator("#appView .page-title").waitFor();
     const dimensions = await responsivePage.evaluate(() => {
