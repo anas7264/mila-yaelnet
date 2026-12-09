@@ -2,6 +2,7 @@
   "use strict";
   if (window.MILA_ADAPTIVE_ENABLED === false) return;
   const Engine = window.MilaAdaptiveEngine;
+  const Quiz = window.VocabularyQuizEngine;
   if (!Engine) return;
   const STORAGE_KEY = "mila-yaelnet-adaptive-v1";
   const $ = (id) => document.getElementById(id);
@@ -122,114 +123,234 @@
     const button = navButton();
     if (button) {
       const hasSession = Boolean(state.session);
-      button.querySelector("span:nth-child(2)").textContent = hasSession ? "استكمال التدريب" : "التدريب التكيفي";
+      button.querySelector("span:nth-child(2)").textContent = hasSession
+        ? (state.session.mode === "multiple-choice" ? "استكمال الاختبار" : "استكمال التدريب")
+        : "التدريب التكيفي";
     }
+  }
+
+  function seededRandom(seed) {
+    let value = 2166136261;
+    for (const character of String(seed)) {
+      value ^= character.charCodeAt(0);
+      value = Math.imul(value, 16777619);
+    }
+    return function nextRandom() {
+      let t = value += 0x6D2B79F5;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function buildMultipleChoiceQuestion(question) {
+    if (!Quiz?.buildQuestion || !question?.word) return null;
+    return Quiz.buildQuestion(question.word, words, {
+      mode: question.direction, optionCount: 4, random: seededRandom(question.questionId)
+    });
+  }
+
+  function getMultipleChoicePool(direction) {
+    if (!Quiz?.buildQuestion || !Quiz?.normalizeText) return [];
+    return words.filter(word => {
+      const candidate = Quiz.buildQuestion(word, words, {
+        mode: direction, optionCount: 4, random: seededRandom("eligibility:" + direction + ":" + word.id)
+      });
+      if (!candidate || candidate.choices.length !== 4) return false;
+      const labels = candidate.choices.map(choice => Quiz.normalizeText(choice.text));
+      return labels.every(Boolean) && new Set(labels).size === 4;
+    });
   }
 
   function renderHome() {
     const heAr = cardStats("he-ar"), arHe = cardStats("ar-he");
+    const canStartQuiz = Boolean(words.length >= 4 && Quiz?.buildQuestion && Quiz?.gradeAnswer);
+    const resumeTitle = state.session?.mode === "multiple-choice" ? "جلسة اختبار محفوظة" : "جلسة تدريب محفوظة";
+    const resumeAction = state.session?.mode === "multiple-choice" ? "استكمال الاختبار" : "استكمال الجلسة";
     const resume = state.session ? `
       <section class="adaptive-resume">
-        <div><span class="adaptive-eyebrow">جلسة محفوظة</span><h2>${directionLabel(state.session.direction)}</h2>
-        <p>الدورة ${state.session.cycle} · السؤال ${Math.min(state.session.cursor + 1, state.session.queue.length)} من ${state.session.queue.length} في الدورة</p></div>
-        <button class="adaptive-button adaptive-primary" data-adaptive-action="resume">استكمال الجلسة</button>
+        <div><span class="adaptive-eyebrow">${resumeTitle}</span><h2>${directionLabel(state.session.direction)}</h2>
+        <p>${state.session.mode === "multiple-choice"
+          ? (state.session.completed ? "اكتمل الاختبار · النتيجة محفوظة محليًا حتى إنهائه." : "السؤال " + Math.min(state.session.cursor + 1, state.session.questionLimit) + " من " + state.session.questionLimit)
+          : "الدورة " + state.session.cycle + " · السؤال " + Math.min(state.session.cursor + 1, state.session.queue.length) + " من " + state.session.queue.length + " في الدورة"}</p></div>
+        <button class="adaptive-button adaptive-primary" data-adaptive-action="resume">${resumeAction}</button>
       </section>` : "";
     $("appView").innerHTML = `
       <section class="adaptive-page" dir="rtl">
         <header class="adaptive-heading">
-          <div><div class="adaptive-eyebrow">MILA · ADAPTIVE RECALL</div><h1>التدريب التكيفي</h1>
-          <p>استدعاء نشط مستمر. الكلمات التي تخطئ فيها تعود بعد فاصل قصير، والكلمات التي تتقنها تقلّ مراجعتها.</p></div>
+          <div><div class="adaptive-eyebrow">MILA · ADAPTIVE LEARNING</div><h1>التدريب التكيفي</h1>
+          <p>اختر طريقة التدريب والاتجاه. يتكيف ترتيب الكلمات مع أدائك وبطاقات المراجعة المستحقة.</p></div>
           <button class="adaptive-button adaptive-quiet" data-adaptive-action="exit">العودة إلى المنصة</button>
         </header>
-        <div class="adaptive-notice"><strong>حالة المكتبة:</strong> ${words.length ? "تظهر هنا المفردات التي تضيفها إلى مكتبتك الشخصية." : "مكتبة المفردات فارغة حاليًا بعد إعادة الضبط. أضف كلمات جديدة إلى المكتبة قبل بدء التدريب."}</div>
+        <div class="adaptive-notice"><strong>حالة المكتبة:</strong> ${words.length
+          ? "المفردات المتاحة: " + words.length + " كلمة. تُستخدم الكلمات الرسمية وكلماتك الشخصية المؤهلة."
+          : "مكتبة المفردات فارغة حاليًا. أضف كلمات إلى مكتبتك قبل بدء التدريب."}</div>
         ${resume}
-        <div class="adaptive-direction-grid">
-          <button class="adaptive-direction-card" data-adaptive-start="he-ar" ${words.length ? "" : "disabled aria-disabled=\"true\""}>
-            <span class="adaptive-card-label">ACTIVE RECALL · 01</span><strong>عبري ← عربي</strong>
-            <small>اكتب المعنى العربي من الذاكرة</small>
-            <span class="adaptive-card-stat">${heAr.practiced} كلمة جُرّبت · ${heAr.attempts} محاولة</span>
-          </button>
-          <button class="adaptive-direction-card" data-adaptive-start="ar-he" ${words.length ? "" : "disabled aria-disabled=\"true\""}>
-            <span class="adaptive-card-label">ACTIVE RECALL · 02</span><strong>عربي ← عبري</strong>
-            <small>اكتب الكلمة العبرية من الذاكرة</small>
-            <span class="adaptive-card-stat">${arHe.practiced} كلمة جُرّبت · ${arHe.attempts} محاولة</span>
-          </button>
-        </div>
-        <div class="adaptive-footer-note"><span>✓ حفظ تلقائي بعد كل إجابة</span><span>✓ سجل مستقل لكل اتجاه</span><span>✓ لا يوجد حد ثابت للأسئلة</span></div>
+        <section class="adaptive-mode-section">
+          <div class="adaptive-mode-heading"><div><span class="adaptive-card-label">MODE 01</span><h2>الاستدعاء النشط</h2><p>اكتب الترجمة من الذاكرة دون رؤية خيارات.</p></div><span class="adaptive-mode-tag">كتابة مباشرة</span></div>
+          <div class="adaptive-direction-grid">
+            <button class="adaptive-direction-card" data-adaptive-start="he-ar" data-adaptive-mode="recall" ${words.length ? "" : "disabled aria-disabled=\"true\""}>
+              <span class="adaptive-card-label">HEBREW → ARABIC</span><strong>العبرية إلى العربية</strong>
+              <small>اعرض الكلمة العبرية واكتب معناها بالعربية.</small>
+              <span class="adaptive-card-stat">${heAr.practiced} كلمة جُرّبت · ${heAr.attempts} محاولة في هذا الاتجاه</span>
+            </button>
+            <button class="adaptive-direction-card" data-adaptive-start="ar-he" data-adaptive-mode="recall" ${words.length ? "" : "disabled aria-disabled=\"true\""}>
+              <span class="adaptive-card-label">ARABIC → HEBREW</span><strong>العربية إلى العبرية</strong>
+              <small>اعرض المعنى العربي واكتب الكلمة العبرية.</small>
+              <span class="adaptive-card-stat">${arHe.practiced} كلمة جُرّبت · ${arHe.attempts} محاولة في هذا الاتجاه</span>
+            </button>
+          </div>
+        </section>
+        <section class="adaptive-mode-section adaptive-mcq-section">
+          <div class="adaptive-mode-heading"><div><span class="adaptive-card-label">MODE 02</span><h2>اختبار أمريكي</h2><p>10 أسئلة قصيرة؛ أربعة بدائل لكل سؤال، مع تصحيح فوري ونتيجة نهائية.</p></div><span class="adaptive-mode-tag">4 اختيارات</span></div>
+          <div class="adaptive-direction-grid">
+            <button class="adaptive-direction-card adaptive-mcq-card" data-adaptive-start="he-ar" data-adaptive-mode="multiple-choice" ${canStartQuiz ? "" : "disabled aria-disabled=\"true\""}>
+              <span class="adaptive-card-label">MULTIPLE CHOICE · 01</span><strong>العبرية إلى العربية</strong>
+              <small>اختر المعنى العربي الصحيح للكلمة العبرية من أربعة بدائل.</small>
+              <span class="adaptive-card-stat">ترتيب تكيفي · ${heAr.practiced} كلمة سابقة في هذا الاتجاه</span>
+            </button>
+            <button class="adaptive-direction-card adaptive-mcq-card" data-adaptive-start="ar-he" data-adaptive-mode="multiple-choice" ${canStartQuiz ? "" : "disabled aria-disabled=\"true\""}>
+              <span class="adaptive-card-label">MULTIPLE CHOICE · 02</span><strong>العربية إلى العبرية</strong>
+              <small>اختر الكلمة العبرية الصحيحة للمعنى العربي من أربعة بدائل.</small>
+              <span class="adaptive-card-stat">ترتيب تكيفي · ${arHe.practiced} كلمة سابقة في هذا الاتجاه</span>
+            </button>
+          </div>
+        </section>
+        <div class="adaptive-footer-note"><span>✓ حفظ تلقائي بعد كل إجابة</span><span>✓ سجل مستقل لكل اتجاه</span><span>✓ ترتيب الاختبار وفق الأولوية والمراجعات المستحقة</span></div>
       </section>`;
     if (typeof Event !== "undefined") window.dispatchEvent(new Event("mila:learning-session-change"));
+  }
+
+  function renderMultipleChoiceCompletion() {
+    const session = state.session, total = session.attempts;
+    const accuracy = total ? Math.round(session.correct / total * 100) : 0;
+    const wrongRows = session.results.filter(result => !result.correct).map(result => {
+      const word = wordMap.get(result.wordId), selected = wordMap.get(result.selectedWordId);
+      if (!word) return "";
+      return `<div class="adaptive-quiz-wrong-item">
+        <div><strong dir="ltr">${esc(word.he)}</strong><span>${esc(word.ar)}</span></div>
+        <small>إجابتك: ${selected ? esc(session.direction === "he-ar" ? selected.ar : selected.he) : "غير متاحة"}</small>
+      </div>`;
+    }).join("");
+    $("appView").innerHTML = `
+      <section class="adaptive-page adaptive-study" dir="rtl">
+        <header class="adaptive-session-top">
+          <div><div class="adaptive-eyebrow">MULTIPLE CHOICE · ${directionLabel(session.direction)}</div><h1>اكتمل الاختبار</h1></div>
+          <div class="adaptive-session-actions"><button class="adaptive-button adaptive-quiet" data-adaptive-action="exit">الخروج مع حفظ النتيجة</button></div>
+        </header>
+        <section class="adaptive-quiz-result">
+          <div class="adaptive-quiz-score"><strong>${accuracy}%</strong><span>الدقة النهائية</span></div>
+          <div class="adaptive-quiz-metrics">
+            <div><strong>${total}</strong><small>إجمالي الأسئلة</small></div>
+            <div><strong>${session.correct}</strong><small>إجابات صحيحة</small></div>
+            <div><strong>${session.incorrect}</strong><small>إجابات خاطئة</small></div>
+          </div>
+          <h2>${accuracy >= 90 ? "أداء ممتاز" : accuracy >= 70 ? "أداء جيد" : accuracy >= 50 ? "تحتاج إلى مراجعة إضافية" : "لنحوّل الأخطاء إلى خطة تدريب"}</h2>
+          <p>سُجلت إجاباتك في مسار ${directionLabel(session.direction)}. الكلمات التي أخطأت فيها ارتفعت أولويتها في التدريب القادم.</p>
+          <div class="adaptive-quiz-wrong"><h3>مراجعة الإجابات الخاطئة</h3>
+            ${wrongRows || '<p class="adaptive-quiz-no-errors">لا توجد أخطاء في هذا الاختبار.</p>'}
+          </div>
+          <button class="adaptive-button adaptive-primary adaptive-full" data-adaptive-action="end">حفظ النتيجة والعودة إلى التدريب</button>
+        </section>
+      </section>`;
   }
 
   function renderSession() {
     const session = state.session;
     if (!session) return renderHome();
+    if (session.mode === "multiple-choice" && session.completed) return renderMultipleChoiceCompletion();
     const q = Engine.currentQuestion(state, words);
-    if (!q) {
-      state.session = null;
-      save();
-      return renderHome();
-    }
+    if (!q) { state.session = null; save(); return renderHome(); }
+    const isMultipleChoice = session.mode === "multiple-choice";
     const promptField = q.direction === "he-ar" ? "he" : "ar";
     const answerField = q.direction === "he-ar" ? "ar" : "he";
     const promptDir = q.direction === "he-ar" ? "ltr" : "rtl";
     const answerDir = q.direction === "he-ar" ? "rtl" : "ltr";
     const card = Engine.getCard(state, q.wordId, q.direction);
-    const pct = Math.round((session.cursor / Math.max(1, session.queue.length)) * 100);
+    const pct = Math.round(((session.cursor + (session.answered ? 1 : 0)) / Math.max(1, session.queue.length)) * 100);
     const result = session.lastResult;
     const ratingControls = result && !result.ratingSubmitted ? `
       <div class="adaptive-rating-panel" aria-label="قيّم سهولة تذكّر الكلمة">
-        <strong>كيف كان تذكّرك قبل إظهار الإجابة؟</strong>
-        <p>يستخدم FSRS-7 تقييمك لحساب موعد المراجعة التالية. لا تعتمد على التخمين؛ قيّم ما حدث فعلًا.</p>
+        <strong>${isMultipleChoice ? "ما مدى معرفتك بالإجابة قبل رؤية الخيارات؟" : "كيف كان تذكّرك قبل إظهار الإجابة؟"}</strong>
+        <p>${isMultipleChoice ? "قد تصل إلى الإجابة الصحيحة بالتخمين. اختر «كان تخمينًا» إذا لم تكن تعرفها، حتى لا يبالغ FSRS-7 في تقدير إتقانك." : "يستخدم FSRS-7 تقييمك لحساب موعد المراجعة التالية. قيّم ما حدث فعلًا."}</p>
         ${result.correct ? `
           <div class="adaptive-rating-actions">
-            <button class="adaptive-button adaptive-forgot" data-adaptive-rating="again">تذكّرتها بالتخمين</button>
+            <button class="adaptive-button adaptive-forgot" data-adaptive-rating="again">${isMultipleChoice ? "كان تخمينًا" : "تذكّرتها بالتخمين"}</button>
             <button class="adaptive-button adaptive-quiet" data-adaptive-rating="hard">بصعوبة</button>
             <button class="adaptive-button adaptive-primary" data-adaptive-rating="good">بشكل جيد</button>
             <button class="adaptive-button adaptive-quiet" data-adaptive-rating="easy">بسهولة</button>
           </div>` : `
-          <div class="adaptive-rating-actions">
-            <button class="adaptive-button adaptive-forgot" data-adaptive-rating="again">لم أتذكرها — مراجعة قريبة</button>
-          </div>`}
+          <div class="adaptive-rating-actions"><button class="adaptive-button adaptive-forgot" data-adaptive-rating="again">لم أتذكرها — مراجعة قريبة</button></div>`}
       </div>` : result?.ratingSubmitted ? `
         <div class="adaptive-rating-saved" role="status">تم تسجيل تقييمك وجدولة المراجعة بواسطة FSRS-7.</div>` : "";
-    const feedback = session.answered && result ? `
-      <div class="adaptive-feedback ${result.correct ? "is-correct" : "is-wrong"}" role="status" aria-live="polite">
-        <strong>${result.correct ? "إجابة صحيحة" : "ليست مطابقة للإجابة المسجلة"}</strong>
-        <span class="adaptive-answer" dir="${answerDir}">${esc(q.word[answerField])}</span>
-        <small>${result.correct ? "قيّم مدى سهولة استدعائك للكلمة قبل الانتقال." : "لم تُستدعَ الكلمة بصورة صحيحة؛ ستُسجل كـ Again في FSRS-7."}</small>
-      </div>
-      ${ratingControls}
-      ${result.ratingSubmitted ? '<button class="adaptive-button adaptive-primary adaptive-full" data-adaptive-action="next">السؤال التالي <span aria-hidden="true">←</span></button>' : '<p class="adaptive-session-hint">اختر تقييمك أولًا؛ لن ننتقل قبل تحديث بطاقة FSRS-7.</p>'}` : `
-      <form id="adaptiveAnswerForm" class="adaptive-answer-form" autocomplete="off">
-        <label for="adaptiveAnswer">${q.direction === "he-ar" ? "اكتب الترجمة العربية" : "اكتب الكلمة العبرية"}</label>
-        <input id="adaptiveAnswer" name="answer" type="text" dir="${answerDir}" lang="${q.direction === "he-ar" ? "ar" : "he"}" autocapitalize="off" spellcheck="false" required maxlength="240" placeholder="${q.direction === "he-ar" ? "اكتب المعنى بالعربية…" : "اكتب الكلمة بالعبرية…"}">
-        <div class="adaptive-answer-actions">
-          <button class="adaptive-button adaptive-forgot" type="button" data-adaptive-action="forgot" aria-keyshortcuts="Alt+N">
-            نسيت <kbd class="adaptive-shortcut" aria-hidden="true">Alt + N</kbd>
-          </button>
-          <button class="adaptive-button adaptive-primary adaptive-submit" type="submit">تحقّق من الإجابة</button>
+    let feedback;
+    if (isMultipleChoice) {
+      const question = buildMultipleChoiceQuestion(q);
+      if (!question || question.choices.length !== 4) {
+        $("appView").innerHTML = `
+          <section class="adaptive-page" dir="rtl"><div class="adaptive-notice" role="alert">
+            تعذر إنشاء أربعة بدائل غير ملتبسة لهذا السؤال. لم تُحتسب إجابة؛ يمكنك الخروج والعودة إلى التدريب.
+          </div><button class="adaptive-button adaptive-primary" data-adaptive-action="exit">العودة إلى المنصة</button></section>`;
+        return;
+      }
+      const choices = question.choices.map((choice,index) => {
+        const selected = result?.selectedWordId === choice.wordId, correctChoice = choice.wordId === q.wordId;
+        const choiceClass = result ? (correctChoice ? "is-correct" : selected ? "is-wrong" : "is-muted") : "";
+        return `<button type="button" class="adaptive-choice ${choiceClass}" data-adaptive-choice="${esc(choice.wordId)}"
+          ${result || session.paused ? "disabled" : ""} aria-pressed="${selected ? "true" : "false"}">
+          <span class="adaptive-choice-number">${["١","٢","٣","٤"][index]}</span>
+          <span class="adaptive-choice-text" dir="${answerDir}" lang="${q.direction === "he-ar" ? "ar" : "he"}">${esc(choice.text)}</span>
+          ${result && correctChoice ? '<span class="adaptive-choice-mark" aria-label="الإجابة الصحيحة">✓</span>' : ""}
+        </button>`;
+      }).join("");
+      const choiceFeedback = result ? `
+        <div class="adaptive-feedback ${result.correct ? "is-correct" : "is-wrong"}" role="status" aria-live="polite">
+          <strong>${result.correct ? "إجابة صحيحة" : "إجابة غير صحيحة"}</strong>
+          <span class="adaptive-answer" dir="${answerDir}">${esc(q.word[answerField])}</span>
+          <small>${result.correct ? "قد تكون الإجابة بالتخمين؛ قيّم معرفتك الفعلية قبل رؤية البدائل." : "تم تحديد الإجابة الصحيحة أعلاه. رُفعت أولوية هذه الكلمة لتظهر في تدريبك القادم."}</small>
         </div>
-      </form>`;
+        ${ratingControls}
+        ${result.ratingSubmitted ? '<button class="adaptive-button adaptive-primary adaptive-full" data-adaptive-action="next">السؤال التالي <span aria-hidden="true">←</span></button>' : '<p class="adaptive-session-hint">قيّم معرفتك أولًا حتى يُحدّث FSRS-7 بطاقة المراجعة.</p>'}` : "";
+      feedback = `<div class="adaptive-mcq-question">
+        <div class="adaptive-prompt" dir="${promptDir}" lang="${q.direction === "he-ar" ? "he" : "ar"}">${esc(question.prompt)}</div>
+        <p class="adaptive-mcq-instruction">اختر المقابل الصحيح من أربعة خيارات.</p>
+        <div class="adaptive-choice-grid">${choices}</div>
+        ${session.paused ? '<div class="adaptive-paused" role="status">الاختبار متوقف. ستبقى خيارات السؤال وإجاباتك محفوظة.</div>' : choiceFeedback}
+      </div>`;
+    } else {
+      const recallFeedback = session.answered && result ? `
+        <div class="adaptive-feedback ${result.correct ? "is-correct" : "is-wrong"}" role="status" aria-live="polite">
+          <strong>${result.correct ? "إجابة صحيحة" : "ليست مطابقة للإجابة المسجلة"}</strong>
+          <span class="adaptive-answer" dir="${answerDir}">${esc(q.word[answerField])}</span>
+          <small>${result.correct ? "قيّم مدى سهولة استدعائك للكلمة قبل الانتقال." : "لم تُستدعَ الكلمة بصورة صحيحة؛ ستُسجل كـ Again في FSRS-7."}</small>
+        </div>
+        ${ratingControls}
+        ${result.ratingSubmitted ? '<button class="adaptive-button adaptive-primary adaptive-full" data-adaptive-action="next">السؤال التالي <span aria-hidden="true">←</span></button>' : '<p class="adaptive-session-hint">اختر تقييمك أولًا؛ لن ننتقل قبل تحديث بطاقة FSRS-7.</p>'}` : `
+        <form id="adaptiveAnswerForm" class="adaptive-answer-form" autocomplete="off">
+          <label for="adaptiveAnswer">${q.direction === "he-ar" ? "اكتب الترجمة العربية" : "اكتب الكلمة العبرية"}</label>
+          <input id="adaptiveAnswer" name="answer" type="text" dir="${answerDir}" lang="${q.direction === "he-ar" ? "ar" : "he"}" autocapitalize="off" spellcheck="false" required maxlength="240" placeholder="${q.direction === "he-ar" ? "اكتب المعنى بالعربية…" : "اكتب الكلمة بالعبرية…"}">
+          <div class="adaptive-answer-actions"><button class="adaptive-button adaptive-forgot" type="button" data-adaptive-action="forgot" aria-keyshortcuts="Alt+N">نسيت <kbd class="adaptive-shortcut" aria-hidden="true">Alt + N</kbd></button>
+            <button class="adaptive-button adaptive-primary adaptive-submit" type="submit">تحقّق من الإجابة</button></div>
+        </form>`;
+      feedback = session.paused ? '<div class="adaptive-paused" role="status">الجلسة متوقفة. تقدمك محفوظ ويمكنك المتابعة في أي وقت.</div>' : recallFeedback;
+    }
     $("appView").innerHTML = `
-      <section class="adaptive-page adaptive-study" dir="rtl">
-        <header class="adaptive-session-top">
-          <div><div class="adaptive-eyebrow">جلسة استدعاء نشط · ${directionLabel(q.direction)}</div><h1>تذكّر قبل أن تكشف الإجابة</h1></div>
-          <div class="adaptive-session-actions">
-            <button class="adaptive-button adaptive-quiet" data-adaptive-action="pause">${session.paused ? "متابعة" : "إيقاف مؤقت"}</button>
-            <button class="adaptive-button adaptive-quiet" data-adaptive-action="exit">إيقاف والخروج</button><button class="adaptive-button adaptive-quiet" data-adaptive-action="end">إنهاء الجلسة</button>
-          </div>
-        </header>
-        <div class="adaptive-progress"><span>الدورة ${session.cycle}</span><span>السؤال ${q.position} · ${q.totalInCycle}</span><div><i style="width:${pct}%"></i></div></div>
-        <article class="adaptive-question">
+      <section class="adaptive-page adaptive-study" dir="rtl"><header class="adaptive-session-top">
+        <div><div class="adaptive-eyebrow">${isMultipleChoice ? "اختبار أمريكي" : "جلسة استدعاء نشط"} · ${directionLabel(q.direction)}</div>
+          <h1>${isMultipleChoice ? "اختر الإجابة الصحيحة" : "تذكّر قبل أن تكشف الإجابة"}</h1></div>
+        <div class="adaptive-session-actions"><button class="adaptive-button adaptive-quiet" data-adaptive-action="pause">${session.paused ? "متابعة" : "إيقاف مؤقت"}</button>
+          <button class="adaptive-button adaptive-quiet" data-adaptive-action="exit">إيقاف والخروج</button>
+          <button class="adaptive-button adaptive-quiet" data-adaptive-action="end">${isMultipleChoice ? "إنهاء الاختبار" : "إنهاء الجلسة"}</button></div></header>
+        <div class="adaptive-progress"><span>${isMultipleChoice ? "اختبار قصير" : "الدورة " + session.cycle}</span>
+          <span>السؤال ${q.position} · ${isMultipleChoice ? session.questionLimit : q.totalInCycle}</span><div><i style="width:${pct}%"></i></div></div>
+        ${isMultipleChoice ? feedback : `<article class="adaptive-question">
           <span class="adaptive-question-label">${q.word.source === "expanded" ? "مفردة موسّعة" : q.word.source === "extra" ? "كلمة شخصية" : "مفردة من مرحلة"}</span>
           <div class="adaptive-prompt" dir="${promptDir}" lang="${q.direction === "he-ar" ? "he" : "ar"}">${esc(q.word[promptField])}</div>
-          <div class="adaptive-meta"><span>${esc(q.word.category || "مفردات")}</span><span>محاولات هذه الكلمة: ${card.attempts}</span><span>أخطاء: ${card.incorrect}</span></div>
-          ${session.paused ? '<div class="adaptive-paused" role="status">الجلسة متوقفة. تقدمك محفوظ ويمكنك المتابعة في أي وقت.</div>' : feedback}
-        </article>
+          <div class="adaptive-meta"><span>${esc(q.word.category || "مفردات")}</span><span>محاولات هذه الكلمة: ${card.attempts}</span><span>أخطاء: ${card.incorrect}</span></div>${feedback}</article>`}
         <div class="adaptive-session-stats"><span>الإجابات الصحيحة <b>${session.correct}</b></span><span>الأخطاء <b>${session.incorrect}</b></span><span>إجمالي المحاولات <b>${session.attempts}</b></span></div>
-        <p class="adaptive-session-hint">لا تُحتسب المحاولة مرتين. تُحفظ الإجابة والطابور محليًا على هذا الجهاز.</p>
+        <p class="adaptive-session-hint">${isMultipleChoice ? "كل سؤال يُحتسب مرة واحدة. تُحفظ الجلسة محليًا، وتُحدّث أولوية الكلمة وبطاقة FSRS-7 بعد التقييم." : "لا تُحتسب المحاولة مرتين. تُحفظ الإجابة والطابور محليًا على هذا الجهاز."}</p>
       </section>`;
-    if (!session.answered && !session.paused) $("adaptiveAnswer")?.focus({ preventScroll: true });
+    if (!isMultipleChoice && !session.answered && !session.paused) $("adaptiveAnswer")?.focus({ preventScroll: true });
     if (typeof Event !== "undefined") window.dispatchEvent(new Event("mila:learning-session-change"));
   }
 
@@ -242,20 +363,31 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  function start(direction) {
+  function start(direction, mode = "recall") {
     if (state.session && !window.confirm("بدء جلسة جديدة سيستبدل طابور الجلسة المحفوظة. هل تريد المتابعة؟")) return;
     try {
       refreshVocabulary(false);
       const scheduleFor = (wordId, recallDirection) => window.MilaLearningBridge?.getFSRSCard?.(wordId, recallDirection) || null;
-      state = Engine.startSession(state, words, direction, Math.random, scheduleFor);
+      const isMultipleChoice = mode === "multiple-choice";
+      const pool = isMultipleChoice ? getMultipleChoicePool(direction) : words;
+      if (isMultipleChoice && pool.length < 4) {
+        toast("لا تتوفر كلمات كافية لإنشاء أربعة خيارات غير ملتبسة. أضف كلمات أخرى إلى مكتبتك قبل بدء الاختبار.", true);
+        return;
+      }
+      state = Engine.startSession(state, pool, direction, Math.random, scheduleFor, {
+        mode: isMultipleChoice ? "multiple-choice" : "recall", questionLimit: 10
+      });
       if (!save()) return;
       openMode();
       renderSession();
+      if (isMultipleChoice && state.session?.questionLimit < 10) {
+        toast("تم إنشاء اختبار من " + state.session.questionLimit + " أسئلة؛ هذا هو العدد المتاح حاليًا بأربعة خيارات غير ملتبسة.");
+      }
     } catch (error) { window.MilaErrorMonitor?.captureException?.(error,{area:"adaptive",action:"start-session"}); toast(error.message || "تعذر بدء الجلسة.", true); }
   }
 
   function submitAdaptiveAnswer(answer) {
-    if (!state.session || state.session.answered || state.session.paused) return;
+    if (!state.session || state.session.mode !== "recall" || state.session.answered || state.session.paused) return;
     const q = Engine.currentQuestion(state, words);
     if (!q) {
       toast("تعذر تحديد السؤال الحالي. أعد تحميل الصفحة لاستعادة الجلسة.", true);
@@ -272,6 +404,25 @@
       state = previous;
       return;
     }
+    renderSession();
+  }
+
+  function submitAdaptiveChoice(selectedWordId) {
+    if (!state.session || state.session.mode !== "multiple-choice" || state.session.answered || state.session.paused) return;
+    const current = Engine.currentQuestion(state, words);
+    if (!current) { toast("تعذر تحديد السؤال الحالي. لم تُسجل إجابة.", true); return; }
+    const question = buildMultipleChoiceQuestion(current);
+    const graded = Quiz?.gradeAnswer?.(question, selectedWordId);
+    if (!question || question.choices.length !== 4 || !graded?.selectedWordId) {
+      toast("الخيار المحدد غير صالح لهذا السؤال. لم تُسجل إجابة.", true);
+      return;
+    }
+    const result = Engine.submitChoiceAnswer(state, words, selectedWordId, {
+      questionId: current.questionId, choiceIds: question.choices.map(choice => choice.wordId)
+    });
+    if (!result.accepted) { toast("تم تجاهل الاختيار المكرر أو غير الصالح.", true); return; }
+    const previous = state; state = result.state;
+    if (!save()) { state = previous; return; }
     renderSession();
   }
 
@@ -299,6 +450,7 @@
         correct: result.correct,
         rating,
         direction: q.direction,
+        format: session.mode === "multiple-choice" ? "multiple-choice" : "recall",
         at: result.at,
         sessionId: session.id
       });
@@ -395,7 +547,10 @@
         finishedAt: Date.now(),
         total: session.attempts,
         correct: session.correct,
-        wrongWordIds
+        wrongWordIds,
+        format: session.mode === "multiple-choice" ? "multiple-choice" : "recall",
+        completed: session.mode !== "multiple-choice" || Boolean(session.completed),
+        questionLimit: session.questionLimit || null
       }) : { accepted: true, skipped: true };
       if (!saved?.accepted) {
         toast("تعذر تسجيل ملخص الجلسة في سجل المنصة الرئيسية. لم يتم إنهاء الجلسة؛ حاول مجددًا.", true);
@@ -429,10 +584,21 @@
       }
       return;
     }
+    const choiceButton = origin?.closest("[data-adaptive-choice]");
+    if (choiceButton) {
+      event.preventDefault();
+      try { submitAdaptiveChoice(choiceButton.getAttribute("data-adaptive-choice")); }
+      catch (error) {
+        console.error("Adaptive multiple-choice submission failed:", error);
+        window.MilaErrorMonitor?.captureException?.(error, { area: "adaptive", action: "multiple-choice-answer" });
+        toast("تعذر تسجيل الاختيار: " + (error?.message || "خطأ غير متوقع"), true);
+      }
+      return;
+    }
     const startButton = origin?.closest("[data-adaptive-start]");
     if (startButton) {
       event.preventDefault();
-      start(startButton.getAttribute("data-adaptive-start"));
+      start(startButton.getAttribute("data-adaptive-start"), startButton.getAttribute("data-adaptive-mode") || "recall");
       return;
     }
     const ratingButton = origin?.closest("[data-adaptive-rating]");
@@ -462,7 +628,7 @@
     const isForgotShortcut = event.altKey && !event.ctrlKey && !event.metaKey &&
       !event.shiftKey && event.code === "KeyN";
     const adaptiveViewActive = Boolean($("appView")?.querySelector?.(".adaptive-study"));
-    if (!isForgotShortcut || !adaptiveViewActive || !state.session ||
+    if (!isForgotShortcut || !adaptiveViewActive || !state.session || state.session.mode !== "recall" ||
         state.session.paused || state.session.answered) return;
     event.preventDefault();
     event.stopPropagation();
