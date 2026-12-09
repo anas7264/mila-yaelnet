@@ -104,3 +104,12 @@ test("adaptive page exposes both MCQ directions and the analytics format",()=>{
   assert.match(app,/adaptive-mcq-he-ar/);
   assert.match(app,/adaptive-mcq-ar-he/);
 });
+
+test("prior adaptive failures rank the word earlier when due dates are equal",()=>{
+  const state=Engine.createState();
+  state.progress.w7={heToAr:{priority:12,failures:3},arToHe:{}};
+  const session=Engine.startSession(state,words,"he-ar",fixedRandom,()=>null,{
+    mode:"multiple-choice",questionLimit:10
+  });
+  assert.equal(session.session.queue[0],"w7");
+});
