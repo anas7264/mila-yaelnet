@@ -178,10 +178,12 @@ function replayMainProgress(baseProgress, events, reviewFSRS, wordId) {
         mistakes: safeNumber(progress.mistakes) + (event.correct ? 0 : 1),
         consecutiveCorrect: event.correct && rating !== "again"
           ? safeNumber(progress.consecutiveCorrect) + 1 : 0,
-        mastered: rating === "again" ? false : Boolean(progress.mastered),
         lastAnswerAt: at
       };
     }
+    progress.mastered = Object.values(fsrs).some(item =>
+      item?.card?.state === 2 && safeNumber(item.card.reps) >= 3 && safeNumber(item.card.scheduledDays) >= 6
+    );
   }
   progress.fsrs = fsrs;
   return progress;
