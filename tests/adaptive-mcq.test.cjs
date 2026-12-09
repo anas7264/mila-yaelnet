@@ -63,8 +63,10 @@ test("MCQ scoring updates only its translation direction",()=>{
   assert.equal(result.correct,true);
   assert.equal(Engine.getCard(result.state,current.wordId,"he-ar").correct,1);
   assert.equal(Engine.getCard(result.state,current.wordId,"ar-he").attempts,0);
-  result.state.session.lastResult.ratingSubmitted=true;
-  assert.equal(Engine.advance(result.state,words).advanced,true);
+  const rated=Engine.applyMultipleChoiceRating(result.state,"good");
+  assert.equal(rated.accepted,true);
+  assert.equal(Engine.getCard(rated.state,current.wordId,"he-ar").consecutiveCorrect,1);
+  assert.equal(Engine.advance(rated.state,words).advanced,true);
 });
 
 test("the tenth MCQ answer completes the test without starting another cycle",()=>{
@@ -74,7 +76,9 @@ test("the tenth MCQ answer completes the test without starting another cycle",()
     const result=Engine.submitChoiceAnswer(state,words,current.wordId,{questionId:current.questionId,choiceIds:question.choices.map(c=>c.wordId),now:3000+i});
     assert.equal(result.accepted,true);
     state=result.state;
-    state.session.lastResult.ratingSubmitted=true;
+    const rated=Engine.applyMultipleChoiceRating(state,"good");
+    assert.equal(rated.accepted,true);
+    state=rated.state;
     const advanced=Engine.advance(state,words,fixedRandom);
     state=advanced.state;
     if(i<9){assert.equal(advanced.advanced,true);assert.equal(state.session.completed,false);}
@@ -112,4 +116,24 @@ test("prior adaptive failures rank the word earlier when due dates are equal",()
     mode:"multiple-choice",questionLimit:10
   });
   assert.equal(session.session.queue[0],"w7");
+});
+
+test("a correct option marked as a guess keeps the adaptive word high priority",()=>{
+  const state=Engine.startSession(Engine.createState(),words,"he-ar",fixedRandom,null,{mode:"multiple-choice",questionLimit:10});
+  const {current,question}=makeQuestion(state);
+  const submitted=Engine.submitChoiceAnswer(state,words,current.wordId,{
+    questionId:current.questionId,choiceIds:question.choices.map(c=>c.wordId),now:5000
+  });
+  assert.equal(submitted.correct,true);
+  const before=Engine.getCard(submitted.state,current.wordId,"he-ar");
+  assert.equal(before.priority,0);
+  assert.equal(before.consecutiveCorrect,0);
+  const rated=Engine.applyMultipleChoiceRating(submitted.state,"again");
+  assert.equal(rated.accepted,true);
+  const after=Engine.getCard(rated.state,current.wordId,"he-ar");
+  assert.equal(after.priority,3);
+  assert.equal(after.consecutiveCorrect,0);
+  assert.equal(after.failures,1);
+  assert.equal(rated.state.session.lastResult.rating,"again");
+  assert.equal(Engine.applyMultipleChoiceRating(rated.state,"good").accepted,false);
 });
