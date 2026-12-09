@@ -847,8 +847,11 @@ test("optional retention report is validated, persisted through reload, and can 
   const question = Engine.currentQuestion(initial, pool);
   const answered = Engine.submitAnswer(initial, pool, "ar-word-1", { questionId: question.questionId, now: 1000 });
   assert.equal(answered.accepted, true);
+  assert.equal(answered.state.session.lastResult.retentionConfirmed, false);
+  assert.equal(Engine.applySelfRating(answered.state, "good").accepted, false);
   assert.equal(Engine.setRetentionBand(answered.state, "4-7-days").accepted, true);
   const selected = Engine.setRetentionBand(answered.state, "4-7-days").state;
+  assert.equal(selected.session.lastResult.retentionConfirmed, true);
   assert.equal(selected.session.lastResult.retentionBand, "4-7-days");
   assert.equal(selected.session.results[0].retentionBand, "4-7-days");
   const restored = Engine.normalizeState(JSON.parse(JSON.stringify(selected)));
