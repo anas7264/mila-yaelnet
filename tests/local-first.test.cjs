@@ -14,7 +14,7 @@ test("app entrypoint loads the automatic sync runtime", () => {
   assert.match(html, /static\/storage\.js/);
   assert.match(html, /MilaFSRSReady/);
   assert.match(html, /ts-fsrs@6\.0\.1/);
-  assert.match(html, /static\/adaptive-ui\.js\?v=3/);
+  assert.match(html, /static\/adaptive-ui\.js\?v=4/);
   assert.match(html, /static\/word-index\.js\?v=1/);
 });
 
