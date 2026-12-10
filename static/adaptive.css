@@ -347,3 +347,18 @@
   color: var(--ink,#172338);
   box-shadow: inset 0 0 0 1px var(--gold,#c99448);
 }
+
+
+/* Keep vowel/diacritic marks attached and unclipped in both study directions. */
+.adaptive-prompt[lang="he"],.adaptive-answer[lang="he"],.adaptive-choice-text[lang="he"]{
+  font-family:"Noto Sans Hebrew","Heebo",sans-serif;
+  font-feature-settings:"mark" 1,"mkmk" 1;
+  line-height:1.95;
+  unicode-bidi:isolate;
+}
+.adaptive-prompt[lang="ar"],.adaptive-answer[lang="ar"],.adaptive-choice-text[lang="ar"]{
+  font-family:"IBM Plex Sans Arabic",sans-serif;
+  font-feature-settings:"mark" 1,"mkmk" 1;
+  line-height:2;
+  unicode-bidi:isolate;
+}

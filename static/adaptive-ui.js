@@ -331,7 +331,7 @@
       const choiceFeedback = result ? result.retentionConfirmed ? `
         <div class="adaptive-feedback ${result.correct ? "is-correct" : "is-wrong"}" role="status" aria-live="polite">
           <strong>${result.correct ? "إجابة صحيحة" : "إجابة غير صحيحة"}</strong>
-          <span class="adaptive-answer" dir="${answerDir}">${esc(q.word[answerField])}</span>
+          <span class="adaptive-answer" dir="${answerDir}" lang="${q.direction === "he-ar" ? "ar" : "he"}">${esc(q.word[answerField])}</span>
           <small>${result.correct ? "قد تكون الإجابة بالتخمين؛ قيّم معرفتك الفعلية قبل رؤية البدائل." : "تم تحديد الإجابة الصحيحة أعلاه. رُفعت أولوية هذه الكلمة لتظهر في تدريبك القادم."}</small>
         </div>
         ${ratingControls}
@@ -347,7 +347,7 @@
       const recallFeedback = session.answered && result ? result.retentionConfirmed ? `
         <div class="adaptive-feedback ${result.correct ? "is-correct" : "is-wrong"}" role="status" aria-live="polite">
           <strong>${result.correct ? "إجابة صحيحة" : "ليست مطابقة للإجابة المسجلة"}</strong>
-          <span class="adaptive-answer" dir="${answerDir}">${esc(q.word[answerField])}</span>
+          <span class="adaptive-answer" dir="${answerDir}" lang="${q.direction === "he-ar" ? "ar" : "he"}">${esc(q.word[answerField])}</span>
           <small>${result.correct ? "قيّم مدى سهولة استدعائك للكلمة قبل الانتقال." : "لم تُستدعَ الكلمة بصورة صحيحة؛ ستُسجل كـ Again في FSRS-7."}</small>
         </div>
         ${ratingControls}

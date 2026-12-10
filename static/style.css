@@ -303,3 +303,21 @@ body.focus-mode .app-view{max-width:980px;padding-top:42px}
 .matching-rating-row{margin:14px 0;padding:12px;border:1px solid var(--border,#e4e8ef);border-radius:12px;background:var(--surface-soft,#f8fafc)}
 .matching-rating-row>strong{display:block;margin-bottom:8px;font-size:14px}
 .matching-rating-row .rating-row{margin-top:8px}
+
+
+/* Script-aware vocabulary typography: preserve Hebrew niqqud and Arabic tashkeel. */
+.word-he,.hebrew-chip,.word-example [lang="he"],.question-prompt:not(.arabic){
+  font-family:"Noto Sans Hebrew","Heebo",sans-serif;
+  font-feature-settings:"mark" 1,"mkmk" 1;
+  font-variant-ligatures:normal;
+  line-height:1.95;
+  unicode-bidi:isolate;
+}
+.word-ar,.due-meaning strong,.word-example [lang="ar"],.question-prompt.arabic{
+  font-family:"IBM Plex Sans Arabic",sans-serif;
+  font-feature-settings:"mark" 1,"mkmk" 1;
+  line-height:2;
+  direction:rtl;
+  unicode-bidi:isolate;
+}
+.word-he,.word-ar,.hebrew-chip,.question-prompt{overflow:visible;}
