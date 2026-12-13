@@ -105,7 +105,7 @@ function renderLibraryMarkup(state) {
   }).join("");
   const deleted = state.deleted.map(item => `<div class="mila-expression-deleted-row"><div><strong>${escapeHTML(item.expression.title || "تعبير بلا عنوان")}</strong><small>حُذف ${escapeHTML(item.deletedAt)}</small></div><button type="button" class="button button-secondary button-small" data-action="expression-restore" data-expression-id="${escapeHTML(item.id)}">استعادة</button></div>`).join("");
   return `<section class="mila-expression-library" dir="rtl">
-    <header class="mila-expression-page-head"><div><p class="mila-expression-eyebrow">مكتبة محلية منفصلة</p><h1>مكتبة التعابير</h1><p>أنشئ نصوصك، رتّب فقراتها، وتدرّب على كتابتها من الذاكرة.</p><span class="mila-expression-scope">${escapeHTML(state.scopeLabel)}</span></div>
+    <header class="mila-expression-page-head"><div><p class="mila-expression-eyebrow">مكتبة محلية منفصلة</p><h1>مكتبة التعابير</h1><p>أنشئ نصوصك، رتّب فقراتها، وتدرّب على كتابتها من الذاكرة.</p><span class="mila-expression-scope">${escapeHTML(state.scopeLabel)}</span>${state.syncStatus ? `<small class="mila-expression-sync-status" role="status">${escapeHTML(state.syncStatus)}</small>` : ""}</div>
       <div class="mila-expression-toolbar"><button type="button" class="button button-primary" data-action="expression-new">تعبير جديد</button><button type="button" class="button button-secondary" data-action="expression-export-backup">تصدير نسخة</button><button type="button" class="button button-secondary" data-action="expression-import-backup">استيراد نسخة</button></div>
     </header>
     <input type="file" accept=".json,application/json" data-expression-input="backup-file" aria-label="اختيار نسخة احتياطية" hidden>
@@ -193,6 +193,7 @@ function createExpressionUI(options = {}) {
     library: options.library ?? null,
     identityReady: Boolean(options.library),
     scopeLabel: options.scopeLabel || (options.library ? "محفوظ محليًا" : ""),
+    syncStatus: "",
     loading: false,
     loaded: false,
     error: null,
@@ -713,6 +714,10 @@ function createExpressionUI(options = {}) {
       state.session = null;
       state.pendingProgressIds.clear();
       state.screen = "library";
+      emit();
+    },
+    setSyncStatus(message) {
+      state.syncStatus = String(message || "");
       emit();
     },
     beginCreate() { return openEditor(); },
