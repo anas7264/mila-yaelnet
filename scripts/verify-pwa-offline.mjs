@@ -107,7 +107,8 @@ try {
       runtime: Boolean(await cache.match("https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm")),
       app: Boolean(await cache.match("/static/app.js")),
       catalogue: Boolean(await cache.match("/static/catalog.js?v=2")),
-      expressionSync: Boolean(await cache.match("/static/expression-sync.js?v=2"))
+      expressionSync: Boolean(await cache.match("/static/expression-sync.js?v=2")),
+      expressionParser: Boolean(await cache.match("/static/expression-parser.mjs"))
     };
   });
 
@@ -119,6 +120,7 @@ try {
   assert.equal(registration.app, true, "application entry point must be cached");
   assert.equal(registration.catalogue, true, "the full 1,400-word catalogue must be cached");
   assert.equal(registration.expressionSync, true, "expression sync runtime must be cached");
+  assert.equal(registration.expressionParser, true, "expression parser must be cached for offline library use");
 
   await context.setOffline(true);
   const offlinePage = await context.newPage();
@@ -131,12 +133,13 @@ try {
   );
 
   const offlineChecks = await offlinePage.evaluate(async () => {
-    const [appResponse, catalogueResponse, adapterResponse, runtimeResponse, expressionSyncResponse] = await Promise.all([
+    const [appResponse, catalogueResponse, adapterResponse, runtimeResponse, expressionSyncResponse, expressionParserResponse] = await Promise.all([
       fetch("/static/app.js", { cache: "no-store" }),
       fetch("/static/catalog.js?v=2", { cache: "no-store" }),
       fetch("/static/fsrs-engine.mjs?v=4", { cache: "no-store" }),
       fetch("https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm", { cache: "no-store" }),
-      fetch("/static/expression-sync.js?v=2", { cache: "no-store" })
+      fetch("/static/expression-sync.js?v=2", { cache: "no-store" }),
+      fetch("/static/expression-parser.mjs", { cache: "no-store" })
     ]);
     return {
       onlineFlag: navigator.onLine,
@@ -146,6 +149,7 @@ try {
       adapterStatus: adapterResponse.status,
       runtimeStatus: runtimeResponse.status,
       expressionSyncStatus: expressionSyncResponse.status,
+      expressionParserStatus: expressionParserResponse.status,
       heading: document.querySelector("#appView .page-title")?.innerText || "",
       hasFSRS: typeof window.MilaFSRS?.reviewCardState === "function"
     };
@@ -158,6 +162,7 @@ try {
   assert.equal(offlineChecks.adapterStatus, 200);
   assert.equal(offlineChecks.runtimeStatus, 200);
   assert.equal(offlineChecks.expressionSyncStatus, 200, "expression sync runtime must load offline");
+  assert.equal(offlineChecks.expressionParserStatus, 200, "expression parser must load offline");
   assert.ok(offlineChecks.heading.length > 0, "application UI must render offline");
   assert.equal(offlineChecks.hasFSRS, true, "FSRS engine must initialize offline from its pinned cache");
   assert.deepEqual(pageErrors, [], "offline boot must not throw uncaught JavaScript exceptions");
