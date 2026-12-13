@@ -237,7 +237,44 @@ export function createExpressionSync(options = {}) {
     })();
     return running;
   }
-  function stop() { active = false; }
+  let pollHandle = null, realtimeChannel = null;
+  const onRealtimeChange = () => { if (currentUser()) void syncNow(); };
+  function startListeners() {
+    if (typeof client.channel === "function") {
+      try {
+        realtimeChannel = client.channel("mila-expression-" + userId)
+          .on("postgres_changes", {
+            event: "*", schema: "public", table: "expression_templates",
+            filter: "user_id=eq." + userId
+          }, onRealtimeChange)
+          .subscribe();
+      } catch (error) {
+        console.warn("Expression realtime subscription unavailable; periodic sync remains enabled.", error);
+      }
+    }
+    if (typeof globalThis.setInterval === "function") {
+      pollHandle = globalThis.setInterval(() => {
+        if (!currentUser() || globalThis.navigator?.onLine === false ||
+            globalThis.document?.visibilityState === "hidden") return;
+        void syncNow();
+      }, 60000);
+    }
+    globalThis.addEventListener?.("online", onRealtimeChange);
+    globalThis.document?.addEventListener?.("visibilitychange", () => {
+      if (globalThis.document.visibilityState === "visible") onRealtimeChange();
+    });
+  }
+  startListeners();
+  function stop() {
+    active = false;
+    if (pollHandle !== null) globalThis.clearInterval?.(pollHandle);
+    pollHandle = null;
+    globalThis.removeEventListener?.("online", onRealtimeChange);
+    if (realtimeChannel && typeof client.removeChannel === "function") {
+      try { void client.removeChannel(realtimeChannel); } catch {}
+    }
+    realtimeChannel = null;
+  }
   return Object.freeze({ syncNow, stop, userId });
 }
 
