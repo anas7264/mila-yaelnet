@@ -248,3 +248,26 @@ test("prototype-sensitive backup and outbox data fail closed", async () => {
   assert.equal(invalidOutbox.error.code, "corrupt-outbox");
   assert.equal(Object.prototype.polluted, undefined);
 });
+
+
+test("cloud outbox acknowledgement removes only the first matching mutation", async () => {
+  const { service } = makeStorage();
+  await service.initialize();
+  const expression = await makeExpression();
+  await service.createExpression(expression, { expectedRevision: 0 });
+  const before = await service.getPendingMutations();
+  assert.equal(before.ok, true);
+  assert.equal(before.mutations.length, 1);
+  const id = before.mutations[0].id;
+
+  const wrongAck = await service.acknowledgeMutation("52000000-0000-4000-8000-000000000099");
+  assert.equal(wrongAck.ok, false);
+  assert.equal(wrongAck.error.code, "outbox-order-conflict");
+  assert.equal((await service.getPendingMutations()).mutations.length, 1);
+
+  const ack = await service.acknowledgeMutation(id);
+  assert.equal(ack.ok, true);
+  assert.equal(ack.remaining, 0);
+  assert.equal((await service.getPendingMutations()).mutations.length, 0);
+  assert.equal((await service.getExpression(EXPRESSION_ID)).expression.id, EXPRESSION_ID);
+});
