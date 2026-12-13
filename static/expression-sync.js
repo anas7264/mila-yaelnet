@@ -8,6 +8,10 @@ function canonical(value) {
 }
 function same(a, b) { return JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null)); }
 function stateOf(row) { return row ? { document: row.document, deletedAt: row.deleted_at ?? null } : null; }
+function sameExpressionState(a, b) {
+  if (a === null || b === null) return a === b;
+  return same(a.document, b.document) && Boolean(a.deletedAt) === Boolean(b.deletedAt);
+}
 function localMap(library, archive) {
   const map = new Map();
   for (const expression of library.expressions) map.set(expression.id, { document: expression, deletedAt: null });
@@ -153,7 +157,7 @@ export function createExpressionSync(options = {}) {
   }
   function sameMaps(a, b) {
     if (a.size !== b.size) return false;
-    for (const [id, value] of a) if (!b.has(id) || !same(value, b.get(id))) return false;
+    for (const [id, value] of a) if (!b.has(id) || !sameExpressionState(value, b.get(id))) return false;
     return true;
   }
   async function reconcile(remote, meta) {
@@ -173,8 +177,8 @@ export function createExpressionSync(options = {}) {
       const ids = new Set([...localValues.keys(), ...remoteValues.keys(), ...baselineValues.keys()]);
       for (const id of ids) {
         const localValue = localValues.get(id) || null, remoteValue = remoteValues.get(id) || null, baseValue = baselineValues.get(id) || null;
-        const localChanged = !same(localValue, baseValue), remoteChanged = !same(remoteValue, baseValue);
-        if (localChanged && remoteChanged && !same(localValue, remoteValue)) throw Object.assign(new Error("The same expression was edited or deleted differently on two devices. Both copies were preserved."), { code: "expression-conflict", expressionId: id });
+        const localChanged = !sameExpressionState(localValue, baseValue), remoteChanged = !sameExpressionState(remoteValue, baseValue);
+        if (localChanged && remoteChanged && !sameExpressionState(localValue, remoteValue)) throw Object.assign(new Error("The same expression was edited or deleted differently on two devices. Both copies were preserved."), { code: "expression-conflict", expressionId: id });
         if (localChanged && !remoteChanged) throw Object.assign(new Error("A local expression change is missing from the upload queue. Nothing was overwritten."), { code: "expression-conflict", expressionId: id });
         const selected = remoteChanged ? remoteValue : localValue;
         if (selected) merged.set(id, selected);
