@@ -193,10 +193,14 @@ export function createExpressionSync(options = {}) {
       }
     }
     if (!sameMaps(localValues, merged)) {
+      if (typeof options.canApplyRemote === "function" && !options.canApplyRemote()) {
+        return result(false, "deferred-active-expression-session");
+      }
       const latest = [...remote.values()].map(row => row.updated_at).filter(Boolean).sort().at(-1);
       const built = mapToLocal(merged, isoTimestamp(latest) || local.library.updatedAt);
       const applied = await storage.applyRemoteState(built, { expectedRevision: local.revision });
       if (!applied?.ok) throw new Error(applied?.error?.message || "Cloud expressions could not be applied locally.");
+      try { await options.onApplied?.(); } catch (error) { console.warn("Expression UI refresh after cloud sync failed.", error); }
     }
     meta.documents = Object.fromEntries([...remote].map(([id, row]) => [id, stateOf(row)]));
     writeMeta(meta);
