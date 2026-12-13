@@ -45,7 +45,7 @@ export function createExpressionSync(options = {}) {
     return id;
   })();
   const metaKey = META_PREFIX + encodeURIComponent(userId);
-  let active = true, running = null;
+  let active = true, running = null, rerunRequested = false;
   function currentUser() { return active && options.getUserId?.() === userId; }
   function readMeta() {
     try {
@@ -195,29 +195,45 @@ export function createExpressionSync(options = {}) {
     return result(true, "synced", { count: remote.size });
   }
   async function syncNow() {
-    if (running) return running;
+    if (running) { rerunRequested = true; return running; }
     running = (async () => {
       if (!currentUser()) return result(false, "not-authenticated");
       if (globalThis.navigator?.onLine === false) return result(false, "offline");
       onStatus("syncing");
       try {
         const meta = readMeta();
-        let remote = await fetchRemote();
-        const pending = await storage.getPendingMutations();
-        if (!pending?.ok) throw new Error(pending?.error?.message || "Could not read local expression outbox.");
-        for (const mutation of pending.mutations) {
+        for (let attempt = 0; attempt < 1001; attempt += 1) {
           if (!currentUser()) throw new Error("Account changed during expression sync.");
-          remote = await runPlan(mutation, remote, meta);
+          let remote = await fetchRemote();
+          const pending = await storage.getPendingMutations();
+          if (!pending?.ok) throw new Error(pending?.error?.message || "Could not read local expression outbox.");
+          if (pending.mutations.length) {
+            await runPlan(pending.mutations[0], remote, meta);
+            continue;
+          }
+          remote = await fetchRemote();
+          const final = await reconcile(remote, meta);
+          if (!final.ok) {
+            onStatus(final.code, final);
+            return final;
+          }
+          const afterReconcile = await storage.getPendingMutations();
+          if (!afterReconcile?.ok) throw new Error(afterReconcile?.error?.message || "Could not verify the expression outbox.");
+          if (afterReconcile.mutations.length) continue;
+          onStatus(final.code, final);
+          return final;
         }
-        remote = await fetchRemote();
-        const final = await reconcile(remote, meta);
-        onStatus(final.code, final);
-        return final;
+        throw new Error("Expression library changed continuously during sync; retry when editing pauses.");
       } catch (error) {
         const failed = result(false, error.code || "sync-error", { message: error.message, expressionId: error.expressionId || null });
         onStatus(failed.code, failed);
         return failed;
-      } finally { running = null; }
+      } finally {
+        const rerun = rerunRequested;
+        rerunRequested = false;
+        running = null;
+        if (rerun && active) queueMicrotask(() => { void syncNow(); });
+      }
     })();
     return running;
   }
