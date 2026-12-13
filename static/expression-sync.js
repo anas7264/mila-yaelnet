@@ -212,3 +212,5 @@ export function createExpressionSync(options = {}) {
   function stop() { active = false; }
   return Object.freeze({ syncNow, stop, userId });
 }
+
+globalThis.MilaExpressionSync = Object.freeze({ createExpressionSync });
