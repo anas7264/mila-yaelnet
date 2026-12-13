@@ -610,6 +610,33 @@ function createExpressionStorage(options = {}) {
       return run(loaded => makeResultState(loaded.document, loaded.outbox));
     },
 
+    getPendingMutations() {
+      return run(loaded => success({ mutations: clone(loaded.outbox.pending), revision: loaded.document.revision }));
+    },
+
+    acknowledgeMutation(mutationId) {
+      return run((loaded, model) => {
+        if (!model.isUuid(mutationId)) return failure("invalid-id", "Mutation ID must be a UUID v4.");
+        const first = loaded.outbox.pending[0];
+        if (!first || first.id !== mutationId) {
+          return failure("outbox-order-conflict", "Only the first pending expression mutation can be acknowledged.");
+        }
+        const nextOutbox = {
+          schemaVersion: STORAGE_SCHEMA_VERSION,
+          scope: scope.token,
+          revision: loaded.outbox.revision,
+          pending: loaded.outbox.pending.slice(1),
+          archive: loaded.outbox.archive,
+          transaction: null
+        };
+        const checked = validateOutbox(nextOutbox, model, scope.token);
+        if (!checked.ok) return checked;
+        const written = writeRaw(keys.outbox, JSON.stringify(checked.value), "acknowledging a cloud-saved expression mutation");
+        if (!written.ok) return written;
+        return success({ acknowledgedMutationId: mutationId, remaining: checked.value.pending.length });
+      });
+    },
+
     listExpressions() {
       return run(loaded => success({ expressions: clone(loaded.document.library.expressions), revision: loaded.document.revision }));
     },
