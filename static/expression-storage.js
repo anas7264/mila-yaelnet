@@ -583,6 +583,7 @@ function createExpressionStorage(options = {}) {
     const stagedState = { ...checkedOutbox.value, _stagedRaw: stagedRaw };
     const finalized = finalizeTransaction(applied.document, stagedState, transaction, applied.archive);
     if (!finalized.ok) return { ok: false, error: finalized.error, recoveryPending: finalized.recoveryPending ?? true };
+    try { if (typeof options.onMutation === "function") queueMicrotask(() => options.onMutation({ mutationId: mutation.id, operation: mutation.operation })); } catch {}
     return { ok: true, document: applied.document, outbox: finalized.outbox, mutation };
   }
 
@@ -612,6 +613,38 @@ function createExpressionStorage(options = {}) {
 
     getPendingMutations() {
       return run(loaded => success({ mutations: clone(loaded.outbox.pending), revision: loaded.document.revision }));
+    },
+
+    applyRemoteState(input, applyOptions = {}) {
+      return run((loaded, model) => {
+        const record = readRecord(input, ["library", "archive"], ["library", "archive"], "remoteState");
+        if (!record.ok) return record;
+        const library = model.validateLibrary(record.value.library);
+        const archive = validateArchive(record.value.archive, model);
+        if (!library.ok || !archive.ok) return failure("invalid-remote-state", "Cloud expression data failed local domain validation.");
+        const consistency = validateArchiveAgainstLibrary(archive.value, library.value);
+        if (!consistency.ok) return failure("invalid-remote-state", "Cloud deletion archive does not match the expression library.");
+        if (loaded.outbox.pending.length || loaded.outbox.transaction) return failure("pending-local-mutations", "Cloud data cannot replace a library with pending local changes.");
+        if (applyOptions.expectedRevision !== loaded.document.revision) return failure("revision-conflict", "Local expression library changed before cloud data could be applied.", { currentRevision: loaded.document.revision });
+        const nextRevision = loaded.document.revision + 1;
+        if (!Number.isSafeInteger(nextRevision)) return failure("revision-limit", "Local expression revision limit was reached.");
+        const document = { schemaVersion: STORAGE_SCHEMA_VERSION, scope: scope.token, revision: nextRevision, library: library.value };
+        const outbox = { schemaVersion: STORAGE_SCHEMA_VERSION, scope: scope.token, revision: nextRevision, pending: [], archive: archive.value, transaction: null };
+        const checkedDocument = validateDocument(document, model, scope.token);
+        const checkedOutbox = validateOutbox(outbox, model, scope.token);
+        if (!checkedDocument.ok || !checkedOutbox.ok) return failure("invalid-remote-state", "Cloud data failed storage-envelope validation.");
+        const oldLibrary = readRaw(keys.library);
+        const oldOutbox = readRaw(keys.outbox);
+        if (!oldLibrary.ok || !oldOutbox.ok) return oldLibrary.error ?? oldOutbox.error;
+        const libraryWrite = writeRaw(keys.library, JSON.stringify(checkedDocument.value), "applying cloud expression data");
+        if (!libraryWrite.ok) return libraryWrite;
+        const outboxWrite = writeRaw(keys.outbox, JSON.stringify(checkedOutbox.value), "applying cloud expression outbox state");
+        if (!outboxWrite.ok) {
+          try { if (oldLibrary.value === null) storage.removeItem(keys.library); else storage.setItem(keys.library, oldLibrary.value); } catch {}
+          return outboxWrite;
+        }
+        return success({ revision: nextRevision, library: clone(checkedDocument.value.library) });
+      });
     },
 
     acknowledgeMutation(mutationId) {
