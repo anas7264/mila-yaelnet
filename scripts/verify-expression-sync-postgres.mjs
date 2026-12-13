@@ -81,11 +81,11 @@ try {
       user_id uuid primary key references auth.users(id),
       state jsonb not null
     );
-    insert into public.learning_state values
-      ('10000000-0000-4000-8000-000000000001', '{"mustRemain":"unchanged"}'::jsonb);
     insert into auth.users(id) values
       ('10000000-0000-4000-8000-000000000001'),
       ('10000000-0000-4000-8000-000000000002');
+    insert into public.learning_state values
+      ('10000000-0000-4000-8000-000000000001', '{"mustRemain":"unchanged"}'::jsonb);
   `);
 
   // Match the production project's pgcrypto placement.
