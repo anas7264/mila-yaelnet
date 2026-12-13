@@ -134,7 +134,7 @@ export function createExpressionSync(options = {}) {
         : mutation.id;
       items.push({ expressionId: target.expressionId, document: target.document, deleted: target.deleted, expectedRevision: row?.revision || 0, mutationId, completed: false });
     }
-    return { source: JSON.stringify(mutation), items };
+    return { source: JSON.stringify(mutation), touchedIds: desired.map(target => target.expressionId), items };
   }
   async function runPlan(mutation, remote, meta) {
     let plan = meta.plans[mutation.id];
@@ -157,9 +157,16 @@ export function createExpressionSync(options = {}) {
     }
     const acknowledged = await storage.acknowledgeMutation(mutation.id);
     if (!acknowledged?.ok) throw new Error(acknowledged?.error?.message || "Could not acknowledge saved local expression mutation.");
+    const touchedIds = new Set(Array.isArray(plan.touchedIds)
+      ? plan.touchedIds
+      : plan.items.map(item => item.expressionId));
     delete meta.plans[mutation.id];
     const finalRows = await fetchRemote();
-    meta.documents = Object.fromEntries([...finalRows].map(([id, row]) => [id, stateOf(row)]));
+    for (const id of touchedIds) {
+      const row = finalRows.get(id);
+      if (row) meta.documents[id] = stateOf(row);
+      else delete meta.documents[id];
+    }
     writeMeta(meta);
     return finalRows;
   }
