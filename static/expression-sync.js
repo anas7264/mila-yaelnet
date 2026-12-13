@@ -7,7 +7,12 @@ function canonical(value) {
   return value;
 }
 function same(a, b) { return JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null)); }
-function stateOf(row) { return row ? { document: row.document, deletedAt: row.deleted_at ?? null } : null; }
+function isoTimestamp(value) {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+function stateOf(row) { return row ? { document: row.document, deletedAt: isoTimestamp(row.deleted_at) } : null; }
 function sameExpressionState(a, b) {
   if (a === null || b === null) return a === b;
   return same(a.document, b.document) && Boolean(a.deletedAt) === Boolean(b.deletedAt);
@@ -80,7 +85,10 @@ export function createExpressionSync(options = {}) {
       const validated = model.validateExpression(row.document);
       if (!validated.ok) throw new Error("Cloud expression document failed domain validation.");
       if (map.has(row.expression_id)) throw new Error("Cloud returned duplicate expression IDs.");
-      map.set(row.expression_id, { document: row.document, deleted_at: row.deleted_at || null, revision: Number(row.revision), updated_at: row.updated_at || null });
+      const updatedAt = isoTimestamp(row.updated_at);
+      const deletedAt = row.deleted_at ? isoTimestamp(row.deleted_at) : null;
+      if (!updatedAt || (row.deleted_at && !deletedAt)) throw new Error("Cloud expression timestamps are invalid.");
+      map.set(row.expression_id, { document: validated.value, deleted_at: deletedAt, revision: Number(row.revision), updated_at: updatedAt });
     }
     return map;
   }
@@ -186,7 +194,7 @@ export function createExpressionSync(options = {}) {
     }
     if (!sameMaps(localValues, merged)) {
       const latest = [...remote.values()].map(row => row.updated_at).filter(Boolean).sort().at(-1);
-      const built = mapToLocal(merged, latest || local.library.updatedAt);
+      const built = mapToLocal(merged, isoTimestamp(latest) || local.library.updatedAt);
       const applied = await storage.applyRemoteState(built, { expectedRevision: local.revision });
       if (!applied?.ok) throw new Error(applied?.error?.message || "Cloud expressions could not be applied locally.");
     }
@@ -238,6 +246,7 @@ export function createExpressionSync(options = {}) {
     return running;
   }
   let pollHandle = null, realtimeChannel = null;
+  const onVisibilityChange = () => { if (globalThis.document?.visibilityState === "visible") onRealtimeChange(); };
   const onRealtimeChange = () => { if (currentUser()) void syncNow(); };
   function startListeners() {
     if (typeof client.channel === "function") {
@@ -260,9 +269,7 @@ export function createExpressionSync(options = {}) {
       }, 60000);
     }
     globalThis.addEventListener?.("online", onRealtimeChange);
-    globalThis.document?.addEventListener?.("visibilitychange", () => {
-      if (globalThis.document.visibilityState === "visible") onRealtimeChange();
-    });
+    globalThis.document?.addEventListener?.("visibilitychange", onVisibilityChange);
   }
   startListeners();
   function stop() {
@@ -270,6 +277,7 @@ export function createExpressionSync(options = {}) {
     if (pollHandle !== null) globalThis.clearInterval?.(pollHandle);
     pollHandle = null;
     globalThis.removeEventListener?.("online", onRealtimeChange);
+    globalThis.document?.removeEventListener?.("visibilitychange", onVisibilityChange);
     if (realtimeChannel && typeof client.removeChannel === "function") {
       try { void client.removeChannel(realtimeChannel); } catch {}
     }
