@@ -116,7 +116,7 @@ declare
   v_revision bigint;
   v_mutation_id_reused boolean := false;
   v_text_bytes bigint := 0;
-  v_paragraph_id uuid;
+  v_paragraph_id text;
   v_progress jsonb;
   v_lock_key1 int4;
   v_lock_key2 int4;
