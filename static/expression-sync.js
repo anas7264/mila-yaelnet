@@ -275,6 +275,7 @@ export function createExpressionSync(options = {}) {
             globalThis.document?.visibilityState === "hidden") return;
         void syncNow();
       }, 60000);
+      pollHandle?.unref?.();
     }
     globalThis.addEventListener?.("online", onRealtimeChange);
     globalThis.document?.addEventListener?.("visibilitychange", onVisibilityChange);
