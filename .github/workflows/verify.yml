@@ -2,7 +2,7 @@ name: Verify adaptive engine
 
 on:
   push:
-    branches: [feat/adaptive-vocabulary-p0, feat/adaptive-static-preview, feat/adaptive-data-integration, feat/automatic-three-way-sync-merge-2026-11-22]
+    branches: [fix/expression-cloud-sync-main, feat/adaptive-vocabulary-p0, feat/adaptive-static-preview, feat/adaptive-data-integration, feat/automatic-three-way-sync-merge-2026-11-22]
   pull_request:
     branches: [main, feat/adaptive-static-preview]
 
@@ -79,6 +79,36 @@ jobs:
         run: node scripts/verify-supabase-sync-postgres.mjs
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/mila_yaelnet_test
+
+
+  expression-sync-postgres:
+    name: Verify Expression Library RPC against isolated PostgreSQL 17
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mila_expression_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mila_expression_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install pinned PostgreSQL client library
+        run: npm install --no-save --package-lock=false pg@8.16.3
+      - name: Verify Expression RPC, account isolation, idempotency, revisions, and learning-state isolation
+        run: node scripts/verify-expression-sync-postgres.mjs
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/mila_expression_test
 
 
   browser-compatibility:
