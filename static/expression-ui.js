@@ -726,7 +726,15 @@ function createExpressionUI(options = {}) {
     async refresh() {
       const refreshed = await refreshLists();
       if (refreshed.ok && state.currentExpression && state.screen === "details") {
-        return loadExpression(state.currentExpression.id);
+        const loaded = await loadExpression(state.currentExpression.id);
+        if (!loaded.ok && loaded.error?.code === "not-found") {
+          state.currentExpression = null;
+          state.currentExpressionRevision = 0;
+          state.screen = "library";
+          emit();
+          return { ok: true, deletedRemotely: true };
+        }
+        return loaded;
       }
       return refreshed;
     },
