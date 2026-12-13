@@ -63,7 +63,7 @@ create index if not exists expression_templates_user_id_updated_at_idx
 
 -- Enable Postgres Changes when the standard Supabase publication exists.
 -- This touches the publication only; it does not modify the protected realtime schema.
-do $
+do $publication$
 begin
   if exists (select 1 from pg_catalog.pg_publication where pubname = 'supabase_realtime')
      and not exists (
@@ -76,7 +76,7 @@ begin
     execute 'alter publication supabase_realtime add table public.expression_templates';
   end if;
 end
-$;
+$publication$;
 
 -- Independent idempotency ledger for expression synchronization only.
 -- Stores the original mutation outcome so duplicate retries return the
