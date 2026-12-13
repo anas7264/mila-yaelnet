@@ -211,7 +211,11 @@ export function createExpressionSync(options = {}) {
     running = (async () => {
       try {
         if (!currentUser()) return result(false, "not-authenticated");
-        if (globalThis.navigator?.onLine === false) return result(false, "offline");
+        if (globalThis.navigator?.onLine === false) {
+          const offline = result(false, "offline");
+          onStatus(offline.code, offline);
+          return offline;
+        }
         onStatus("syncing");
         const meta = readMeta();
         for (let attempt = 0; attempt < 1001; attempt += 1) {
