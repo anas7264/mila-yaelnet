@@ -67,6 +67,8 @@ try {
     create schema auth;
     create schema extensions;
     create schema private authorization postgres;
+    -- Match the linked production project's pre-existing learning-sync ACL.
+    grant usage on schema private to authenticated;
 
     create table auth.users (id uuid primary key);
     create function auth.uid() returns uuid language sql stable
