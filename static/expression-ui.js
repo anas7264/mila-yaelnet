@@ -723,6 +723,13 @@ function createExpressionUI(options = {}) {
       state.syncStatus = String(message || "");
       emit();
     },
+    async refresh() {
+      const refreshed = await refreshLists();
+      if (refreshed.ok && state.currentExpression && state.screen === "details") {
+        return loadExpression(state.currentExpression.id);
+      }
+      return refreshed;
+    },
     beginCreate() { return openEditor(); },
     getSnapshot() {
       return {
