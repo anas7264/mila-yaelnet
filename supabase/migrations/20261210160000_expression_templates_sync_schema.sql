@@ -19,8 +19,8 @@
 -- - Both functions derive ownership exclusively from auth.uid().
 
 -- Ensure pgcrypto is available for digest(). Supabase includes pgcrypto by default,
--- installed in the public schema. We explicitly qualify as public.digest().
-create extension if not exists pgcrypto with schema public;
+-- installed in the public schema. We explicitly qualify as extensions.digest().
+create extension if not exists pgcrypto with schema extensions;
 
 create schema if not exists private authorization postgres;
 
@@ -81,6 +81,10 @@ create table private.expression_template_mutations (
 );
 
 alter table private.expression_template_mutations enable row level security;
+
+-- Explicitly close API-role access to the private idempotency ledger.
+revoke all on table private.expression_template_mutations
+  from public, anon, authenticated, service_role;
 revoke all on table private.expression_template_mutations from public, anon, authenticated, service_role;
 
 comment on table private.expression_template_mutations is
@@ -512,5 +516,8 @@ revoke all on function public.mutate_expression_template(jsonb, uuid, uuid, inte
 grant execute on function public.mutate_expression_template(jsonb, uuid, uuid, integer, bigint, boolean)
   to authenticated;
 
-revoke all on schema private from public, anon;
-grant usage on schema private to authenticated;
+-- Preserve schema-wide private USAGE grants used by the existing learning sync.
+-- Expression-only object privileges are revoked here without changing
+-- privileges required by already deployed learning sync functions.
+revoke all on function private.mutate_expression_template_internal(jsonb, uuid, uuid, integer, bigint, boolean)
+  from public, anon, authenticated;
