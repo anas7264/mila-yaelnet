@@ -57,7 +57,7 @@ class FakeSupabase {
   }
 }
 
-async function makeExpression(title = "Cloud test") {
+async function makeExpression(title = "Cloud test", id = EXPRESSION_ID) {
   const { createExpression } = await import("../static/expression-model.mjs");
   const { parsePastedText } = await import("../static/expression-parser.mjs");
   let index = 10;
@@ -66,7 +66,7 @@ async function makeExpression(title = "Cloud test") {
     createId: () => "61000000-0000-4000-8000-" + String(index++).padStart(12, "0")
   });
   assert.equal(parsed.ok, true);
-  return createExpression({ id: EXPRESSION_ID, title, paragraphs: parsed.paragraphs, now: NOW });
+  return createExpression({ id, title, paragraphs: parsed.paragraphs, now: NOW });
 }
 function makeStorage(memory = new MemoryStorage()) {
   const service = createExpressionStorage({
@@ -209,6 +209,49 @@ test("account sync expands backup replacement into idempotent per-expression RPC
 
   assert.equal(result.ok, true);
   assert.equal(cloud.rows.get(EXPRESSION_ID).document.title, "Backup expression");
+  assert.equal((await service.getPendingMutations()).mutations.length, 0);
+  sync.stop();
+});
+
+
+test("sync merges independent edits to different expressions without masking the remote baseline", async () => {
+  const secondId = "61000000-0000-4000-8000-000000000003";
+  const expressionA = await makeExpression("A baseline");
+  const expressionB = await makeExpression("B baseline", secondId);
+  const cloud = new FakeSupabase([expressionA, expressionB].map(document => ({
+    expression_id: document.id,
+    document_schema_version: 1,
+    document,
+    revision: 1,
+    updated_at: NOW,
+    updated_by_device_id: "61000000-0000-4000-8000-000000000099",
+    last_mutation_id: "61000000-0000-4000-8000-000000000098",
+    deleted_at: null
+  })));
+  const { service } = makeStorage();
+  await service.initialize();
+  let sync = await makeSync(service, cloud);
+  assert.equal((await sync.syncNow()).ok, true);
+  sync.stop();
+
+  const localA = await service.getExpression(EXPRESSION_ID);
+  assert.equal((await service.updateExpression({
+    ...localA.expression,
+    title: "A local edit",
+    updatedAt: "2026-12-13T12:01:00.000Z"
+  }, { expectedRevision: localA.revision })).ok, true);
+
+  const remoteB = cloud.rows.get(secondId);
+  remoteB.document = { ...remoteB.document, title: "B remote edit", updatedAt: "2026-12-13T12:02:00.000Z" };
+  remoteB.revision += 1;
+  remoteB.updated_at = remoteB.document.updatedAt;
+
+  sync = await makeSync(service, cloud);
+  const result = await sync.syncNow();
+  assert.equal(result.ok, true);
+  assert.equal((await service.getExpression(EXPRESSION_ID)).expression.title, "A local edit");
+  assert.equal((await service.getExpression(secondId)).expression.title, "B remote edit");
+  assert.equal(cloud.rows.get(EXPRESSION_ID).document.title, "A local edit");
   assert.equal((await service.getPendingMutations()).mutations.length, 0);
   sync.stop();
 });
