@@ -223,6 +223,12 @@ export function createExpressionSync(options = {}) {
           let remote = await fetchRemote();
           const pending = await storage.getPendingMutations();
           if (!pending?.ok) throw new Error(pending?.error?.message || "Could not read local expression outbox.");
+          const pendingIds = new Set(pending.mutations.map(mutation => mutation.id));
+          let prunedPlan = false;
+          for (const planId of Object.keys(meta.plans)) {
+            if (!pendingIds.has(planId)) { delete meta.plans[planId]; prunedPlan = true; }
+          }
+          if (prunedPlan) writeMeta(meta);
           if (pending.mutations.length) {
             await runPlan(pending.mutations[0], remote, meta);
             continue;
