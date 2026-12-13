@@ -147,10 +147,12 @@ try {
   assert.equal(duplicate.status, "duplicate");
   assert.equal(Number(duplicate.revision), 1);
 
+  await db.query("savepoint mutation_id_reuse");
   await expectSqlState(
     mutate(expression(EXP_A, "Mutation payload changed"), MUT_A, 1),
     "22023"
   );
+  await db.query("rollback to savepoint mutation_id_reuse");
 
   const updated = await mutate(expression(EXP_A, "Updated"), MUT_B, 1);
   assert.equal(updated.status, "saved");
@@ -167,10 +169,12 @@ try {
   assert.equal(stored.rows[0].title, "Updated");
   assert.equal(Number(stored.rows[0].revision), 2);
 
+  await db.query("savepoint direct_write_denied");
   await expectSqlState(
     db.query("update public.expression_templates set document='{}'::jsonb where expression_id=$1", [EXP_A]),
     "42501"
   );
+  await db.query("rollback to savepoint direct_write_denied");
 
   await db.query("savepoint invalid_document");
   await expectSqlState(
