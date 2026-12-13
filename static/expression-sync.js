@@ -197,10 +197,10 @@ export function createExpressionSync(options = {}) {
   async function syncNow() {
     if (running) { rerunRequested = true; return running; }
     running = (async () => {
-      if (!currentUser()) return result(false, "not-authenticated");
-      if (globalThis.navigator?.onLine === false) return result(false, "offline");
-      onStatus("syncing");
       try {
+        if (!currentUser()) return result(false, "not-authenticated");
+        if (globalThis.navigator?.onLine === false) return result(false, "offline");
+        onStatus("syncing");
         const meta = readMeta();
         for (let attempt = 0; attempt < 1001; attempt += 1) {
           if (!currentUser()) throw new Error("Account changed during expression sync.");
