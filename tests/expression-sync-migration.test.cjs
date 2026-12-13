@@ -99,8 +99,8 @@ test("migration uses the deployed pgcrypto schema and preserves private schema a
   assert.match(migration, /create extension if not exists pgcrypto with schema extensions/i);
   assert.match(migration, /extensions\.digest\(/i);
   assert.doesNotMatch(migration, /public\.digest\(/i);
-  assert.match(migration, /revoke all on table private\\.expression_template_mutations/i);
-  assert.match(migration, /revoke all on function private\\.mutate_expression_template_internal/i);
+  assert.match(migration, /revoke all on table private\.expression_template_mutations/i);
+  assert.match(migration, /revoke all on function private\.mutate_expression_template_internal/i);
   assert.doesNotMatch(migration, /revoke all on schema private/i);
   assert.doesNotMatch(migration, /grant usage on schema private to authenticated/i);
 });
