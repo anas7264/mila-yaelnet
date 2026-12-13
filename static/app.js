@@ -2125,6 +2125,8 @@
         }
         if (detail.userId !== null && (typeof detail.userId !== "string" || !detail.userId || detail.userId.length > 128)) {
           expressionScope = null;
+          expressionSync?.stop();
+          expressionSync = null;
           expressionUI.setIdentityError("تعذر تحديد مساحة الحساب بأمان.");
           return;
         }
