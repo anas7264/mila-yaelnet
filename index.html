@@ -51,6 +51,7 @@
         <button class="nav-item" type="button" data-view="studio"><span class="nav-icon">✳</span><span>مختبر التدريب</span><span class="nav-chip">PRO</span></button>
         <p class="nav-caption nav-caption-spaced">المراجعة والمعرفة</p>
         <button class="nav-item" type="button" data-view="library"><span class="nav-icon">▦</span><span>مكتبة الكلمات</span><span id="libraryNavCount" class="nav-count">0</span></button>
+        <button class="nav-item" type="button" data-view="expressions"><span class="nav-icon">✎</span><span>مكتبة التعابير</span></button>
         <button class="nav-item" type="button" data-view="review"><span class="nav-icon">↻</span><span>مركز المراجعة</span><span id="reviewNavCount" class="nav-count accent-count">0</span></button>
         <button class="nav-item" type="button" data-view="analytics"><span class="nav-icon">▥</span><span>التحليلات والأداء</span></button>
         <p class="nav-caption nav-caption-spaced">التخصيص</p>
@@ -97,6 +98,16 @@
   <script src="/static/adaptive-engine.js?v=5"></script>
   <script src="/sync-config.js?v=3"></script>
   <script type="module">
+    const expressionModulesReady = Promise.allSettled([
+      import("/static/expression-storage.js?v=1"),
+      import("/static/expression-library.js?v=1"),
+      import("/static/expression-session.js?v=1"),
+      import("/static/expression-ui.js?v=2")
+    ]).then((results) => {
+      const failure = results.find(result => result.status === "rejected");
+      if (failure) console.error("Mila expression modules failed to load", failure.reason);
+    });
+
     const showSyncFailure = (error) => {
       console.error("Mila sync module failed to load", error);
       const showFailure = () => {
@@ -129,6 +140,7 @@
     };
 
     window.MilaFSRSReady = (async () => {
+      await expressionModulesReady;
       const [engineModule, fsrsLibrary] = await Promise.all([
         import("/static/fsrs-engine.mjs?v=4"),
         import("https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm")
@@ -137,7 +149,7 @@
       await import("/static/app.js");
       await import("/static/adaptive-ui.js?v=5");
       try {
-        await import("/sync.js?v=14");
+        await import("/sync.js?v=15");
       } catch (error) {
         showSyncFailure(error);
       }

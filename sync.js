@@ -3,6 +3,7 @@ import{createSnapshot,hasSnapshotEntries,isSameSnapshot,isSnapshot,isInternalSto
 import{buildEmailRedirect,isExpiredConfirmation}from'./sync-settings-core.mjs?v=3';
 import{mergeSnapshots}from'./sync-merge-core.mjs?v=6';
 const C=window.__MILA_SYNC_CONFIG__||{},P='__mila_sync_',META=P+'meta_v1',PENDING=P+'pending_v1',ACCOUNT_BACKUP_PREFIX=P+'account_backup_v1_',$=id=>document.getElementById(id),parse=s=>{try{return JSON.parse(s)}catch{return null}},uuid=()=>crypto.randomUUID();
+const publishExpressionIdentity=(ready,userId=null,error=false)=>window.dispatchEvent(new CustomEvent('mila:auth-scope-change',{detail:{ready,userId,error}}));
 const card$=id=>card.querySelector('#'+id);
 const statusController=createStatusController(()=>card$('mila-sync-status'));
 const setStatus=(m,state='info')=>statusController.set(m,state);
@@ -21,9 +22,10 @@ if(C.url&&C.publishableKey){
   try{createClient=await loadSupabaseClient();authReady=true;syncAuthControls();setStatus('تم تحميل مكتبة المزامنة. جارٍ استعادة حالة الحساب…')}
   catch(error){initializationError=error;console.error('Mila local Supabase SDK initialization failed',error)}
 }
-if(!C.url||!C.publishableKey){setStatus('خدمة المزامنة غير مهيأة لهذا النشر. لم يتم إرسال أي بيانات.','error');card$('mila-sync-retry').hidden=false}
-else if(!createClient){setStatus('تعذر تشغيل المزامنة: '+(initializationError?.message||'لم يتم تحميل مكتبة Supabase المحلية.'),'error');card$('mila-sync-retry').hidden=false}
+if(!C.url||!C.publishableKey){publishExpressionIdentity(true,null);setStatus('خدمة المزامنة غير مهيأة لهذا النشر. لم يتم إرسال أي بيانات.','error');card$('mila-sync-retry').hidden=false}
+else if(!createClient){publishExpressionIdentity(false,null,true);setStatus('تعذر تشغيل المزامنة: '+(initializationError?.message||'لم يتم تحميل مكتبة Supabase المحلية.'),'error');card$('mila-sync-retry').hidden=false}
 else{
+publishExpressionIdentity(false,null,false);
 const timedFetch=createTimeoutFetch(window.fetch.bind(window),{timeoutMs:12000});
 let pageSuspended=document.visibilityState==='hidden',sb=null,heartbeatReconnectTimer=null;
 const scheduleHeartbeatReconnect=()=>{
@@ -290,11 +292,11 @@ if(canRunRealtime())await flush();
 return recoveryPromise;
 };
 const activate=async s=>{
-if(s?.user?.id&&isDifferentAccount(meta().userId,s.user.id)&&hasActiveLearningSession()){deferredAccountSession=s;status('تغيّر الحساب أثناء وجود جلسة تعليمية. أوقفنا تبديل الحساب مؤقتًا لحماية تقدمك؛ سيُستأنف بعد إنهاء الجلسة.','info');return}
+if(s?.user?.id&&isDifferentAccount(meta().userId,s.user.id)&&hasActiveLearningSession()){deferredAccountSession=s;publishExpressionIdentity(false,null,false);status('تغيّر الحساب أثناء وجود جلسة تعليمية. أوقفنا تبديل الحساب مؤقتًا لحماية تقدمك؛ سيُستأنف بعد إنهاء الجلسة.','info');return}
 const activation=++activationVersion;
 const previousUserId=session?.user?.id;
 if(previousUserId!==s?.user?.id)syncReady=false;
-session=s;setAuth(s?.user||null);
+session=s;setAuth(s?.user||null);publishExpressionIdentity(true,s?.user?.id||null,false);
 await pauseRealtime();
 if(activation!==activationVersion)return;
 if(!s){syncReady=false;clearConflict();status('لم تسجّل الدخول حاليًا — تقدمك محفوظ على هذا الجهاز، ولن تتم مزامنته حتى تسجّل الدخول.','info');return}
@@ -369,7 +371,7 @@ try{
   );
   if(activationVersion===restoreVersion){
     if(error){
-      setAuth(null);
+      setAuth(null);publishExpressionIdentity(false,null,true);
       status('تعذر التحقق من حالة الحساب: '+(error.message||'خطأ غير معروف')+' بياناتك محفوظة محليًا؛ أعد المحاولة.','error');
       card$('mila-sync-retry').hidden=false;
     }else{
@@ -378,7 +380,7 @@ try{
   }
 }catch(error){
   if(activationVersion===restoreVersion){
-    setAuth(null);
+    setAuth(null);publishExpressionIdentity(false,null,true);
     clearConflict();
     const message=error?.name==='TimeoutError'
       ?'استغرق التحقق من حالة الحساب أكثر من 10 ثوانٍ. بياناتك المحلية محفوظة ولم يتم حذفها. أعد المحاولة أو سجّل الدخول.'

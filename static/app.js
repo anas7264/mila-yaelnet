@@ -57,6 +57,10 @@
       stageIds: CATALOG.stages.map((s) => s.id)
     }
   };
+  let expressionScope = null;
+  const expressionUI = typeof window.MilaExpressionUI?.createExpressionUI === "function"
+    ? window.MilaExpressionUI.createExpressionUI({ confirm: (message) => window.confirm(message), isActive: () => ui.view === "expressions" })
+    : null;
 
   const wordIndex = window.YaelWordIndex.create({
     officialWords: OFFICIAL,
@@ -229,7 +233,7 @@
     const names = {
       dashboard: "الرئيسية", stages: "المراحل التعليمية", studio: "مختبر التدريب",
       library: "مكتبة الكلمات", review: "مركز المراجعة", analytics: "التحليلات والأداء",
-      settings: "الإعدادات والنسخ", stage: stageById(ui.stageId)?.title || "المرحلة"
+      expressions: "مكتبة التعابير", settings: "الإعدادات والنسخ", stage: stageById(ui.stageId)?.title || "المرحلة"
     };
     $("breadcrumbTitle").textContent = names[ui.view] || names.stage;
     $("stageNavCount").textContent = String(CATALOG.stages.length);
@@ -767,6 +771,10 @@
     else if (ui.view === "review") renderReview();
     else if (ui.view === "analytics") renderAnalytics();
     else if (ui.view === "settings") renderSettings();
+    else if (ui.view === "expressions") {
+      if (expressionUI) expressionUI.renderTo($("appView"));
+      else $("appView").innerHTML = '<section class="mila-expression-library" dir="rtl"><div class="mila-expression-state is-error" role="alert"><h1>تعذر تحميل مكتبة التعابير</h1><p>حدّث الصفحة ثم حاول مرة أخرى.</p></div></section>';
+    }
     else if (ui.view === "session") {
       if (ui.session?.finished && ui.session.summary) renderSessionSummary(ui.session.summary);
       else renderSession();
@@ -1858,6 +1866,18 @@
   }
 
   function handleAction(action, target) {
+    if (action.startsWith("expression-")) {
+      if (!expressionUI) {
+        toast("تعذر تحميل مكتبة التعابير. حدّث الصفحة ثم حاول مرة أخرى.", "error");
+        return;
+      }
+      Promise.resolve(expressionUI.handleAction(action, target)).catch((error) => {
+        console.error("Mila expression action failed:", action, error);
+        window.MilaErrorMonitor?.captureException?.(error, { area: "expressions", action });
+        toast("تعذر إكمال العملية. بقيت بيانات التعبير المحفوظة كما هي.", "error");
+      });
+      return;
+    }
     const id=target.dataset.wordId;
     switch(action){
       case "go-dashboard": case "finish-to-dashboard": navigate("dashboard");break;
@@ -1962,6 +1982,15 @@
     }, true);
 
     document.addEventListener("submit",(event)=>{
+      if(event.target.id==="expression-create-form"||event.target.id==="expression-edit-form"){
+        event.preventDefault();
+        if(!expressionUI){toast("تعذر تحميل محرر التعابير.","error");return;}
+        Promise.resolve(expressionUI.handleSubmit(event)).catch((error)=>{
+          console.error("Mila expression save failed:",error);
+          toast("تعذر حفظ التعبير. لم نغيّر النسخة المحفوظة.","error");
+        });
+        return;
+      }
       if(event.target.id==="extraForm"){addExtra(event);return;}
       if(event.target.id==="typedForm"){event.preventDefault();answerTyped(event.target.elements.answer.value);return;}
       if(event.target.id==="studioForm"){
@@ -1990,6 +2019,13 @@
     }, true);
 
     document.addEventListener("change",(event)=>{
+      if(event.target.dataset?.expressionInput==="backup-file"){
+        if(expressionUI)Promise.resolve(expressionUI.handleChange(event)).catch((error)=>{
+          console.error("Mila expression backup restore failed:",error);
+          toast("تعذر استيراد النسخة. بقيت المكتبة الحالية كما هي.","error");
+        });
+        return;
+      }
       if(event.target.id==="sourceSelect")updateStudioAvailability();
       if(event.target.id==="singleStageSelect"){ui.studioDraft.stageId=event.target.value;updateStudioAvailability();}
       if(event.target.id==="backupFile"){readBackupFile(event.target.files?.[0]);event.target.value="";}
@@ -2006,6 +2042,11 @@
     });
 
     document.addEventListener("input",(event)=>{
+      if(event.target.dataset?.expressionInput){
+        try { expressionUI?.handleInput(event); }
+        catch(error){ console.error("Mila expression input failed:",error); }
+        return;
+      }
       if(event.target.dataset.input==="library-search"){
         ui.librarySearch=event.target.value;
         const scroll=window.scrollY;
@@ -2067,6 +2108,33 @@
   function initialize() {
     applySettings();
     bindEvents();
+    if (expressionUI) {
+      window.addEventListener("mila:auth-scope-change", (event) => {
+        const detail = event.detail || {};
+        if (!detail.ready) {
+          expressionScope = null;
+          if (detail.error) expressionUI.setIdentityError("تعذر التحقق من مساحة الحساب. أعد المحاولة بعد استعادة الاتصال.");
+          else expressionUI.setIdentityPending();
+          return;
+        }
+        if (detail.userId !== null && (typeof detail.userId !== "string" || !detail.userId || detail.userId.length > 128)) {
+          expressionScope = null;
+          expressionUI.setIdentityError("تعذر تحديد مساحة الحساب بأمان.");
+          return;
+        }
+        const scope = detail.userId ? `account:${detail.userId}` : "guest";
+        if (scope === expressionScope) return;
+        expressionScope = scope;
+        try {
+          const storage = window.MilaExpressionStorage.createExpressionStorage({ storage: localStorage, scope });
+          const library = window.MilaExpressionLibrary.createExpressionLibrary({ storage });
+          void expressionUI.setLibrary(library, detail.userId ? "محفوظ محليًا · مساحة الحساب" : "محفوظ محليًا · مساحة الضيف");
+        } catch (error) {
+          console.error("Mila expression storage initialization failed:", error);
+          expressionUI.setIdentityError("التخزين المحلي غير متاح. لم نفتح بيانات مساحة أخرى.");
+        }
+      });
+    }
     render();
     registerPwa();
     if(!Array.isArray(state.extras))state.extras=[];
