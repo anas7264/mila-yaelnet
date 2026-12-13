@@ -2148,6 +2148,11 @@
               client: window.MilaSupabaseBridge.getClient(),
               userId: detail.userId,
               getUserId: () => window.MilaSupabaseBridge?.getUserId?.(),
+              canApplyRemote: () => {
+                const snapshot = expressionUI.getSnapshot();
+                return snapshot.screen !== "editor" && !snapshot.session;
+              },
+              onApplied: () => expressionUI.refresh?.(),
               onStatus: (code, result) => {
                 const messages = {
                   syncing: "جارٍ مزامنة مكتبة التعابير…",
@@ -2155,6 +2160,7 @@
                   offline: "لا يوجد اتصال. ستبقى التعابير محفوظة محليًا وتُزامن عند عودة الاتصال.",
                   "expression-conflict": "تعارض في تعبير بين جهازين. احتفظنا بالنسختين ولم نستبدل أي بيانات.",
                   "pending-local-mutations": "توجد تعديلات محلية بانتظار المزامنة.",
+                  "deferred-active-expression-session": "وصل تحديث سحابي؛ سنطبّقه بعد إنهاء تحرير التعبير أو جلسة الحفظ الحالية.",
                   "sync-error": "تعذرت مزامنة التعابير. بقيت بياناتك المحلية محفوظة."
                 };
                 expressionUI.setSyncStatus?.(messages[code] || result?.message || "تعذر إكمال مزامنة التعابير.");
