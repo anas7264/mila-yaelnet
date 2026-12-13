@@ -25,6 +25,7 @@ const CORE_ASSETS = [
   "/static/expression-ui.js?v=3",
   "/static/expression-sync.js?v=2",
   "/static/expression-model.mjs",
+  "/static/expression-parser.mjs",
   "/static/expression-engine.mjs",
   "/static/adaptive-engine.js?v=5",
   "/static/adaptive-ui.js?v=5",
