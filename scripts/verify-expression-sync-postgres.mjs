@@ -65,6 +65,7 @@ try {
     create role service_role nologin bypassrls;
 
     create schema auth;
+    create publication supabase_realtime;
     create schema extensions;
     create schema private authorization postgres;
     -- Match the linked production project's pre-existing learning-sync ACL.
@@ -108,6 +109,16 @@ try {
   await db.query(defaultPrivileges);
   await db.query(closePublicExecute);
   await db.query(expressionMigration);
+
+  const { rows: publication } = await db.query(`
+    select exists (
+      select 1 from pg_catalog.pg_publication_tables
+      where pubname = 'supabase_realtime'
+        and schemaname = 'public'
+        and tablename = 'expression_templates'
+    ) as expression_table_published
+  `);
+  assert.equal(publication[0].expression_table_published, true, "expression table must be added to Supabase Realtime publication");
 
   const { rows: acl } = await db.query(`
     select
