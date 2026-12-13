@@ -19,8 +19,8 @@
 -- - Both functions derive ownership exclusively from auth.uid().
 
 -- Ensure pgcrypto is available for digest(). Supabase includes pgcrypto by default,
--- installed in the public schema. We explicitly qualify as public.digest().
-create extension if not exists pgcrypto with schema public;
+-- installed in the extensions schema in the linked Supabase project.
+create extension if not exists pgcrypto with schema extensions;
 
 create schema if not exists private authorization postgres;
 
@@ -316,7 +316,7 @@ begin
   -- Includes: document content, schema version, deletion intent, device identity,
   -- expected revision, and expression identity. The expression_id is derived from the document.
   v_payload_hash := encode(
-    public.digest(
+    extensions.digest(
       jsonb_build_object(
         'document', p_document,
         'schema_version', v_document_schema_version,
@@ -512,5 +512,7 @@ revoke all on function public.mutate_expression_template(jsonb, uuid, uuid, inte
 grant execute on function public.mutate_expression_template(jsonb, uuid, uuid, integer, bigint, boolean)
   to authenticated;
 
-revoke all on schema private from public, anon;
-grant usage on schema private to authenticated;
+-- Do not alter schema-wide private privileges: the existing learning sync
+-- depends on authenticated USAGE. Restrict only this expression RPC object.
+revoke all on function private.mutate_expression_template_internal(jsonb, uuid, uuid, integer, bigint, boolean)
+  from public, anon, authenticated;
