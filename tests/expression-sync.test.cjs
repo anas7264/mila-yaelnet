@@ -69,14 +69,13 @@ async function makeExpression(title = "Cloud test") {
   return createExpression({ id: EXPRESSION_ID, title, paragraphs: parsed.paragraphs, now: NOW });
 }
 function makeStorage(memory = new MemoryStorage()) {
-  return {
-    memory,
-    service: createExpressionStorage({
-      storage: memory,
-      scope: "account:" + USER_ID,
-      now: () => NOW
-    })
-  };
+  const service = createExpressionStorage({
+    storage: memory,
+    scope: "account:" + USER_ID,
+    now: () => NOW
+  });
+  service.memory = memory;
+  return { memory, service };
 }
 async function makeSync(storage, client, onStatus = () => {}) {
   const { createExpressionSync } = await import("../static/expression-sync.js");
