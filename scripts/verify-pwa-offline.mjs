@@ -107,7 +107,7 @@ try {
       runtime: Boolean(await cache.match("https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm")),
       app: Boolean(await cache.match("/static/app.js")),
       catalogue: Boolean(await cache.match("/static/catalog.js?v=2")),
-      expressionSync: Boolean(await cache.match("/static/expression-sync.js?v=1"))
+      expressionSync: Boolean(await cache.match("/static/expression-sync.js?v=2"))
     };
   });
 
@@ -136,7 +136,7 @@ try {
       fetch("/static/catalog.js?v=2", { cache: "no-store" }),
       fetch("/static/fsrs-engine.mjs?v=4", { cache: "no-store" }),
       fetch("https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm", { cache: "no-store" }),
-      fetch("/static/expression-sync.js?v=1", { cache: "no-store" })
+      fetch("/static/expression-sync.js?v=2", { cache: "no-store" })
     ]);
     return {
       onlineFlag: navigator.onLine,
