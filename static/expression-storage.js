@@ -635,13 +635,28 @@ function createExpressionStorage(options = {}) {
         if (!checkedDocument.ok || !checkedOutbox.ok) return failure("invalid-remote-state", "Cloud data failed storage-envelope validation.");
         const oldLibrary = readRaw(keys.library);
         const oldOutbox = readRaw(keys.outbox);
-        if (!oldLibrary.ok || !oldOutbox.ok) return oldLibrary.error ?? oldOutbox.error;
-        const libraryWrite = writeRaw(keys.library, JSON.stringify(checkedDocument.value), "applying cloud expression data");
+        if (!oldLibrary.ok) return oldLibrary;
+        if (!oldOutbox.ok) return oldOutbox;
+        if (oldLibrary.value !== JSON.stringify(loaded.document) || oldOutbox.value !== JSON.stringify(loaded.outbox)) {
+          return failure("revision-conflict", "Local expression data changed in another tab before cloud data could be applied.");
+        }
+        const nextLibraryRaw = JSON.stringify(checkedDocument.value);
+        const nextOutboxRaw = JSON.stringify(checkedOutbox.value);
+        const libraryWrite = writeRaw(keys.library, nextLibraryRaw, "applying cloud expression data");
         if (!libraryWrite.ok) return libraryWrite;
-        const outboxWrite = writeRaw(keys.outbox, JSON.stringify(checkedOutbox.value), "applying cloud expression outbox state");
+        const outboxWrite = writeRaw(keys.outbox, nextOutboxRaw, "applying cloud expression outbox state");
         if (!outboxWrite.ok) {
           try { if (oldLibrary.value === null) storage.removeItem(keys.library); else storage.setItem(keys.library, oldLibrary.value); } catch {}
           return outboxWrite;
+        }
+        const verifiedLibrary = readRaw(keys.library);
+        const verifiedOutbox = readRaw(keys.outbox);
+        if (!verifiedLibrary.ok || !verifiedOutbox.ok || verifiedLibrary.value !== nextLibraryRaw || verifiedOutbox.value !== nextOutboxRaw) {
+          try {
+            if (oldLibrary.value === null) storage.removeItem(keys.library); else storage.setItem(keys.library, oldLibrary.value);
+            if (oldOutbox.value === null) storage.removeItem(keys.outbox); else storage.setItem(keys.outbox, oldOutbox.value);
+          } catch {}
+          return failure("remote-apply-incomplete", "Cloud data could not be committed atomically; the previous local state was restored where possible.", { recoveryPending: true });
         }
         return success({ revision: nextRevision, library: clone(checkedDocument.value.library) });
       });
