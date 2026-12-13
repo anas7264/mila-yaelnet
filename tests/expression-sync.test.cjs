@@ -166,3 +166,49 @@ test("account sync stops on a concurrent cloud edit and preserves local pending 
   assert.equal((await service.getPendingMutations()).mutations.length, 1);
   sync.stop();
 });
+
+
+test("account sync preserves soft-delete and restore semantics across devices", async () => {
+  const { service } = makeStorage();
+  await service.initialize();
+  const expression = await makeExpression();
+  await service.createExpression(expression, { expectedRevision: 0 });
+  const cloud = new FakeSupabase();
+  let sync = await makeSync(service, cloud);
+  assert.equal((await sync.syncNow()).ok, true);
+  sync.stop();
+
+  await service.deleteExpression(EXPRESSION_ID, { expectedRevision: 1 });
+  sync = await makeSync(service, cloud);
+  assert.equal((await sync.syncNow()).ok, true);
+  assert.ok(cloud.rows.get(EXPRESSION_ID).deleted_at);
+  sync.stop();
+
+  await service.restoreExpression(EXPRESSION_ID, { expectedRevision: 2 });
+  sync = await makeSync(service, cloud);
+  assert.equal((await sync.syncNow()).ok, true);
+  assert.equal(cloud.rows.get(EXPRESSION_ID).deleted_at, null);
+  assert.equal(cloud.rows.get(EXPRESSION_ID).document.id, EXPRESSION_ID);
+  sync.stop();
+});
+
+test("account sync expands backup replacement into idempotent per-expression RPC mutations", async () => {
+  const source = makeStorage().service;
+  await source.initialize();
+  await source.createExpression(await makeExpression("Backup expression"), { expectedRevision: 0 });
+  const backup = await source.createBackup();
+  assert.equal(backup.ok, true);
+
+  const { service } = makeStorage();
+  await service.initialize();
+  const restored = await service.restoreBackup(backup.backup, { expectedRevision: 0 });
+  assert.equal(restored.ok, true);
+  const cloud = new FakeSupabase();
+  const sync = await makeSync(service, cloud);
+  const result = await sync.syncNow();
+
+  assert.equal(result.ok, true);
+  assert.equal(cloud.rows.get(EXPRESSION_ID).document.title, "Backup expression");
+  assert.equal((await service.getPendingMutations()).mutations.length, 0);
+  sync.stop();
+});
