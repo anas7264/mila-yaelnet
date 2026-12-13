@@ -1,7 +1,12 @@
 const META_PREFIX = "mila-expression-sync-meta-v1:";
 const DEVICE_KEY = "mila-expression-sync-device-v1";
 function plain(value) { return value !== null && typeof value === "object" && !Array.isArray(value); }
-function same(a, b) { return JSON.stringify(a ?? null) === JSON.stringify(b ?? null); }
+function canonical(value) {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (plain(value)) return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]));
+  return value;
+}
+function same(a, b) { return JSON.stringify(canonical(a ?? null)) === JSON.stringify(canonical(b ?? null)); }
 function stateOf(row) { return row ? { document: row.document, deletedAt: row.deleted_at ?? null } : null; }
 function localMap(library, archive) {
   const map = new Map();
@@ -62,11 +67,14 @@ export function createExpressionSync(options = {}) {
       if (rows.length > 10000) throw new Error("Cloud expression library exceeds the supported record limit.");
     }
     if (!currentUser()) throw new Error("Account changed during cloud read.");
+    const model = await import("./expression-model.mjs");
     const map = new Map();
     for (const row of rows) {
       if (!row || typeof row.expression_id !== "string" || !plain(row.document) ||
           row.document.id !== row.expression_id || row.document_schema_version !== 1 ||
           !Number.isSafeInteger(Number(row.revision)) || Number(row.revision) < 1) throw new Error("Cloud expression row failed client validation.");
+      const validated = model.validateExpression(row.document);
+      if (!validated.ok) throw new Error("Cloud expression document failed domain validation.");
       if (map.has(row.expression_id)) throw new Error("Cloud returned duplicate expression IDs.");
       map.set(row.expression_id, { document: row.document, deleted_at: row.deleted_at || null, revision: Number(row.revision), updated_at: row.updated_at || null });
     }
