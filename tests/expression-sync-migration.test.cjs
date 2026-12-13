@@ -97,8 +97,8 @@ test("document validation matches schema v1, size limits, identifiers, and SHA-2
 
 test("migration uses the deployed pgcrypto schema and preserves private schema access for learning sync", () => {
   assert.match(migration, /create extension if not exists pgcrypto with schema extensions/i);
-  assert.match(migration, /extensions\\.digest\\(/i);
-  assert.doesNotMatch(migration, /public\\.digest\\(/i);
+  assert.match(migration, /extensions\.digest\(/i);
+  assert.doesNotMatch(migration, /public\.digest\(/i);
   assert.match(migration, /revoke all on table private\\.expression_template_mutations/i);
   assert.match(migration, /revoke all on function private\\.mutate_expression_template_internal/i);
   assert.doesNotMatch(migration, /revoke all on schema private/i);
