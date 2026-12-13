@@ -1,5 +1,6 @@
 const META_PREFIX = "mila-expression-sync-meta-v1:";
 const DEVICE_KEY = "mila-expression-sync-device-v1";
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function plain(value) { return value !== null && typeof value === "object" && !Array.isArray(value); }
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
@@ -42,7 +43,7 @@ export function createExpressionSync(options = {}) {
   const onStatus = typeof options.onStatus === "function" ? options.onStatus : () => {};
   const deviceId = (() => {
     let id = storageRef.getItem(DEVICE_KEY);
-    if (!id) {
+    if (!UUID_PATTERN.test(id || "")) {
       id = globalThis.crypto?.randomUUID?.();
       if (!id) throw new Error("Secure UUID generation is unavailable.");
       storageRef.setItem(DEVICE_KEY, id);
@@ -79,7 +80,7 @@ export function createExpressionSync(options = {}) {
     const model = await import("./expression-model.mjs");
     const map = new Map();
     for (const row of rows) {
-      if (!row || typeof row.expression_id !== "string" || !plain(row.document) ||
+      if (!row || typeof row.expression_id !== "string" || !UUID_PATTERN.test(row.expression_id) || !plain(row.document) ||
           row.document.id !== row.expression_id || row.document_schema_version !== 1 ||
           !Number.isSafeInteger(Number(row.revision)) || Number(row.revision) < 1) throw new Error("Cloud expression row failed client validation.");
       const validated = model.validateExpression(row.document);
@@ -157,9 +158,13 @@ export function createExpressionSync(options = {}) {
     }
     const acknowledged = await storage.acknowledgeMutation(mutation.id);
     if (!acknowledged?.ok) throw new Error(acknowledged?.error?.message || "Could not acknowledge saved local expression mutation.");
-    const touchedIds = new Set(Array.isArray(plan.touchedIds)
+    const plannedTouchedIds = Array.isArray(plan.touchedIds)
       ? plan.touchedIds
-      : plan.items.map(item => item.expressionId));
+      : plan.items.map(item => item.expressionId);
+    if (plannedTouchedIds.some(id => typeof id !== "string" || !UUID_PATTERN.test(id))) {
+      throw new Error("Persisted cloud sync plan contains an invalid expression ID.");
+    }
+    const touchedIds = new Set(plannedTouchedIds);
     delete meta.plans[mutation.id];
     const finalRows = await fetchRemote();
     for (const id of touchedIds) {
