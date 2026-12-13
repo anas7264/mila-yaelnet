@@ -248,3 +248,51 @@ test("prototype-sensitive backup and outbox data fail closed", async () => {
   assert.equal(invalidOutbox.error.code, "corrupt-outbox");
   assert.equal(Object.prototype.polluted, undefined);
 });
+
+
+test("cloud outbox acknowledgement removes only the first matching mutation", async () => {
+  const { service } = makeStorage();
+  await service.initialize();
+  const expression = await makeExpression();
+  await service.createExpression(expression, { expectedRevision: 0 });
+  const before = await service.getPendingMutations();
+  assert.equal(before.ok, true);
+  assert.equal(before.mutations.length, 1);
+  const id = before.mutations[0].id;
+
+  const wrongAck = await service.acknowledgeMutation("52000000-0000-4000-8000-000000000099");
+  assert.equal(wrongAck.ok, false);
+  assert.equal(wrongAck.error.code, "outbox-order-conflict");
+  assert.equal((await service.getPendingMutations()).mutations.length, 1);
+
+  const ack = await service.acknowledgeMutation(id);
+  assert.equal(ack.ok, true);
+  assert.equal(ack.remaining, 0);
+  assert.equal((await service.getPendingMutations()).mutations.length, 0);
+  assert.equal((await service.getExpression(EXPRESSION_ID)).expression.id, EXPRESSION_ID);
+});
+
+
+test("cloud snapshot application is validated, advances local revision, and refuses pending local writes", async () => {
+  const { service } = makeStorage();
+  await service.initialize();
+  const expression = await makeExpression();
+  const { createLibrary } = await import("../static/expression-model.mjs");
+  const library = createLibrary({ updatedAt: NOW });
+  library.expressions.push(expression);
+
+  const applied = await service.applyRemoteState({ library, archive: [] }, { expectedRevision: 0 });
+  assert.equal(applied.ok, true);
+  assert.equal(applied.revision, 1);
+  const state = await service.getState();
+  assert.equal(state.library.expressions[0].id, EXPRESSION_ID);
+  assert.equal(state.outbox.pending.length, 0);
+  assert.equal(state.outbox.revision, state.revision);
+
+  const changed = { ...expression, title: "Local pending edit", updatedAt: "2026-12-10T12:01:00.000Z" };
+  await service.updateExpression(changed, { expectedRevision: 1 });
+  const rejected = await service.applyRemoteState({ library, archive: [] }, { expectedRevision: 2 });
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.error.code, "pending-local-mutations");
+  assert.equal((await service.getExpression(EXPRESSION_ID)).expression.title, "Local pending edit");
+});

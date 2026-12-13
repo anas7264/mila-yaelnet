@@ -105,7 +105,7 @@ function renderLibraryMarkup(state) {
   }).join("");
   const deleted = state.deleted.map(item => `<div class="mila-expression-deleted-row"><div><strong>${escapeHTML(item.expression.title || "تعبير بلا عنوان")}</strong><small>حُذف ${escapeHTML(item.deletedAt)}</small></div><button type="button" class="button button-secondary button-small" data-action="expression-restore" data-expression-id="${escapeHTML(item.id)}">استعادة</button></div>`).join("");
   return `<section class="mila-expression-library" dir="rtl">
-    <header class="mila-expression-page-head"><div><p class="mila-expression-eyebrow">مكتبة محلية منفصلة</p><h1>مكتبة التعابير</h1><p>أنشئ نصوصك، رتّب فقراتها، وتدرّب على كتابتها من الذاكرة.</p><span class="mila-expression-scope">${escapeHTML(state.scopeLabel)}</span></div>
+    <header class="mila-expression-page-head"><div><p class="mila-expression-eyebrow">مكتبة محلية منفصلة</p><h1>مكتبة التعابير</h1><p>أنشئ نصوصك، رتّب فقراتها، وتدرّب على كتابتها من الذاكرة.</p><span class="mila-expression-scope">${escapeHTML(state.scopeLabel)}</span>${state.syncStatus ? `<small class="mila-expression-sync-status" role="status">${escapeHTML(state.syncStatus)}</small>` : ""}</div>
       <div class="mila-expression-toolbar"><button type="button" class="button button-primary" data-action="expression-new">تعبير جديد</button><button type="button" class="button button-secondary" data-action="expression-export-backup">تصدير نسخة</button><button type="button" class="button button-secondary" data-action="expression-import-backup">استيراد نسخة</button></div>
     </header>
     <input type="file" accept=".json,application/json" data-expression-input="backup-file" aria-label="اختيار نسخة احتياطية" hidden>
@@ -193,6 +193,7 @@ function createExpressionUI(options = {}) {
     library: options.library ?? null,
     identityReady: Boolean(options.library),
     scopeLabel: options.scopeLabel || (options.library ? "محفوظ محليًا" : ""),
+    syncStatus: "",
     loading: false,
     loaded: false,
     error: null,
@@ -664,6 +665,7 @@ function createExpressionUI(options = {}) {
       state.library = library;
       state.identityReady = Boolean(library);
       state.scopeLabel = scopeLabel;
+      state.syncStatus = "";
       state.loading = Boolean(library);
       state.loaded = false;
       state.error = null;
@@ -686,6 +688,7 @@ function createExpressionUI(options = {}) {
       state.library = null;
       state.identityReady = false;
       state.scopeLabel = "";
+      state.syncStatus = "";
       state.loaded = false;
       state.loading = false;
       state.error = null;
@@ -706,6 +709,7 @@ function createExpressionUI(options = {}) {
       state.loading = false;
       state.error = message || "تعذر تحديد مساحة الحساب. أعد تحميل الصفحة بعد استعادة الاتصال.";
       state.scopeLabel = "";
+      state.syncStatus = "";
       state.expressions = [];
       state.deleted = [];
       state.currentExpression = null;
@@ -714,6 +718,25 @@ function createExpressionUI(options = {}) {
       state.pendingProgressIds.clear();
       state.screen = "library";
       emit();
+    },
+    setSyncStatus(message) {
+      state.syncStatus = String(message || "");
+      emit();
+    },
+    async refresh() {
+      const refreshed = await refreshLists();
+      if (refreshed.ok && state.currentExpression && state.screen === "details") {
+        const loaded = await loadExpression(state.currentExpression.id);
+        if (!loaded.ok && loaded.error?.code === "not-found") {
+          state.currentExpression = null;
+          state.currentExpressionRevision = 0;
+          state.screen = "library";
+          emit();
+          return { ok: true, deletedRemotely: true };
+        }
+        return loaded;
+      }
+      return refreshed;
     },
     beginCreate() { return openEditor(); },
     getSnapshot() {

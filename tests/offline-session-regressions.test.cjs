@@ -39,7 +39,7 @@ test("beginSession defines a JSON-safe config before storing it", () => {
 
 test("service-worker cache version includes the automatic sync runtime", () => {
   const sw = read("static/sw.js");
-  assert.ok(sw.includes('const CACHE_NAME = "mila-yaelnet-v59"'));
+  assert.ok(sw.includes('const CACHE_NAME = "mila-yaelnet-v61"'));
   assert.match(sw, /sync-config\.js/);
   assert.match(sw, /sync\.js/);
   assert.match(sw, /sync-core\.mjs/);
@@ -75,7 +75,7 @@ test("service worker no longer precaches superseded versioned sync bundles", () 
     assert.equal(sw.includes(stale), false, "stale cache entry must be removed: " + stale);
   }
   for (const current of [
-    "/sync.js?v=14", "/sync-core.mjs?v=9",
+    "/sync.js?v=15", "/sync-core.mjs?v=9",
     "/sync-merge-core.mjs?v=6", "/sync-settings-core.mjs?v=3"
   ]) {
     assert.ok(sw.includes(current), "current runtime dependency must remain precached: " + current);

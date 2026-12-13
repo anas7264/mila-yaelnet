@@ -58,6 +58,7 @@
     }
   };
   let expressionScope = null;
+  let expressionSync = null;
   const expressionUI = typeof window.MilaExpressionUI?.createExpressionUI === "function"
     ? window.MilaExpressionUI.createExpressionUI({ confirm: (message) => window.confirm(message), isActive: () => ui.view === "expressions" })
     : null;
@@ -2109,26 +2110,69 @@
     applySettings();
     bindEvents();
     if (expressionUI) {
+      window.addEventListener("mila:expression-local-change", () => { void expressionSync?.syncNow(); });
+      window.addEventListener("online", () => { void expressionSync?.syncNow(); });
+      window.addEventListener("focus", () => { void expressionSync?.syncNow(); });
       window.addEventListener("mila:auth-scope-change", (event) => {
         const detail = event.detail || {};
         if (!detail.ready) {
           expressionScope = null;
+          expressionSync?.stop();
+          expressionSync = null;
           if (detail.error) expressionUI.setIdentityError("تعذر التحقق من مساحة الحساب. أعد المحاولة بعد استعادة الاتصال.");
           else expressionUI.setIdentityPending();
           return;
         }
         if (detail.userId !== null && (typeof detail.userId !== "string" || !detail.userId || detail.userId.length > 128)) {
           expressionScope = null;
+          expressionSync?.stop();
+          expressionSync = null;
           expressionUI.setIdentityError("تعذر تحديد مساحة الحساب بأمان.");
           return;
         }
         const scope = detail.userId ? `account:${detail.userId}` : "guest";
         if (scope === expressionScope) return;
+        expressionSync?.stop();
+        expressionSync = null;
         expressionScope = scope;
         try {
-          const storage = window.MilaExpressionStorage.createExpressionStorage({ storage: localStorage, scope });
+          const storage = window.MilaExpressionStorage.createExpressionStorage({
+            storage: localStorage,
+            scope,
+            onMutation: () => window.dispatchEvent(new CustomEvent("mila:expression-local-change"))
+          });
           const library = window.MilaExpressionLibrary.createExpressionLibrary({ storage });
-          void expressionUI.setLibrary(library, detail.userId ? "محفوظ محليًا · مساحة الحساب" : "محفوظ محليًا · مساحة الضيف");
+          if (detail.userId && window.MilaExpressionSync && window.MilaSupabaseBridge?.getClient()) {
+            expressionSync = window.MilaExpressionSync.createExpressionSync({
+              storage,
+              client: window.MilaSupabaseBridge.getClient(),
+              userId: detail.userId,
+              getUserId: () => window.MilaSupabaseBridge?.getUserId?.(),
+              canApplyRemote: () => {
+                const snapshot = expressionUI.getSnapshot();
+                return snapshot.screen !== "editor" && !snapshot.session;
+              },
+              onApplied: () => expressionUI.refresh?.(),
+              onStatus: (code, result) => {
+                const messages = {
+                  syncing: "جارٍ مزامنة مكتبة التعابير…",
+                  synced: "مكتبة التعابير متزامنة مع السحابة.",
+                  offline: "لا يوجد اتصال. ستبقى التعابير محفوظة محليًا وتُزامن عند عودة الاتصال.",
+                  "expression-conflict": "تعارض في تعبير بين جهازين. احتفظنا بالنسختين ولم نستبدل أي بيانات.",
+                  "pending-local-mutations": "توجد تعديلات محلية بانتظار المزامنة.",
+                  "deferred-active-expression-session": "وصل تحديث سحابي؛ سنطبّقه بعد إنهاء تحرير التعبير أو جلسة الحفظ الحالية.",
+                  "sync-error": "تعذرت مزامنة التعابير. بقيت بياناتك المحلية محفوظة."
+                };
+                expressionUI.setSyncStatus?.(messages[code] || result?.message || "تعذر إكمال مزامنة التعابير.");
+                if (!result?.ok && code !== "offline" && code !== "pending-local-mutations") {
+                  window.MilaErrorMonitor?.captureException?.(new Error(result?.message || code), { area: "expression-sync", code });
+                }
+              }
+            });
+          }
+          void expressionUI.setLibrary(library, detail.userId ? "محلي + حساب سحابي" : "محفوظ محليًا · مساحة الضيف").then(() => {
+            if (detail.userId) void expressionSync?.syncNow();
+          });
         } catch (error) {
           console.error("Mila expression storage initialization failed:", error);
           expressionUI.setIdentityError("التخزين المحلي غير متاح. لم نفتح بيانات مساحة أخرى.");

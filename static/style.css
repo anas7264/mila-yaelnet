@@ -321,3 +321,5 @@ body.focus-mode .app-view{max-width:980px;padding-top:42px}
   unicode-bidi:isolate;
 }
 .word-he,.word-ar,.hebrew-chip,.question-prompt{overflow:visible;}
+
+.mila-expression-sync-status{display:block;margin-top:7px;font-size:12px;line-height:1.6;color:var(--muted,#718096)}

@@ -19,8 +19,8 @@
 -- - Both functions derive ownership exclusively from auth.uid().
 
 -- Ensure pgcrypto is available for digest(). Supabase includes pgcrypto by default,
--- installed in the public schema. We explicitly qualify as public.digest().
-create extension if not exists pgcrypto with schema public;
+-- installed in the extensions schema in the linked Supabase project.
+create extension if not exists pgcrypto with schema extensions;
 
 create schema if not exists private authorization postgres;
 
@@ -60,6 +60,23 @@ grant select on table public.expression_templates to authenticated;
 -- ordered by most recently updated).
 create index if not exists expression_templates_user_id_updated_at_idx
   on public.expression_templates (user_id, updated_at desc);
+
+-- Enable Postgres Changes when the standard Supabase publication exists.
+-- This touches the publication only; it does not modify the protected realtime schema.
+do $publication$
+begin
+  if exists (select 1 from pg_catalog.pg_publication where pubname = 'supabase_realtime')
+     and not exists (
+       select 1
+       from pg_catalog.pg_publication_tables
+       where pubname = 'supabase_realtime'
+         and schemaname = 'public'
+         and tablename = 'expression_templates'
+     ) then
+    execute 'alter publication supabase_realtime add table public.expression_templates';
+  end if;
+end
+$publication$;
 
 -- Independent idempotency ledger for expression synchronization only.
 -- Stores the original mutation outcome so duplicate retries return the
@@ -116,7 +133,7 @@ declare
   v_revision bigint;
   v_mutation_id_reused boolean := false;
   v_text_bytes bigint := 0;
-  v_paragraph_id uuid;
+  v_paragraph_id text;
   v_progress jsonb;
   v_lock_key1 int4;
   v_lock_key2 int4;
@@ -316,7 +333,7 @@ begin
   -- Includes: document content, schema version, deletion intent, device identity,
   -- expected revision, and expression identity. The expression_id is derived from the document.
   v_payload_hash := encode(
-    public.digest(
+    extensions.digest(
       jsonb_build_object(
         'document', p_document,
         'schema_version', v_document_schema_version,
@@ -512,5 +529,7 @@ revoke all on function public.mutate_expression_template(jsonb, uuid, uuid, inte
 grant execute on function public.mutate_expression_template(jsonb, uuid, uuid, integer, bigint, boolean)
   to authenticated;
 
-revoke all on schema private from public, anon;
-grant usage on schema private to authenticated;
+-- Do not alter schema-wide private privileges: the existing learning sync
+-- depends on authenticated USAGE. Restrict only this expression RPC object.
+revoke all on function private.mutate_expression_template_internal(jsonb, uuid, uuid, integer, bigint, boolean)
+  from public, anon, authenticated;
