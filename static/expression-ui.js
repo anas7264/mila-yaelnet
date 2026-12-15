@@ -1071,8 +1071,8 @@ function createExpressionUI(options = {}) {
         case "expression-memory-cloze-check": {
           const session = state.memorySession;
           if (!session || session.mode !== "cloze") return { ok: false, error: { code: "no-cloze-review" } };
-          const normalize = value => String(value ?? "").normalize("NFC").trim().replace(/[.,!?؟؛،]/gu, "").replace(/\s+/gu, " ").toLocaleLowerCase();
-          session.clozeCorrect = session.cloze.answers.every((answer, index) => normalize(session.clozeInputs[index]) === normalize(answer));
+          session.clozeCorrect = session.cloze.answers.every((answer, index) =>
+            state.memoryModule.normalizeRecallAnswer(session.clozeInputs[index]) === state.memoryModule.normalizeRecallAnswer(answer));
           session.clozeChecked = true;
           emit();
           return { ok: true, correct: session.clozeCorrect };
