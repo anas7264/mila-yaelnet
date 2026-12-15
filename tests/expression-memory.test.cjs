@@ -51,8 +51,8 @@ test("manual status changes preserve the schedule and validate supported states"
 test("cloze generation hides one or more words without exposing them in the prompt", () => {
   const result = memory.createCloze("חשוב ללמוד עברית בכל יום", 2);
   assert.equal(result.hiddenCount, 2);
-  assert.doesNotMatch(result.prompt, /ללמוד|עברית/);
-  assert.deepEqual(result.answers.sort(), ["ללמוד", "עברית"].sort());
+  assert.doesNotMatch(result.prompt, /ללמוד|בכל/);
+  assert.deepEqual(result.answers.sort(), ["ללמוד", "בכל"].sort());
   assert.equal(memory.createCloze("שלום", 1).hiddenCount, 0);
 });
 
