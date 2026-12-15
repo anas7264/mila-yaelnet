@@ -111,7 +111,7 @@
     const level = ["beginner", "intermediate", "advanced"].includes(input.level)
       ? input.level : "intermediate";
     const targetDate = typeof input.targetDate === "string" &&
-      /^\\d{4}-\\d{2}-\\d{2}$/.test(input.targetDate) &&
+      /^\d{4}-\d{2}-\d{2}$/.test(input.targetDate) &&
       Number.isFinite(Date.parse(input.targetDate + "T00:00:00.000Z")) &&
       new Date(input.targetDate + "T00:00:00.000Z").toISOString().slice(0, 10) === input.targetDate
       ? input.targetDate : null;
@@ -135,7 +135,7 @@
       targetDate,
       remindersEnabled: input.remindersEnabled === true,
       remindersTime: typeof input.remindersTime === "string" &&
-        /^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(input.remindersTime) ? input.remindersTime : "18:00",
+        /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(input.remindersTime) ? input.remindersTime : "18:00",
       preferredDirection: input.preferredDirection === "ar-he" ? "ar-he" : "he-ar",
       onboardingComplete: input.onboardingComplete === true,
       lastLearningContext
