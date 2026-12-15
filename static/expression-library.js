@@ -37,7 +37,7 @@ function createExpressionLibrary(options = {}) {
     if (!modulesPromise) modulesPromise = Promise.all([
       import("./expression-model.mjs"),
       import("./expression-parser.mjs"),
-      import("./expression-memory.mjs")
+      import("./expression-memory.mjs?v=1")
     ]).then(([model, parser, memory]) => ({ model, parser, memory }));
     return modulesPromise;
   }
