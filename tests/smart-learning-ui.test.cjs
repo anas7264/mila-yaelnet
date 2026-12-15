@@ -1,0 +1,94 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const enginePromise = import("../static/smart-learning-engine.mjs");
+
+const words = [
+  { id: "a", he: "שלום", ar: "مرحبا", stageId: "s1", stageTitle: "أساسيات" },
+  { id: "b", he: "שוויון", ar: "مساواة", stageId: "s1", stageTitle: "أساسيات" }
+];
+const context = {
+  words,
+  progress: { a: { attempts: 4, correct: 2 }, b: { attempts: 1, correct: 1 } },
+  mistakes: [{ wordId: "a", selectedWordId: "b", createdAt: "2026-12-15T12:00:00.000Z" }],
+  learningEvents: {},
+  sessions: [],
+  daily: { lastDate: "2026-12-15", completed: 1, streak: 1 },
+  dueCount: 1
+};
+
+function makeRoot(values = {}) {
+  const nodes = new Map();
+  for (const [key, value] of Object.entries(values)) nodes.set(key, { value });
+  return {
+    querySelector(selector) {
+      const key = selector.match(/data-smart-input="([^"]+)"/)?.[1];
+      return key ? nodes.get(key) || null : null;
+    },
+    getElementById(id) { return nodes.get(id) || null; }
+  };
+}
+
+test("smart dashboard renders the onboarding, next action, plan, insights, and offline tools", async () => {
+  const { createSmartLearningUI } = await import("../static/smart-learning-ui.mjs");
+  const engine = await enginePromise;
+  const ui = createSmartLearningUI({ engine, getContext: () => context });
+  const html = ui.renderDashboardPanel();
+  for (const label of ["مسار تعلمك الذكي", "ابدأ باختبار تشخيصي", "الكلمات الضعيفة", "خريطة الإتقان", "تقرير الأسبوع", "ابحث في مفرداتك", "Gemini", "تدريب دون مؤقت"]) {
+    assert.ok(html.includes(label), "missing dashboard section: " + label);
+  }
+});
+
+test("search uses the local engine and returns vocabulary hits", async () => {
+  const { createSmartLearningUI } = await import("../static/smart-learning-ui.mjs");
+  const engine = await enginePromise;
+  const ui = createSmartLearningUI({ engine, getContext: () => context });
+  const result = ui.handleInput({ dataset: { smartInput: "search" }, value: "مساواة" });
+  assert.ok(result.some(item => item.id === "b"));
+  assert.equal(ui.getSnapshot().searchResults[0].id, "b");
+});
+
+test("onboarding saves bounded preferences through the supplied persistence callback", async () => {
+  const { createSmartLearningUI } = await import("../static/smart-learning-ui.mjs");
+  const engine = await enginePromise;
+  let saved = null;
+  const root = makeRoot({
+    "daily-minutes": { value: "45" },
+    "daily-goal": { value: "18" },
+    "level": { value: "advanced" },
+    "target-date": { value: "2027-10-01" }
+  });
+  const ui = createSmartLearningUI({
+    engine, root, getContext: () => context,
+    onSavePreferences: value => { saved = value; return true; }
+  });
+  const result = await ui.handleAction("smart-save-profile");
+  assert.equal(result.ok, true);
+  assert.equal(saved.dailyMinutes, 45);
+  assert.equal(saved.dailyGoal, 18);
+  assert.equal(saved.level, "advanced");
+  assert.equal(saved.onboardingComplete, true);
+});
+
+test("AI action labels the source and never persists model output through the learning state", async () => {
+  const { createSmartLearningUI } = await import("../static/smart-learning-ui.mjs");
+  const engine = await enginePromise;
+  const aiClient = { run: async () => ({ ok: true, source: "local", data: { meaningArabic: "مرحبا", nuanceArabic: "معنى قاموسي" } }) };
+  const ui = createSmartLearningUI({ engine, aiClient, getContext: () => context });
+  const result = await ui.handleAction("smart-ai-explain", { dataset: { wordId: "a" } });
+  assert.equal(result.ok, true);
+  assert.equal(result.source, "local");
+  assert.equal(ui.getSnapshot().aiResult.source, "local");
+  assert.equal(context.progress.a.attempts, 4);
+});
+
+test("practice actions dispatch into the existing platform session engine", async () => {
+  const { createSmartLearningUI } = await import("../static/smart-learning-ui.mjs");
+  const engine = await enginePromise;
+  const dispatched = [];
+  const ui = createSmartLearningUI({ engine, getContext: () => context, onDispatch: (...args) => dispatched.push(args) });
+  await ui.handleAction("smart-practice-weak");
+  assert.equal(dispatched[0][0], "practice-source");
+  assert.equal(dispatched[0][1].source, "weak");
+});
