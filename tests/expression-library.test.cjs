@@ -209,3 +209,25 @@ test("invalid expression review ratings and manual statuses never mutate stored 
   assert.equal(current.expression.memory.status, "new");
   assert.equal(current.revision, 1);
 });
+
+test("expression memory metadata survives export and restore of a legacy-compatible backup", async () => {
+  const source = makeLibrary();
+  const expression = await makeExpression(["مقدمة التعبير"]);
+  await source.create(expression);
+  const current = await source.get(EXPRESSION_ID);
+  await source.updateMemory(EXPRESSION_ID, { personalHint: "عند مناقشة موضوع اجتماعي" }, { expectedRevision: current.revision });
+  const afterHint = await source.get(EXPRESSION_ID);
+  await source.updateMemory(EXPRESSION_ID, { rating: "easy" }, { expectedRevision: afterHint.revision });
+  const exported = await source.createBackup();
+  assert.equal(exported.ok, true);
+  assert.equal(exported.backup.library.expressions[0].memory.personalHint, "عند مناقشة موضوع اجتماعي");
+  assert.equal(exported.backup.library.expressions[0].memory.repetitions, 1);
+
+  const target = makeLibrary();
+  const restored = await target.restoreBackup(exported.backup);
+  assert.equal(restored.ok, true);
+  const reloaded = await target.get(EXPRESSION_ID);
+  assert.equal(reloaded.expression.memory.personalHint, "عند مناقشة موضوع اجتماعي");
+  assert.equal(reloaded.expression.memory.repetitions, 1);
+  assert.equal(reloaded.expression.memory.status, "learning");
+});
