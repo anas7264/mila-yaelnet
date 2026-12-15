@@ -223,7 +223,7 @@ function renderMemorySessionMarkup(state) {
       (!session.revealed ? "<button type=\"button\" class=\"button button-primary\" data-action=\"expression-memory-reveal\">اقلب البطاقة واكشف الإجابة</button>" : "") + "</div>";
   } else if (session.mode === "cloze") {
     const cloze = session.cloze;
-    const inputs = cloze.answers.map((_answer, index) => "<label class=\"mila-expression-cloze-field\">الكلمة " + (index + 1) + "<input class=\"control\" type=\"text\" autocomplete=\"off\" data-expression-input=\"cloze-answer\" data-index=\"" + index + "\" value=\"" + escapeHTML(session.clozeInputs?.[index] || "") + "\" " + (session.clozeChecked ? "disabled" : "") + "></label>").join("");
+    const inputs = cloze.answers.map((_answer, index) => "<label class=\"mila-expression-cloze-field\">الكلمة " + (index + 1) + "<input class=\"control\" type=\"text\" autocomplete=\"off\" data-expression-input=\"cloze-answer\" data-index=\"" + index + "\" value=\"" + escapeHTML(session.clozeInputs?.[index] || "") + "\" " + (session.revealed || session.clozeCorrect ? "disabled" : "") + "></label>").join("");
     const checkMessage = session.clozeChecked
       ? (session.clozeCorrect ? "<p class=\"mila-expression-challenge-result\" role=\"status\">إجابات صحيحة، أحسنت!</p>" : "<p class=\"mila-expression-challenge-result\" role=\"status\">بعض الكلمات تحتاج إلى مراجعة. يمكنك تقييم الاسترجاع أو كشف الحل.</p>")
       : "<p class=\"mila-expression-muted\">اكتب الكلمات الناقصة ثم اضغط تحقق.</p>";
@@ -235,7 +235,7 @@ function renderMemorySessionMarkup(state) {
     const challenge = session.challenge;
     body = challenge ? "<div class=\"mila-expression-flashcard\"><p class=\"mila-expression-eyebrow\">أي تعبير يناسب هذا الموقف؟</p><h2>" + escapeHTML(challenge.prompt) + "</h2><div class=\"mila-expression-challenge-choices\">" +
       challenge.choices.map(choice => "<button type=\"button\" class=\"button button-secondary\" data-action=\"expression-memory-choice\" data-expression-id=\"" + escapeHTML(choice.id) + "\" " + (session.selectedChoice ? "disabled" : "") + ">" + escapeHTML(choice.title) + "</button>").join("") +
-      "</div>" + (session.selectedChoice ? "<p class=\"mila-expression-challenge-result\" role=\"status\">" + (session.selectedChoice === challenge.answerId ? "إجابة صحيحة!" : "ليست الإجابة الصحيحة. راجع التلميح ثم قيّم تذكّرك.") + "</p>" : "") + "</div>"
+      "</div>" + (session.selectedChoice ? "<p class=\"mila-expression-challenge-result\" role=\"status\">" + (session.selectedChoice === challenge.answerId ? "إجابة صحيحة!" : "الإجابة الصحيحة: " + escapeHTML(challenge.choices.find(choice => choice.id === challenge.answerId)?.title || "راجع التعبير الصحيح")) + "</p>" : "") + "</div>"
       : "<div class=\"mila-expression-empty\"><h2>لا توجد مواقف جاهزة بعد</h2><p>أضف تلميحًا شخصيًا إلى تعبيرين على الأقل ليعمل تحدّي اختيار التعبير المناسب للموقف.</p><button type=\"button\" class=\"button button-secondary\" data-action=\"expression-memory-exit\">العودة للمكتبة</button></div>";
   }
   const ratings = session.revealed || session.selectedChoice || session.clozeChecked
