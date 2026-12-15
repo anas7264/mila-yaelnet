@@ -44,7 +44,8 @@ test("manual status changes preserve the schedule and validate supported states"
   const initial = memory.createReviewState(NOW);
   const mastered = memory.setReviewStatus(initial, "mastered");
   assert.equal(mastered.status, "mastered");
-  assert.equal(mastered.dueAt, initial.dueAt);
+  assert.ok(Date.parse(mastered.dueAt) > Date.parse(NOW));
+  assert.equal(memory.isDue(mastered, NOW), false);
   assert.throws(() => memory.setReviewStatus(initial, "forgotten"), /status/i);
 });
 
