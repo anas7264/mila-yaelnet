@@ -61,7 +61,7 @@ begin
   if v_last_request_at is not null and v_last_request_at > v_now - interval '1 second' then
     return pg_catalog.jsonb_build_object(
       'allowed', false, 'reason', 'cooldown',
-      'retryAfterSeconds', 1, 'remaining', pg_catalog.greatest(0, 20 - v_count),
+      'retryAfterSeconds', 1, 'remaining', greatest(0, 20 - v_count),
       'resetAt', v_reset_at
     );
   end if;
