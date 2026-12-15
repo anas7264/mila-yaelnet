@@ -33,6 +33,7 @@
     stageTab: "words",
     libraryFilter: "all",
     librarySearch: "",
+    wordListPage: 1,
     session: null,
     toastTimer: null,
     timerHandle: null,
@@ -361,7 +362,18 @@
 
   function wordListMarkup(words, options = {}) {
     if (!words.length) return emptyState("◇", options.emptyTitle || "لا توجد كلمات هنا", options.emptyCopy || "اختر مصدرًا آخر أو أضف كلمات جديدة.");
-    const rows = words.map((word) => {
+
+    // Bound the number of rendered rows. Filtering still runs against the full
+    // source list before this function, so search, stage and review semantics
+    // are unchanged while the DOM stays responsive on large libraries.
+    const pageSize = 40;
+    const totalPages = Math.max(1, Math.ceil(words.length / pageSize));
+    const page = clamp(Number(ui.wordListPage) || 1, 1, totalPages);
+    ui.wordListPage = page;
+    const firstIndex = (page - 1) * pageSize;
+    const visibleWords = words.slice(firstIndex, firstIndex + pageSize);
+
+    const rows = visibleWords.map((word) => {
       const p = progressOf(word.id);
       const attempts = Number(p.attempts) || 0;
       const rate = attempts ? Math.round((Number(p.correct) || 0) / attempts * 100) : 0;
@@ -378,7 +390,19 @@
         </div>
       </article>`;
     }).join("");
-    return `<div class="word-list">${rows}</div>`;
+
+    const lastIndex = Math.min(firstIndex + visibleWords.length, words.length);
+    const pagination = totalPages > 1
+      ? `<nav class="toolbar word-list-pagination" aria-label="التنقل بين صفحات الكلمات">
+          <span class="badge badge-neutral" aria-live="polite">يعرض ${firstIndex + 1}–${lastIndex} من ${words.length} مفردة · الصفحة ${page} من ${totalPages}</span>
+          <div class="toolbar-group">
+            <button class="button button-secondary button-small" type="button" data-action="word-list-page" data-page="${page - 1}" ${page <= 1 ? "disabled" : ""}>السابق</button>
+            <button class="button button-secondary button-small" type="button" data-action="word-list-page" data-page="${page + 1}" ${page >= totalPages ? "disabled" : ""}>التالي</button>
+          </div>
+        </nav>`
+      : "";
+
+    return `${pagination}<div class="word-list">${rows}</div>`;
   }
 
   function renderStage() {
@@ -799,6 +823,8 @@
       stopTimer();
       ui.session = null;
     }
+    const pageContextChanged = ui.view !== view || (params.stageId && ui.stageId !== params.stageId) || (params.tab && ui.stageTab !== params.tab);
+    if (pageContextChanged) ui.wordListPage = 1;
     ui.view = view;
     if (params.stageId) ui.stageId = params.stageId;
     if (params.tab) ui.stageTab = params.tab;
@@ -1885,7 +1911,7 @@
       case "open-studio-stage": ui.stageId=target.dataset.stageId;ui.studioDraft.source="stage";ui.studioDraft.stageIds=[ui.stageId];navigate("studio");break;
       case "open-stage": navigate("stage",{stageId:target.dataset.stageId,tab:"words"});break;
       case "stage-quiz": ui.stageId=target.dataset.stageId;startStudioSession({...ui.studioDraft,source:"stage",stageId:ui.stageId,stageIds:[ui.stageId],count:"all"});break;
-      case "stage-tab": ui.stageTab=target.dataset.tab;renderStage();break;
+      case "stage-tab": ui.stageTab=target.dataset.tab;ui.wordListPage=1;renderStage();break;
       case "flip-card": ui.studyFlipped=!ui.studyFlipped;renderStage();break;
       case "next-card": ui.studyIndex=(ui.studyIndex+1)%stageWords(ui.stageId).length;ui.studyFlipped=false;renderStage();break;
       case "practice-stage-source": {
@@ -1906,8 +1932,9 @@
         break;
       }
       case "practice-source": ui.studioDraft.source=target.dataset.source;startStudioSession({...ui.studioDraft,source:target.dataset.source,count:"all"});break;
-      case "library-filter": ui.libraryFilter=target.dataset.filter;renderLibrary();break;
-      case "review-filter": ui.reviewFilter=target.dataset.filter;renderReview();break;
+      case "library-filter": ui.libraryFilter=target.dataset.filter;ui.wordListPage=1;renderLibrary();break;
+      case "word-list-page": ui.wordListPage=Number(target.dataset.page)||1;render();break;
+      case "review-filter": ui.reviewFilter=target.dataset.filter;ui.wordListPage=1;renderReview();break;
       case "toggle-favorite": toggleFavorite(id);break;
       case "toggle-mastered": toggleMastered(id);break;
       case "rate-word": setReviewRating(id,target.dataset.rating);break;
@@ -2049,6 +2076,7 @@
       }
       if(event.target.dataset.input==="library-search"){
         ui.librarySearch=event.target.value;
+        ui.wordListPage=1;
         const scroll=window.scrollY;
         renderLibrary();window.scrollTo(0,scroll);
         const field=document.querySelector('[data-input="library-search"]');
@@ -2056,6 +2084,7 @@
       }
       if(event.target.dataset.input==="stage-search"){
         ui.stageSearch=event.target.value;
+        ui.wordListPage=1;
         const scroll=window.scrollY;
         renderStage();window.scrollTo(0,scroll);
         const field=document.querySelector('[data-input="stage-search"]');
