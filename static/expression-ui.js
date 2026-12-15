@@ -333,7 +333,7 @@ function createExpressionUI(options = {}) {
       import("./expression-model.mjs"),
       import("./expression-parser.mjs"),
       import("./expression-engine.mjs"),
-      import("./expression-memory.mjs"),
+      import("./expression-memory.mjs?v=1"),
       sessionModulePromise
       ]).then(([model, parser, engine, memory, sessionModule]) => {
         engineModule = engine;
