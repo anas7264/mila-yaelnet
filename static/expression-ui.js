@@ -91,13 +91,13 @@ function reviewDueLabel(memory, now = Date.now()) {
 
 function renderLibraryMarkup(state) {
   if (!state.identityReady && !state.error) {
-    return "<section class=\\"mila-expression-library\\" dir=\\"rtl\\"><div class=\\"mila-expression-state\\" role=\\"status\\"><span class=\\"mila-expression-spinner\\" aria-hidden=\\"true\\"></span><h2>جارٍ التحقق من مساحة الحساب</h2><p>ستظهر مكتبة الضيف أو مكتبة الحساب بعد التحقق من حالة تسجيل الدخول.</p></div></section>";
+    return "<section class=\"mila-expression-library\" dir=\"rtl\"><div class=\"mila-expression-state\" role=\"status\"><span class=\"mila-expression-spinner\" aria-hidden=\"true\"></span><h2>جارٍ التحقق من مساحة الحساب</h2><p>ستظهر مكتبة الضيف أو مكتبة الحساب بعد التحقق من حالة تسجيل الدخول.</p></div></section>";
   }
   if (state.loading) {
-    return "<section class=\\"mila-expression-library\\" dir=\\"rtl\\"><div class=\\"mila-expression-state\\" role=\\"status\\"><span class=\\"mila-expression-spinner\\" aria-hidden=\\"true\\"></span><h2>جارٍ تحميل مكتبة التعابير</h2><p>بيانات هذه المساحة محفوظة محليًا.</p></div></section>";
+    return "<section class=\"mila-expression-library\" dir=\"rtl\"><div class=\"mila-expression-state\" role=\"status\"><span class=\"mila-expression-spinner\" aria-hidden=\"true\"></span><h2>جارٍ تحميل مكتبة التعابير</h2><p>بيانات هذه المساحة محفوظة محليًا.</p></div></section>";
   }
   if (state.error) {
-    return "<section class=\\"mila-expression-library\\" dir=\\"rtl\\"><div class=\\"mila-expression-state is-error\\" role=\\"alert\\"><h2>تعذر فتح مكتبة التعابير</h2><p>" + escapeHTML(state.error) + "</p><button type=\\"button\\" class=\\"button button-secondary\\" data-action=\\"expression-retry\\">إعادة المحاولة</button></div></section>";
+    return "<section class=\"mila-expression-library\" dir=\"rtl\"><div class=\"mila-expression-state is-error\" role=\"alert\"><h2>تعذر فتح مكتبة التعابير</h2><p>" + escapeHTML(state.error) + "</p><button type=\"button\" class=\"button button-secondary\" data-action=\"expression-retry\">إعادة المحاولة</button></div></section>";
   }
   const now = Date.now();
   const nowIso = new Date(now).toISOString();
@@ -118,32 +118,32 @@ function renderLibraryMarkup(state) {
     const title = expression.title || "تعبير بلا عنوان";
     const memory = expression.memory;
     const nextStatus = ({ new: "learning", learning: "mastered", mastered: "new" })[memory?.status || "new"];
-    return "<article class=\\"mila-expression-card\\">" +
-      "<div class=\\"mila-expression-card-heading\\"><div><p class=\\"mila-expression-eyebrow\\">تعبير محفوظ</p><h2>" + escapeHTML(title) + "</h2></div><span class=\\"mila-expression-progress-count\\">" + progress.completed + "/" + progress.total + "</span></div>" +
-      "<div class=\\"mila-expression-memory-meta\\"><span class=\\"mila-expression-status is-" + escapeHTML(memory?.status || "new") + "\\">" + reviewStatusLabel(memory?.status) + "</span><span>" + escapeHTML(reviewDueLabel(memory, now)) + "</span></div>" +
-      "<div class=\\"mila-expression-progress\\"><progress max=\\"100\\" value=\\"" + progress.percent + "\\" aria-label=\\"تقدم الحفظ: " + progress.percent + "%\\"></progress><span>" + progress.percent + "% محفوظ</span></div>" +
-      "<div class=\\"mila-expression-card-actions\\">" +
-      "<button type=\\"button\\" class=\\"button button-primary button-small\\" data-action=\\"expression-open\\" data-expression-id=\\"" + escapeHTML(expression.id) + "\\">فتح</button>" +
-      "<button type=\\"button\\" class=\\"button button-secondary button-small\\" data-action=\\"expression-status-toggle\\" data-expression-id=\\"" + escapeHTML(expression.id) + "\\" data-status=\\"" + nextStatus + "\\">تغيير الحالة</button>" +
-      "<button type=\\"button\\" class=\\"button button-secondary button-small\\" data-action=\\"expression-review-single\\" data-expression-id=\\"" + escapeHTML(expression.id) + "\\">راجع الآن</button>" +
-      "<button type=\\"button\\" class=\\"button button-secondary button-small\\" data-action=\\"expression-edit\\" data-expression-id=\\"" + escapeHTML(expression.id) + "\\">تعديل</button>" +
-      "<button type=\\"button\\" class=\\"button button-secondary button-small\\" data-action=\\"expression-duplicate\\" data-expression-id=\\"" + escapeHTML(expression.id) + "\\">نسخ</button>" +
-      "<button type=\\"button\\" class=\\"button button-danger button-small\\" data-action=\\"expression-delete\\" data-expression-id=\\"" + escapeHTML(expression.id) + "\\">حذف</button></div></article>";
+    return "<article class=\"mila-expression-card\">" +
+      "<div class=\"mila-expression-card-heading\"><div><p class=\"mila-expression-eyebrow\">تعبير محفوظ</p><h2>" + escapeHTML(title) + "</h2></div><span class=\"mila-expression-progress-count\">" + progress.completed + "/" + progress.total + "</span></div>" +
+      "<div class=\"mila-expression-memory-meta\"><span class=\"mila-expression-status is-" + escapeHTML(memory?.status || "new") + "\">" + reviewStatusLabel(memory?.status) + "</span><span>" + escapeHTML(reviewDueLabel(memory, now)) + "</span></div>" +
+      "<div class=\"mila-expression-progress\"><progress max=\"100\" value=\"" + progress.percent + "\" aria-label=\"تقدم الحفظ: " + progress.percent + "%\"></progress><span>" + progress.percent + "% محفوظ</span></div>" +
+      "<div class=\"mila-expression-card-actions\">" +
+      "<button type=\"button\" class=\"button button-primary button-small\" data-action=\"expression-open\" data-expression-id=\"" + escapeHTML(expression.id) + "\">فتح</button>" +
+      "<button type=\"button\" class=\"button button-secondary button-small\" data-action=\"expression-status-toggle\" data-expression-id=\"" + escapeHTML(expression.id) + "\" data-status=\"" + nextStatus + "\">تغيير الحالة</button>" +
+      "<button type=\"button\" class=\"button button-secondary button-small\" data-action=\"expression-review-single\" data-expression-id=\"" + escapeHTML(expression.id) + "\">راجع الآن</button>" +
+      "<button type=\"button\" class=\"button button-secondary button-small\" data-action=\"expression-edit\" data-expression-id=\"" + escapeHTML(expression.id) + "\">تعديل</button>" +
+      "<button type=\"button\" class=\"button button-secondary button-small\" data-action=\"expression-duplicate\" data-expression-id=\"" + escapeHTML(expression.id) + "\">نسخ</button>" +
+      "<button type=\"button\" class=\"button button-danger button-small\" data-action=\"expression-delete\" data-expression-id=\"" + escapeHTML(expression.id) + "\">حذف</button></div></article>";
   }).join("");
-  const deleted = state.deleted.map(item => "<div class=\\"mila-expression-deleted-row\\"><div><strong>" + escapeHTML(item.expression.title || "تعبير بلا عنوان") + "</strong><small>حُذف " + escapeHTML(item.deletedAt) + "</small></div><button type=\\"button\\" class=\\"button button-secondary button-small\\" data-action=\\"expression-restore\\" data-expression-id=\\"" + escapeHTML(item.id) + "\\">استعادة</button></div>").join("");
+  const deleted = state.deleted.map(item => "<div class=\"mila-expression-deleted-row\"><div><strong>" + escapeHTML(item.expression.title || "تعبير بلا عنوان") + "</strong><small>حُذف " + escapeHTML(item.deletedAt) + "</small></div><button type=\"button\" class=\"button button-secondary button-small\" data-action=\"expression-restore\" data-expression-id=\"" + escapeHTML(item.id) + "\">استعادة</button></div>").join("");
   const filters = [["all","الكل"],["due","مستحق للمراجعة"],["new","جديد"],["learning","قيد التثبيت"],["mastered","متقن"]].map(([value,label]) =>
-    "<button type=\\"button\\" class=\\"button button-small " + (filter === value ? "button-primary" : "button-secondary") + "\\" data-action=\\"expression-filter\\" data-filter=\\"" + value + "\\" aria-pressed=\\"" + (filter === value) + "\\">" + label + "</button>"
+    "<button type=\"button\" class=\"button button-small " + (filter === value ? "button-primary" : "button-secondary") + "\" data-action=\"expression-filter\" data-filter=\"" + value + "\" aria-pressed=\"" + (filter === value) + "\">" + label + "</button>"
   ).join("");
-  return "<section class=\\"mila-expression-library\\" dir=\\"rtl\\">" +
-    "<header class=\\"mila-expression-page-head\\"><div><p class=\\"mila-expression-eyebrow\\">مكتبة محلية منفصلة</p><h1>مكتبة التعابير</h1><p>احفظ التعابير وراجعها على فترات لتثبيتها في الذاكرة طويلة المدى.</p><span class=\\"mila-expression-scope\\">" + escapeHTML(state.scopeLabel) + "</span></div>" +
-    "<div class=\\"mila-expression-toolbar\\"><button type=\\"button\\" class=\\"button button-primary\\" data-action=\\"expression-new\\">تعبير جديد</button><button type=\\"button\\" class=\\"button button-primary\\" data-action=\\"expression-quick-session\\">جلسة سريعة · 5 تعابير</button><button type=\\"button\\" class=\\"button button-secondary\\" data-action=\\"expression-review-start\\" data-mode=\\"flashcard\\" data-due-only=\\"true\\">مراجعة المستحق · " + due + "</button><button type=\\"button\\" class=\\"button button-secondary\\" data-action=\\"expression-export-backup\\">تصدير نسخة</button><button type=\\"button\\" class=\\"button button-secondary\\" data-action=\\"expression-import-backup\\">استيراد نسخة</button></div></header>" +
-    "<div class=\\"mila-expression-review-summary\\" aria-label=\\"ملخص حالات التعابير\\"><span><strong>" + state.expressions.length + "</strong> إجمالي التعابير</span><span><strong>" + due + "</strong> مستحق للمراجعة</span><span><strong>" + statusCounts.new + "</strong> جديد</span><span><strong>" + statusCounts.learning + "</strong> قيد التثبيت</span><span><strong>" + statusCounts.mastered + "</strong> متقن</span></div>" +
-    "<nav class=\\"mila-expression-filters\\" aria-label=\\"تصفية التعابير\\">" + filters + "</nav>" +
-    "<input type=\\"file\\" accept=\\".json,application/json\\" data-expression-input=\\"backup-file\\" aria-label=\\"اختيار نسخة احتياطية\\" hidden>" +
+  return "<section class=\"mila-expression-library\" dir=\"rtl\">" +
+    "<header class=\"mila-expression-page-head\"><div><p class=\"mila-expression-eyebrow\">مكتبة محلية منفصلة</p><h1>مكتبة التعابير</h1><p>احفظ التعابير وراجعها على فترات لتثبيتها في الذاكرة طويلة المدى.</p><span class=\"mila-expression-scope\">" + escapeHTML(state.scopeLabel) + "</span></div>" +
+    "<div class=\"mila-expression-toolbar\"><button type=\"button\" class=\"button button-primary\" data-action=\"expression-new\">تعبير جديد</button><button type=\"button\" class=\"button button-primary\" data-action=\"expression-quick-session\">جلسة سريعة · 5 تعابير</button><button type=\"button\" class=\"button button-secondary\" data-action=\"expression-review-start\" data-mode=\"flashcard\" data-due-only=\"true\">مراجعة المستحق · " + due + "</button><button type=\"button\" class=\"button button-secondary\" data-action=\"expression-export-backup\">تصدير نسخة</button><button type=\"button\" class=\"button button-secondary\" data-action=\"expression-import-backup\">استيراد نسخة</button></div></header>" +
+    "<div class=\"mila-expression-review-summary\" aria-label=\"ملخص حالات التعابير\"><span><strong>" + state.expressions.length + "</strong> إجمالي التعابير</span><span><strong>" + due + "</strong> مستحق للمراجعة</span><span><strong>" + statusCounts.new + "</strong> جديد</span><span><strong>" + statusCounts.learning + "</strong> قيد التثبيت</span><span><strong>" + statusCounts.mastered + "</strong> متقن</span></div>" +
+    "<nav class=\"mila-expression-filters\" aria-label=\"تصفية التعابير\">" + filters + "</nav>" +
+    "<input type=\"file\" accept=\".json,application/json\" data-expression-input=\"backup-file\" aria-label=\"اختيار نسخة احتياطية\" hidden>" +
     renderOperationMessage(state) +
-    (visible.length ? "<div class=\\"mila-expression-cards\\">" + cards + "</div>" :
-      "<div class=\\"mila-expression-empty\\"><div class=\\"mila-expression-empty-mark\\" aria-hidden=\\"true\\">מ</div><h2>" + (state.expressions.length ? "لا توجد تعابير في هذا الفلتر" : "ابدأ بأول تعبير") + "</h2><p>" + (state.expressions.length ? "جرّب حالة أخرى أو راجع موعد المراجعة القادم." : "ألصق النص كاملًا، راجع تقسيم الفقرات، ثم احفظه في مكتبتك المحلية.") + "</p><button type=\\"button\\" class=\\"button button-primary\\" data-action=\\"" + (state.expressions.length ? "expression-filter" : "expression-new") + "\\"" + (state.expressions.length ? " data-filter=\\"all\\"" : "") + ">" + (state.expressions.length ? "عرض الكل" : "إنشاء تعبير") + "</button></div>") +
-    "<details class=\\"mila-expression-deleted\\"><summary>التعابير المحذوفة (" + state.deleted.length + ")</summary>" + (state.deleted.length ? deleted : "<p>لا توجد تعابير محذوفة قابلة للاستعادة.</p>") + "</details></section>";
+    (visible.length ? "<div class=\"mila-expression-cards\">" + cards + "</div>" :
+      "<div class=\"mila-expression-empty\"><div class=\"mila-expression-empty-mark\" aria-hidden=\"true\">מ</div><h2>" + (state.expressions.length ? "لا توجد تعابير في هذا الفلتر" : "ابدأ بأول تعبير") + "</h2><p>" + (state.expressions.length ? "جرّب حالة أخرى أو راجع موعد المراجعة القادم." : "ألصق النص كاملًا، راجع تقسيم الفقرات، ثم احفظه في مكتبتك المحلية.") + "</p><button type=\"button\" class=\"button button-primary\" data-action=\"" + (state.expressions.length ? "expression-filter" : "expression-new") + "\"" + (state.expressions.length ? " data-filter=\"all\"" : "") + ">" + (state.expressions.length ? "عرض الكل" : "إنشاء تعبير") + "</button></div>") +
+    "<details class=\"mila-expression-deleted\"><summary>التعابير المحذوفة (" + state.deleted.length + ")</summary>" + (state.deleted.length ? deleted : "<p>لا توجد تعابير محذوفة قابلة للاستعادة.</p>") + "</details></section>";
 }
 
 function renderEditorMarkup(state) {
@@ -175,68 +175,68 @@ function renderDetailsMarkup(state) {
   const expression = state.currentExpression;
   const paragraphs = expression.paragraphOrder.map((id, index) => {
     const paragraph = expression.paragraphsById[id];
-    return "<article class=\\"mila-expression-detail-paragraph\\"><div class=\\"mila-expression-detail-paragraph-head\\"><h3>" +
+    return "<article class=\"mila-expression-detail-paragraph\"><div class=\"mila-expression-detail-paragraph-head\"><h3>" +
       escapeHTML(paragraphLabel(expression.paragraphOrder, index)) +
-      "</h3><button type=\\"button\\" class=\\"button button-quiet button-small\\" data-action=\\"expression-speak\\" data-paragraph-id=\\"" + escapeHTML(id) + "\\" data-rate=\\"1\\">استماع</button><button type=\\"button\\" class=\\"button button-quiet button-small\\" data-action=\\"expression-speak\\" data-paragraph-id=\\"" + escapeHTML(id) + "\\" data-rate=\\"0.75\\">بطيء</button></div><p dir=\\"auto\\">" + escapeHTML(paragraph.sourceText) + "</p></article>";
+      "</h3><button type=\"button\" class=\"button button-quiet button-small\" data-action=\"expression-speak\" data-paragraph-id=\"" + escapeHTML(id) + "\" data-rate=\"1\">استماع</button><button type=\"button\" class=\"button button-quiet button-small\" data-action=\"expression-speak\" data-paragraph-id=\"" + escapeHTML(id) + "\" data-rate=\"0.75\">بطيء</button></div><p dir=\"auto\">" + escapeHTML(paragraph.sourceText) + "</p></article>";
   }).join("");
   const progress = progressOf(expression);
   const related = state.memoryModule?.findRelatedExpressions(expression, state.expressions, 3) || [];
   const relatedMarkup = related.length
-    ? "<div class=\\"mila-expression-related\\"><h3>تعابير مرتبطة</h3>" + related.map(item =>
-      "<button type=\\"button\\" class=\\"button button-secondary button-small\\" data-action=\\"expression-open\\" data-expression-id=\\"" + escapeHTML(item.id) + "\\">" + escapeHTML(item.title || "تعبير بلا عنوان") + " <small>(" + item.relatedScore + ")</small></button>"
+    ? "<div class=\"mila-expression-related\"><h3>تعابير مرتبطة</h3>" + related.map(item =>
+      "<button type=\"button\" class=\"button button-secondary button-small\" data-action=\"expression-open\" data-expression-id=\"" + escapeHTML(item.id) + "\">" + escapeHTML(item.title || "تعبير بلا عنوان") + " <small>(" + item.relatedScore + ")</small></button>"
     ).join("") + "</div>"
-    : "<p class=\\"mila-expression-muted\\">ستظهر التعابير المتشابهة هنا عندما تحتوي المكتبة على نصوص ذات مفردات مشتركة.</p>";
+    : "<p class=\"mila-expression-muted\">ستظهر التعابير المتشابهة هنا عندما تحتوي المكتبة على نصوص ذات مفردات مشتركة.</p>";
   const memory = expression.memory;
-  return "<section class=\\"mila-expression-library\\" dir=\\"rtl\\"><header class=\\"mila-expression-page-head\\"><div><p class=\\"mila-expression-eyebrow\\">" + progress.completed + "/" + progress.total + " فقرات محفوظة · " + reviewStatusLabel(memory.status) + "</p><h1>" + escapeHTML(expression.title || "تعبير بلا عنوان") + "</h1><p>" + escapeHTML(reviewDueLabel(memory)) + "</p></div><div class=\\"mila-expression-toolbar\\"><button type=\\"button\\" class=\\"button button-primary\\" data-action=\\"expression-begin-memorize\\">ابدأ الحفظ</button><button type=\\"button\\" class=\\"button button-secondary\\" data-action=\\"expression-review-start\\" data-mode=\\"flashcard\\" data-expression-id=\\"" + escapeHTML(expression.id) + "\\" data-due-only=\\"false\\">بطاقة سريعة</button><button type=\\"button\\" class=\\"button button-secondary\\" data-action=\\"expression-edit\\" data-expression-id=\\"" + escapeHTML(expression.id) + "\\">تعديل</button><button type=\\"button\\" class=\\"button button-quiet\\" data-action=\\"expression-back-to-library\\">المكتبة</button></div></header>" +
-    "<section class=\\"mila-expression-memory-panel\\"><div><p class=\\"mila-expression-eyebrow\\">تقوية الذاكرة</p><h2>تلميحك الشخصي</h2><p>اكتب معنى أو موقفًا يذكّرك بموعد استخدام هذا التعبير.</p></div><textarea class=\\"control\\" rows=\\"2\\" maxlength=\\"500\\" data-expression-input=\\"personal-hint\\" placeholder=\\"مثال: أستخدمه عند عرض رأي مخالف بأدب\\">" + escapeHTML(state.memoryHintDraft ?? memory.personalHint ?? "") + "</textarea><div class=\\"mila-expression-memory-actions\\"><button type=\\"button\\" class=\\"button button-secondary button-small\\" data-action=\\"expression-memory-hint-save\\">حفظ التلميح</button><span class=\\"mila-expression-status is-" + escapeHTML(memory.status) + "\\">" + reviewStatusLabel(memory.status) + "</span></div></section>" +
-    "<div class=\\"mila-expression-details\\">" + paragraphs + "</div>" + relatedMarkup + "</section>";
+  return "<section class=\"mila-expression-library\" dir=\"rtl\"><header class=\"mila-expression-page-head\"><div><p class=\"mila-expression-eyebrow\">" + progress.completed + "/" + progress.total + " فقرات محفوظة · " + reviewStatusLabel(memory.status) + "</p><h1>" + escapeHTML(expression.title || "تعبير بلا عنوان") + "</h1><p>" + escapeHTML(reviewDueLabel(memory)) + "</p></div><div class=\"mila-expression-toolbar\"><button type=\"button\" class=\"button button-primary\" data-action=\"expression-begin-memorize\">ابدأ الحفظ</button><button type=\"button\" class=\"button button-secondary\" data-action=\"expression-review-start\" data-mode=\"flashcard\" data-expression-id=\"" + escapeHTML(expression.id) + "\" data-due-only=\"false\">بطاقة سريعة</button><button type=\"button\" class=\"button button-secondary\" data-action=\"expression-edit\" data-expression-id=\"" + escapeHTML(expression.id) + "\">تعديل</button><button type=\"button\" class=\"button button-quiet\" data-action=\"expression-back-to-library\">المكتبة</button></div></header>" +
+    "<section class=\"mila-expression-memory-panel\"><div><p class=\"mila-expression-eyebrow\">تقوية الذاكرة</p><h2>تلميحك الشخصي</h2><p>اكتب معنى أو موقفًا يذكّرك بموعد استخدام هذا التعبير.</p></div><textarea class=\"control\" rows=\"2\" maxlength=\"500\" data-expression-input=\"personal-hint\" placeholder=\"مثال: أستخدمه عند عرض رأي مخالف بأدب\">" + escapeHTML(state.memoryHintDraft ?? memory.personalHint ?? "") + "</textarea><div class=\"mila-expression-memory-actions\"><button type=\"button\" class=\"button button-secondary button-small\" data-action=\"expression-memory-hint-save\">حفظ التلميح</button><span class=\"mila-expression-status is-" + escapeHTML(memory.status) + "\">" + reviewStatusLabel(memory.status) + "</span></div></section>" +
+    "<div class=\"mila-expression-details\">" + paragraphs + "</div>" + relatedMarkup + "</section>";
 }
 
 function renderModeMarkup(state) {
   const expression = state.currentExpression;
-  return "<section class=\\"mila-expression-library\\" dir=\\"rtl\\"><header class=\\"mila-expression-page-head\\"><div><p class=\\"mila-expression-eyebrow\\">اختر طريقة واحدة</p><h1>كيف تريد الحفظ؟</h1><p>" + escapeHTML(expression.title || "تعبير بلا عنوان") + "</p></div><button type=\\"button\\" class=\\"button button-quiet\\" data-action=\\"expression-back-to-details\\">رجوع</button></header>" +
-    "<div class=\\"mila-expression-mode-grid\\">" +
-    "<button type=\\"button\\" class=\\"mila-expression-mode-card\\" data-action=\\"expression-mode-paragraph\\"><span aria-hidden=\\"true\\">١</span><strong>فقرة واحدة في كل مرة</strong><small>تنقّل بين الفقرات واكتب كل فقرة من ذاكرتك.</small></button>" +
-    "<button type=\\"button\\" class=\\"mila-expression-mode-card\\" data-action=\\"expression-mode-whole\\"><span aria-hidden=\\"true\\">∞</span><strong>التعبير كاملًا</strong><small>اكتب التعبير كله في مساحة كتابة واحدة وبالترتيب.</small></button>" +
-    "<button type=\\"button\\" class=\\"mila-expression-mode-card\\" data-action=\\"expression-review-start\\" data-mode=\\"flashcard\\" data-expression-id=\\"" + escapeHTML(expression.id) + "\\" data-due-only=\\"false\\"><span aria-hidden=\\"true\\">↻</span><strong>بطاقات التقليب</strong><small>اكشف الإجابة ثم قيّم سهولة استرجاعها.</small></button>" +
-    "<button type=\\"button\\" class=\\"mila-expression-mode-card\\" data-action=\\"expression-review-start\\" data-mode=\\"cloze\\" data-expression-id=\\"" + escapeHTML(expression.id) + "\\" data-due-only=\\"false\\"><span aria-hidden=\\"true\\">…</span><strong>إكمال الناقص</strong><small>استرجع الكلمات المخفية تدريجيًا.</small></button>" +
-    "<button type=\\"button\\" class=\\"mila-expression-mode-card\\" data-action=\\"expression-review-start\\" data-mode=\\"challenge\\" data-expression-id=\\"" + escapeHTML(expression.id) + "\\" data-due-only=\\"false\\"><span aria-hidden=\\"true\\">60</span><strong>تحدّي 60 ثانية</strong><small>اختر التعبير المناسب للموقف من بين الخيارات.</small></button>" +
+  return "<section class=\"mila-expression-library\" dir=\"rtl\"><header class=\"mila-expression-page-head\"><div><p class=\"mila-expression-eyebrow\">اختر طريقة واحدة</p><h1>كيف تريد الحفظ؟</h1><p>" + escapeHTML(expression.title || "تعبير بلا عنوان") + "</p></div><button type=\"button\" class=\"button button-quiet\" data-action=\"expression-back-to-details\">رجوع</button></header>" +
+    "<div class=\"mila-expression-mode-grid\">" +
+    "<button type=\"button\" class=\"mila-expression-mode-card\" data-action=\"expression-mode-paragraph\"><span aria-hidden=\"true\">١</span><strong>فقرة واحدة في كل مرة</strong><small>تنقّل بين الفقرات واكتب كل فقرة من ذاكرتك.</small></button>" +
+    "<button type=\"button\" class=\"mila-expression-mode-card\" data-action=\"expression-mode-whole\"><span aria-hidden=\"true\">∞</span><strong>التعبير كاملًا</strong><small>اكتب التعبير كله في مساحة كتابة واحدة وبالترتيب.</small></button>" +
+    "<button type=\"button\" class=\"mila-expression-mode-card\" data-action=\"expression-review-start\" data-mode=\"flashcard\" data-expression-id=\"" + escapeHTML(expression.id) + "\" data-due-only=\"false\"><span aria-hidden=\"true\">↻</span><strong>بطاقات التقليب</strong><small>اكشف الإجابة ثم قيّم سهولة استرجاعها.</small></button>" +
+    "<button type=\"button\" class=\"mila-expression-mode-card\" data-action=\"expression-review-start\" data-mode=\"cloze\" data-expression-id=\"" + escapeHTML(expression.id) + "\" data-due-only=\"false\"><span aria-hidden=\"true\">…</span><strong>إكمال الناقص</strong><small>استرجع الكلمات المخفية تدريجيًا.</small></button>" +
+    "<button type=\"button\" class=\"mila-expression-mode-card\" data-action=\"expression-review-start\" data-mode=\"challenge\" data-expression-id=\"" + escapeHTML(expression.id) + "\" data-due-only=\"false\"><span aria-hidden=\"true\">60</span><strong>تحدّي 60 ثانية</strong><small>اختر التعبير المناسب للموقف من بين الخيارات.</small></button>" +
     "</div></section>";
 }
 
 function renderMemorySessionMarkup(state) {
   const session = state.memorySession;
-  if (!session) return "<section class=\\"mila-expression-library\\" dir=\\"rtl\\"><p>لا توجد جلسة مراجعة نشطة.</p><button type=\\"button\\" class=\\"button button-secondary\\" data-action=\\"expression-memory-exit\\">العودة للمكتبة</button></section>";
+  if (!session) return "<section class=\"mila-expression-library\" dir=\"rtl\"><p>لا توجد جلسة مراجعة نشطة.</p><button type=\"button\" class=\"button button-secondary\" data-action=\"expression-memory-exit\">العودة للمكتبة</button></section>";
   const current = session.queue[session.index];
   const done = !current || session.remainingSeconds === 0;
   const progress = session.queue.length ? Math.min(session.index + (done ? 0 : 1), session.queue.length) : 0;
-  const head = "<header class=\\"mila-expression-page-head\\"><div><p class=\\"mila-expression-eyebrow\\">مراجعة متباعدة · " + progress + "/" + session.queue.length + "</p><h1>" + (session.mode === "challenge" ? "تحدّي المواقف" : session.mode === "cloze" ? "إكمال الناقص" : "بطاقات التقليب") + "</h1><p>" + (session.mode === "challenge" ? "الوقت المتبقي: " + session.remainingSeconds + " ثانية · النقاط: " + session.score : "استرجع الإجابة قبل كشفها، ثم قيّم صعوبتها.") + "</p></div><button type=\\"button\\" class=\\"button button-quiet\\" data-action=\\"expression-memory-exit\\">إنهاء المراجعة</button></header>";
+  const head = "<header class=\"mila-expression-page-head\"><div><p class=\"mila-expression-eyebrow\">مراجعة متباعدة · " + progress + "/" + session.queue.length + "</p><h1>" + (session.mode === "challenge" ? "تحدّي المواقف" : session.mode === "cloze" ? "إكمال الناقص" : "بطاقات التقليب") + "</h1><p>" + (session.mode === "challenge" ? "الوقت المتبقي: " + session.remainingSeconds + " ثانية · النقاط: " + session.score : "استرجع الإجابة قبل كشفها، ثم قيّم صعوبتها.") + "</p></div><button type=\"button\" class=\"button button-quiet\" data-action=\"expression-memory-exit\">إنهاء المراجعة</button></header>";
   if (done) {
-    return "<section class=\\"mila-expression-library mila-expression-memory-session\\" dir=\\"rtl\\">" + head +
-      "<div class=\\"mila-expression-empty\\"><div class=\\"mila-expression-empty-mark\\" aria-hidden=\\"true\\">✓</div><h2>" + (session.remainingSeconds === 0 ? "انتهى الوقت!" : "أحسنت، انتهت الجلسة") + "</h2><p>أكملت " + session.index + " من " + session.queue.length + " تعابير. تم حفظ تقييماتك وجدولة المراجعات القادمة.</p><button type=\\"button\\" class=\\"button button-primary\\" data-action=\\"expression-memory-exit\\">العودة للمكتبة</button></div></section>";
+    return "<section class=\"mila-expression-library mila-expression-memory-session\" dir=\"rtl\">" + head +
+      "<div class=\"mila-expression-empty\"><div class=\"mila-expression-empty-mark\" aria-hidden=\"true\">✓</div><h2>" + (session.remainingSeconds === 0 ? "انتهى الوقت!" : "أحسنت، انتهت الجلسة") + "</h2><p>أكملت " + session.index + " من " + session.queue.length + " تعابير. تم حفظ تقييماتك وجدولة المراجعات القادمة.</p><button type=\"button\" class=\"button button-primary\" data-action=\"expression-memory-exit\">العودة للمكتبة</button></div></section>";
   }
   const text = current.paragraphOrder.map(id => current.paragraphsById[id].sourceText).join("\\n");
   let body = "";
   if (session.mode === "flashcard") {
-    body = "<div class=\\"mila-expression-flashcard\\"><p class=\\"mila-expression-eyebrow\\">تذكّر النص ثم اقلب البطاقة</p><h2>" + escapeHTML(current.title || "تعبير بلا عنوان") + "</h2>" +
-      (session.revealed ? "<p class=\\"mila-expression-memory-answer\\" dir=\\"auto\\">" + escapeHTML(text) + "</p>" : "<p class=\\"mila-expression-card-hidden\\">حاول استرجاع التعبير كاملًا من ذاكرتك قبل الكشف.</p>") +
-      (!session.revealed ? "<button type=\\"button\\" class=\\"button button-primary\\" data-action=\\"expression-memory-reveal\\">اقلب البطاقة واكشف الإجابة</button>" : "") + "</div>";
+    body = "<div class=\"mila-expression-flashcard\"><p class=\"mila-expression-eyebrow\">تذكّر النص ثم اقلب البطاقة</p><h2>" + escapeHTML(current.title || "تعبير بلا عنوان") + "</h2>" +
+      (session.revealed ? "<p class=\"mila-expression-memory-answer\" dir=\"auto\">" + escapeHTML(text) + "</p>" : "<p class=\"mila-expression-card-hidden\">حاول استرجاع التعبير كاملًا من ذاكرتك قبل الكشف.</p>") +
+      (!session.revealed ? "<button type=\"button\" class=\"button button-primary\" data-action=\"expression-memory-reveal\">اقلب البطاقة واكشف الإجابة</button>" : "") + "</div>";
   } else if (session.mode === "cloze") {
     const cloze = session.cloze;
-    body = "<div class=\\"mila-expression-flashcard\\"><p class=\\"mila-expression-eyebrow\\">أكمل الكلمات المخفية</p><h2>" + escapeHTML(current.title || "تعبير بلا عنوان") + "</h2><p class=\\"mila-expression-cloze-prompt\\" dir=\\"auto\\">" + escapeHTML(cloze.prompt) + "</p>" +
-      (session.revealed ? "<div class=\\"mila-expression-cloze-answer\\"><strong>الكلمات المخفية:</strong> " + escapeHTML(cloze.answers.join(" · ")) + "</div>" : "<p class=\\"mila-expression-muted\\">حاول ملء الفراغات ذهنيًا قبل الكشف.</p>") +
-      (!session.revealed ? "<button type=\\"button\\" class=\\"button button-primary\\" data-action=\\"expression-memory-reveal\\">إظهار الحل</button>" : "") + "</div>";
+    body = "<div class=\"mila-expression-flashcard\"><p class=\"mila-expression-eyebrow\">أكمل الكلمات المخفية</p><h2>" + escapeHTML(current.title || "تعبير بلا عنوان") + "</h2><p class=\"mila-expression-cloze-prompt\" dir=\"auto\">" + escapeHTML(cloze.prompt) + "</p>" +
+      (session.revealed ? "<div class=\"mila-expression-cloze-answer\"><strong>الكلمات المخفية:</strong> " + escapeHTML(cloze.answers.join(" · ")) + "</div>" : "<p class=\"mila-expression-muted\">حاول ملء الفراغات ذهنيًا قبل الكشف.</p>") +
+      (!session.revealed ? "<button type=\"button\" class=\"button button-primary\" data-action=\"expression-memory-reveal\">إظهار الحل</button>" : "") + "</div>";
   } else {
     const challenge = session.challenge;
-    body = challenge ? "<div class=\\"mila-expression-flashcard\\"><p class=\\"mila-expression-eyebrow\\">أي تعبير يناسب هذا الموقف؟</p><h2>" + escapeHTML(challenge.prompt) + "</h2><div class=\\"mila-expression-challenge-choices\\">" +
-      challenge.choices.map(choice => "<button type=\\"button\\" class=\\"button button-secondary\\" data-action=\\"expression-memory-choice\\" data-expression-id=\\"" + escapeHTML(choice.id) + "\\" " + (session.selectedChoice ? "disabled" : "") + ">" + escapeHTML(choice.title) + "</button>").join("") +
-      "</div>" + (session.selectedChoice ? "<p class=\\"mila-expression-challenge-result\\" role=\\"status\\">" + (session.selectedChoice === challenge.answerId ? "إجابة صحيحة!" : "ليست الإجابة الصحيحة. راجع التلميح ثم قيّم تذكّرك.") + "</p>" : "") + "</div>"
-      : "<div class=\\"mila-expression-empty\\"><h2>لا توجد مواقف جاهزة بعد</h2><p>أضف تلميحًا شخصيًا إلى تعبيرين على الأقل ليعمل تحدّي اختيار التعبير المناسب للموقف.</p><button type=\\"button\\" class=\\"button button-secondary\\" data-action=\\"expression-memory-exit\\">العودة للمكتبة</button></div>";
+    body = challenge ? "<div class=\"mila-expression-flashcard\"><p class=\"mila-expression-eyebrow\">أي تعبير يناسب هذا الموقف؟</p><h2>" + escapeHTML(challenge.prompt) + "</h2><div class=\"mila-expression-challenge-choices\">" +
+      challenge.choices.map(choice => "<button type=\"button\" class=\"button button-secondary\" data-action=\"expression-memory-choice\" data-expression-id=\"" + escapeHTML(choice.id) + "\" " + (session.selectedChoice ? "disabled" : "") + ">" + escapeHTML(choice.title) + "</button>").join("") +
+      "</div>" + (session.selectedChoice ? "<p class=\"mila-expression-challenge-result\" role=\"status\">" + (session.selectedChoice === challenge.answerId ? "إجابة صحيحة!" : "ليست الإجابة الصحيحة. راجع التلميح ثم قيّم تذكّرك.") + "</p>" : "") + "</div>"
+      : "<div class=\"mila-expression-empty\"><h2>لا توجد مواقف جاهزة بعد</h2><p>أضف تلميحًا شخصيًا إلى تعبيرين على الأقل ليعمل تحدّي اختيار التعبير المناسب للموقف.</p><button type=\"button\" class=\"button button-secondary\" data-action=\"expression-memory-exit\">العودة للمكتبة</button></div>";
   }
   const ratings = session.revealed || session.selectedChoice
-    ? "<div class=\\"mila-expression-rating-panel\\"><p>كيف كان استرجاعك؟</p><button type=\\"button\\" class=\\"button button-secondary\\" data-action=\\"expression-memory-rating\\" data-rating=\\"hard\\">صعب</button><button type=\\"button\\" class=\\"button button-secondary\\" data-action=\\"expression-memory-rating\\" data-rating=\\"good\\">جيد</button><button type=\\"button\\" class=\\"button button-primary\\" data-action=\\"expression-memory-rating\\" data-rating=\\"easy\\">سهل</button></div>"
+    ? "<div class=\"mila-expression-rating-panel\"><p>كيف كان استرجاعك؟</p><button type=\"button\" class=\"button button-secondary\" data-action=\"expression-memory-rating\" data-rating=\"hard\">صعب</button><button type=\"button\" class=\"button button-secondary\" data-action=\"expression-memory-rating\" data-rating=\"good\">جيد</button><button type=\"button\" class=\"button button-primary\" data-action=\"expression-memory-rating\" data-rating=\"easy\">سهل</button></div>"
     : "";
-  return "<section class=\\"mila-expression-library mila-expression-memory-session\\" dir=\\"rtl\\">" + head + body + ratings + "</section>";
+  return "<section class=\"mila-expression-library mila-expression-memory-session\" dir=\"rtl\">" + head + body + ratings + "</section>";
 }
 
 function hintControlState(expression, paragraphId, answerTokens, hintState, engine) {
