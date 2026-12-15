@@ -173,7 +173,7 @@ function createSmartLearningUI(options = {}) {
       '<div class="smart-two-column"><section class="smart-subpanel"><h3>خطة اليوم · ' + prefs.dailyMinutes + ' دقيقة</h3><ol class="smart-plan-list">' + renderPlan(plan) + '</ol></section>' +
       '<section class="smart-subpanel"><h3>الكلمات التي تحتاج إلى تقوية</h3><ul class="smart-weak-list">' + renderWeakList(weak) + '</ul></section></div>' +
       '<div class="smart-two-column"><section class="smart-subpanel"><h3>كلمات تختلط عليك</h3><ul class="smart-confusion-list">' + renderConfusions(confusions) + '</ul></section>' +
-      '<section class="smart-subpanel"><h3>تقدمك حسب المرحلة والاتجاه</h3><div class="smart-heatmap">' + renderHeatmap(heatmap) + '</div></section></div>' +
+      '<section class="smart-subpanel"><h3>خريطة الإتقان</h3><div class="smart-heatmap">' + renderHeatmap(heatmap) + '</div></section></div>' +
       '<section class="smart-subpanel"><div class="smart-subpanel-heading"><h3>ملخص آخر 7 أيام</h3><span>' + report.attempts + ' محاولة</span></div>' + renderReport(report) + '</section>' +
       '<section class="smart-subpanel"><h3>البحث الشامل في مفرداتك</h3><label class="smart-search-field"><span class="sr-only">ابحث عن كلمة عبرية أو معناها العربي</span><input class="control" type="search" autocomplete="off" placeholder="اكتب كلمة عبرية أو معنى عربيًا…" value="' +
       escapeHTML(state.searchQuery) + '" data-smart-input="search"></label><div id="smart-search-results" class="smart-search-results">' + renderSearchResults() + '</div></section>' +
