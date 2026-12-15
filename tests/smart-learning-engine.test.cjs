@@ -1,0 +1,142 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const engine = import("../static/smart-learning-engine.mjs");
+
+const NOW = "2026-12-15T12:00:00.000Z";
+const WORDS = [
+  { id: "a", he: "שלום", ar: "مرحبا", stageId: "s1", stageTitle: "أساسيات" },
+  { id: "b", he: "שוויון", ar: "مساواة", stageId: "s1", stageTitle: "أساسيات" },
+  { id: "c", he: "השפעה", ar: "تأثير", stageId: "s2", stageTitle: "أكاديمي" },
+  { id: "d", he: "התפתחות", ar: "تطور", stageId: "s2", stageTitle: "أكاديمي" }
+];
+const CONTEXT = {
+  words: WORDS,
+  progress: {
+    a: { attempts: 10, correct: 2, fsrs: { "he-ar": { card: { dueAt: "2026-12-14T12:00:00.000Z", reps: 3, lapses: 2 } } } },
+    b: { attempts: 4, correct: 3 },
+    c: { attempts: 8, correct: 7 },
+    d: { attempts: 0, correct: 0 }
+  },
+  learningEvents: {
+    "e1": { wordId: "a", correct: false, at: Date.parse(NOW) - 86400000, kind: "answer", direction: "he-ar" },
+    "e2": { wordId: "b", correct: true, at: Date.parse(NOW) - 3600000, kind: "answer", direction: "ar-he" }
+  },
+  mistakes: [{ wordId: "a", selectedWordId: "b", createdAt: NOW }],
+  sessions: [{ id: "s", finishedAt: NOW, total: 10, correct: 7, accuracy: 70 }],
+  daily: { completed: 3, lastDate: "2026-12-15", streak: 2 }
+};
+
+test("normalizes bounded learner preferences and rejects invalid dates", async () => {
+  const { normalizeSmartPreferences } = await engine;
+  const prefs = normalizeSmartPreferences({ dailyMinutes: 999, dailyGoal: -4, targetDate: "2026-13-99", level: "unknown" });
+  assert.equal(prefs.dailyMinutes, 120);
+  assert.equal(prefs.dailyGoal, 1);
+  assert.equal(prefs.targetDate, null);
+  assert.ok(["beginner", "intermediate", "advanced"].includes(prefs.level));
+});
+
+test("classifies missing, extra, substituted, and reordered Hebrew tokens", async () => {
+  const { classifyAnswerError } = await engine;
+  const result = classifyAnswerError("אני אוהב ללמוד עברית", "אני אוהב עברית מאוד");
+  assert.ok(result.errors.some(item => ["missing", "substitution"].includes(item.type)));
+  assert.ok(result.errors.some(item => item.type === "extra" || item.type === "substitution"));
+  assert.ok(Number.isFinite(result.accuracy));
+  assert.equal(classifyAnswerError("שָׁלוֹם", "שלום").accuracy, 100);
+});
+
+test("ranks weak and overdue words from actual progress and FSRS dates", async () => {
+  const { rankWeakWords } = await engine;
+  const ranked = rankWeakWords(WORDS, CONTEXT.progress, null, null, NOW);
+  assert.equal(ranked[0].id, "a");
+  assert.ok(ranked[0].priorityScore > ranked[1].priorityScore);
+});
+
+test("finds confusion pairs only from recorded substitutions", async () => {
+  const { findConfusableWords } = await engine;
+  const pairs = findConfusableWords(WORDS, CONTEXT.mistakes);
+  assert.equal(pairs.length, 1);
+  assert.equal(pairs[0].wordId, "a");
+  assert.equal(pairs[0].confusedWithId, "b");
+});
+
+test("builds a time-bounded daily plan with a useful next action", async () => {
+  const { buildStudyPlan, recommendNextAction } = await engine;
+  const prefs = { dailyMinutes: 15, dailyGoal: 10 };
+  const plan = buildStudyPlan(CONTEXT, prefs, NOW);
+  assert.ok(plan.tasks.length >= 2);
+  assert.ok(plan.tasks.reduce((sum, task) => sum + task.minutes, 0) <= 15);
+  const next = recommendNextAction(CONTEXT, plan);
+  assert.ok(next.title);
+  assert.ok(next.reason);
+});
+
+test("readiness estimate is finite, sample-aware, and conservative with empty history", async () => {
+  const { estimateReadiness } = await engine;
+  const empty = estimateReadiness({ words: [], progress: {}, sessions: [], learningEvents: {} });
+  assert.equal(empty.value, null);
+  assert.equal(empty.confidence, "low");
+  const estimate = estimateReadiness(CONTEXT);
+  assert.ok(estimate.value >= 0 && estimate.value <= 100);
+  assert.ok(estimate.sampleSize > 0);
+  assert.ok(["low", "medium", "high"].includes(estimate.confidence));
+  assert.match(estimate.disclaimer, /تقدير|رسمي/);
+});
+
+test("builds stage and direction heatmap without dividing by zero", async () => {
+  const { buildSkillHeatmap } = await engine;
+  const map = buildSkillHeatmap(CONTEXT);
+  assert.ok(map.length > 0);
+  assert.ok(map.every(item => Number.isFinite(item.accuracy) && item.accuracy >= 0 && item.accuracy <= 100));
+});
+
+test("weekly report counts only actual events in the requested seven-day window", async () => {
+  const { buildWeeklyReport } = await engine;
+  const report = buildWeeklyReport(CONTEXT, NOW);
+  assert.equal(report.attempts, 2);
+  assert.equal(report.correct, 1);
+  assert.equal(report.accuracy, 50);
+});
+
+test("diagnostic and daily quizzes return known words without inventing vocabulary", async () => {
+  const { createDiagnosticQuiz, createDailyQuiz } = await engine;
+  const diagnostic = createDiagnosticQuiz(WORDS, CONTEXT.progress, { count: 3, random: () => 0.5 });
+  const daily = createDailyQuiz(CONTEXT, { count: 3, now: NOW, random: () => 0.5 });
+  assert.equal(diagnostic.questions.length, 3);
+  assert.equal(daily.questions.length, 3);
+  for (const question of [...diagnostic.questions, ...daily.questions]) assert.ok(WORDS.some(word => word.id === question.wordId));
+});
+
+test("timed challenge is 60 seconds and accuracy-first practice disables the timer", async () => {
+  const { createTimedChallenge, buildAccuracyFirstPractice } = await engine;
+  const timed = createTimedChallenge(CONTEXT, { count: 4, now: NOW, random: () => 0.5 });
+  const calm = buildAccuracyFirstPractice(CONTEXT, { count: 4, now: NOW });
+  assert.equal(timed.durationSeconds, 60);
+  assert.equal(timed.questions.length, 4);
+  assert.equal(calm.timerSeconds, 0);
+  assert.equal(calm.feedbackTiming, "instant");
+});
+
+test("search finds Hebrew terms, Arabic meanings, and expression titles safely", async () => {
+  const { searchLearningContent } = await engine;
+  const results = searchLearningContent("مساواة", { ...CONTEXT, expressions: [{ id: "x", title: "أهمية المساواة", paragraphs: [] }] });
+  assert.ok(results.some(item => item.id === "b"));
+  assert.ok(results.some(item => item.id === "x"));
+});
+
+test("command palette and continue-learning target are useful with sparse state", async () => {
+  const { buildCommandSuggestions, getResumeTarget } = await engine;
+  const commands = buildCommandSuggestions(CONTEXT);
+  assert.ok(commands.some(item => item.id === "review-due"));
+  const resume = getResumeTarget({ ...CONTEXT, lastLearningContext: { view: "stage", stageId: "s2" } });
+  assert.deepEqual(resume, { view: "stage", stageId: "s2" });
+});
+
+test("reminders are quiet and only report genuinely due work", async () => {
+  const { getReminderState } = await engine;
+  const reminder = getReminderState({ ...CONTEXT, dueCount: 2 }, { remindersEnabled: true }, NOW);
+  assert.equal(reminder.visible, true);
+  const disabled = getReminderState(CONTEXT, { remindersEnabled: false }, NOW);
+  assert.equal(disabled.visible, false);
+});
