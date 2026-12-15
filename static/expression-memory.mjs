@@ -86,10 +86,14 @@ function scheduleReview(input, rating, now = new Date().toISOString()) {
   };
 }
 
-function setReviewStatus(input, status) {
-  const review = normalizeReview(input);
+function setReviewStatus(input, status, now = new Date().toISOString()) {
+  const review = normalizeReview(input, now);
   if (!REVIEW_STATUSES.includes(status)) throw new TypeError("Review status is not supported.");
-  return { ...review, status };
+  if (!timestamp(now)) throw new TypeError("Review clock must be a canonical UTC timestamp.");
+  const dueAt = status === "mastered"
+    ? addDays(now, Math.max(7, review.intervalDays || 14))
+    : now;
+  return { ...review, status, dueAt };
 }
 
 function isDue(input, now = new Date().toISOString()) {
