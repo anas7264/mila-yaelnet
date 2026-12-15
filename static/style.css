@@ -450,3 +450,37 @@ body.focus-mode .app-view{max-width:980px;padding-top:42px}
   .mila-expression-deleted-row { align-items:flex-start; }
   .mila-expression-answer { min-height:160px; }
 }
+
+
+/* Expression memory: review status, spaced scheduling, and active recall modes. */
+.mila-expression-memory-meta,.mila-expression-review-summary,.mila-expression-filters,
+.mila-expression-memory-actions,.mila-expression-detail-paragraph-head,.mila-expression-rating-panel {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.mila-expression-memory-meta{justify-content:space-between;margin:12px 0 4px;color:var(--muted);font-size:12px}
+.mila-expression-status{display:inline-flex;align-items:center;padding:5px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface-2);color:var(--muted);font-size:12px;font-weight:800}
+.mila-expression-status.is-learning{background:var(--gold-soft);color:var(--gold)}
+.mila-expression-status.is-mastered{background:var(--green-soft);color:var(--green)}
+.mila-expression-review-summary{padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.mila-expression-review-summary span{color:var(--muted);font-size:12px}
+.mila-expression-review-summary strong{color:var(--ink);font-size:16px}
+.mila-expression-filters{gap:7px}
+.mila-expression-memory-panel,.mila-expression-flashcard{display:grid;gap:14px;min-width:0;padding:20px;border:1px solid var(--line);border-radius:18px;background:var(--surface);box-shadow:var(--shadow)}
+.mila-expression-memory-panel h2,.mila-expression-related h3{margin:0;font-size:17px}
+.mila-expression-memory-panel p,.mila-expression-muted{margin:0;color:var(--muted);font-size:13px}
+.mila-expression-memory-panel textarea{width:100%;min-height:70px;resize:vertical}
+.mila-expression-memory-actions{justify-content:space-between}
+.mila-expression-detail-paragraph-head{justify-content:space-between}
+.mila-expression-detail-paragraph-head h3{margin:0}
+.mila-expression-related{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:16px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.mila-expression-related h3{flex-basis:100%}
+.mila-expression-flashcard{min-height:260px;align-content:center;text-align:center}
+.mila-expression-flashcard h2{margin:0;font-size:clamp(20px,3vw,28px)}
+.mila-expression-memory-answer,.mila-expression-cloze-prompt{margin:0;padding:18px;border-radius:14px;background:var(--surface-2);color:var(--ink);font-size:clamp(18px,2.5vw,24px);line-height:2;white-space:pre-wrap}
+.mila-expression-card-hidden{color:var(--muted)}
+.mila-expression-cloze-answer{padding:12px;border:1px solid var(--line);border-radius:12px}
+.mila-expression-rating-panel{justify-content:center;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.mila-expression-rating-panel p{flex-basis:100%;margin:0;color:var(--muted);text-align:center}
+.mila-expression-challenge-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.mila-expression-challenge-choices .button{min-height:56px;white-space:normal}
+.mila-expression-challenge-result{margin:0;font-weight:800}
+.mila-expression-memory-session{max-width:900px;margin-inline:auto}
+@media(max-width:680px){.mila-expression-review-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.mila-expression-challenge-choices{grid-template-columns:1fr}.mila-expression-memory-meta{align-items:flex-start;flex-direction:column}.mila-expression-rating-panel .button{flex:1}}
