@@ -387,8 +387,8 @@ test("UI source is wired into delegated navigation, scoped auth identity, and re
   assert.match(css, /\.mila-expression-library/);
   assert.match(css, /direction:rtl/);
   assert.match(css, /@media\(max-width:680px\)/);
-  assert.match(index, /expression-ui\.js\?v=2/);
-  assert.match(worker, /expression-ui\.js\?v=2/);
+  assert.match(index, /expression-ui\.js\?v=3/);
+  assert.match(worker, /expression-ui\.js\?v=3/);
 });
 
 test("expression memory filters, personal hints, flashcards, and cloze reviews persist ratings", async () => {
