@@ -1,4 +1,4 @@
-const MAX_HINTS_PER_ATTEMPT = 5;
+export const MAX_HINTS_PER_ATTEMPT = 5;
 
 function sourceValue(token) {
   if (typeof token === "string") return token;

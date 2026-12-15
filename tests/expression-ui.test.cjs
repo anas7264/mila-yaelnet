@@ -336,6 +336,42 @@ test("revision conflicts remain visible and refresh reads the newer expression",
   assert.equal(refreshed.expression.title, "Updated elsewhere");
 });
 
+test("hint controls stop at available words in both memorisation modes", async () => {
+  for (const mode of ["paragraph", "whole"]) {
+    const library = makeLibrary();
+    const expression = await buildExpression(["א ב ג ד", "ה ו"], `Short hints ${mode}`);
+    await library.create(expression);
+    const container = fakeContainer(expression.paragraphOrder);
+    const ui = createExpressionUI({ library, onRender() {} });
+    await ui.initialize();
+    ui.renderTo(container);
+    await ui.handleAction("expression-open", { dataset: { expressionId: expression.id } });
+    await ui.handleAction("expression-begin-memorize");
+    await ui.handleAction(mode === "paragraph" ? "expression-mode-paragraph" : "expression-mode-whole");
+    ui.renderTo(container);
+
+    for (let paragraphIndex = 0; paragraphIndex < expression.paragraphOrder.length; paragraphIndex += 1) {
+      if (mode === "paragraph" && paragraphIndex > 0) {
+        await ui.handleAction("expression-next-paragraph");
+        ui.renderTo(container);
+      }
+      const paragraphId = expression.paragraphOrder[paragraphIndex];
+      const expectedLimit = paragraphIndex === 0 ? 4 : 2;
+      for (let used = 0; used < expectedLimit; used += 1) {
+        const hint = await ui.handleAction("expression-hint", { dataset: { paragraphId } });
+        assert.equal(hint.available, true, `${mode}: hint ${used + 1} should reveal a target word`);
+        ui.renderTo(container);
+      }
+      const buttonMarkup = `data-action="expression-hint" data-paragraph-id="${paragraphId}" disabled`;
+      assert.ok(container.innerHTML.includes(buttonMarkup), `${mode}: exhausted paragraph control must be disabled`);
+      const counterLabel = mode === "paragraph" ? "تلميح (0 متبقٍ)" : "تلميح لهذه الفقرة (0 متبقٍ)";
+      assert.ok(container.innerHTML.includes(counterLabel), `${mode}: the remaining counter must reach zero`);
+      const exhausted = await ui.handleAction("expression-hint", { dataset: { paragraphId } });
+      assert.equal(exhausted.available, false);
+      assert.equal(exhausted.state.used, expectedLimit);
+    }
+  }
+});
 test("UI source is wired into delegated navigation, scoped auth identity, and responsive RTL styles", () => {
   const index = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
   const app = fs.readFileSync(path.join(ROOT, "static/app.js"), "utf8");

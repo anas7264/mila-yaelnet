@@ -155,6 +155,15 @@ function renderModeMarkup(state) {
   </div></section>`;
 }
 
+function hintControlState(expression, paragraphId, answerTokens, hintState, engine) {
+  const targetTokens = engine.tokenize(expression.paragraphsById[paragraphId].sourceText);
+  const hintLimit = Math.min(engine.MAX_HINTS_PER_ATTEMPT, targetTokens.length);
+  // Only count hints that can still reveal a new target token.
+  const nextHint = engine.selectHint(targetTokens, answerTokens, hintState);
+  const remaining = nextHint.available ? Math.max(0, hintLimit - hintState.used) : 0;
+  return { remaining, disabled: !nextHint.available || remaining === 0 };
+}
+
 function renderSessionMarkup(state, engine) {
   const session = state.session.getSnapshot();
   const expression = state.currentExpression;
@@ -169,19 +178,25 @@ function renderSessionMarkup(state, engine) {
   const retry = state.progressError ? '<button type="button" class="button button-secondary button-small" data-action="expression-retry-progress">إعادة حفظ التقدم</button><button type="button" class="button button-quiet button-small" data-action="expression-refresh-conflict">تحديث التعبير</button>' : "";
   if (mode === "paragraph") {
     const index = expression.paragraphOrder.indexOf(session.selectedParagraphId);
-    const hintState = session.hintStates[session.selectedParagraphId] || { used: 0 };
+    const hintState = session.hintStates[session.selectedParagraphId] || { used: 0, revealedTokenIndices: [] };
+    const hintControl = hintControlState(expression, session.selectedParagraphId, answerTokens, hintState, engine);
     const label = paragraphLabel(expression.paragraphOrder, index);
     return `<section class="mila-expression-library mila-expression-workspace" dir="rtl"><header class="mila-expression-workspace-head"><div><p class="mila-expression-eyebrow">حفظ فقرة</p><h1>${escapeHTML(expression.title || "تعبير بلا عنوان")}</h1><p>${escapeHTML(label)} · ${index + 1} من ${expression.paragraphOrder.length}</p></div><button type="button" class="button button-quiet" data-action="expression-back-to-modes">إنهاء المحاولة</button></header>
       <nav class="mila-expression-paragraph-nav" aria-label="التنقل بين الفقرات"><button type="button" class="button button-secondary button-small" data-action="expression-prev-paragraph" aria-label="الفقرة السابقة" ${index === 0 ? "disabled" : ""}>السابق</button><span>${index + 1} / ${expression.paragraphOrder.length}</span><button type="button" class="button button-secondary button-small" data-action="expression-next-paragraph" aria-label="الفقرة التالية" ${index === expression.paragraphOrder.length - 1 ? "disabled" : ""}>التالي</button></nav>
       ${completionMarkup}<section class="mila-expression-writing-card"><div class="mila-expression-writing-instructions"><strong>اكتب من ذاكرتك</strong><span>لن يظهر النص الأصلي أثناء المحاولة.</span></div><div class="mila-expression-feedback-box" data-expression-feedback="${escapeHTML(session.selectedParagraphId)}" aria-live="polite">${renderWordFeedback(session.comparison, session.hintsByParagraph[session.selectedParagraphId], answerTokens)}</div>
         <textarea class="control mila-expression-answer" dir="auto" rows="8" data-expression-input="answer" aria-label="اكتب ${escapeHTML(label)} من الذاكرة" placeholder="ابدأ الكتابة هنا">${escapeHTML(session.answer)}</textarea>
-        <div class="mila-expression-session-actions"><button type="button" class="button button-soft" data-action="expression-hint" data-paragraph-id="${escapeHTML(session.selectedParagraphId)}" ${hintState.used >= 5 ? "disabled" : ""}>تلميح (${5 - hintState.used} متبقٍ)</button><button type="button" class="button button-secondary" data-action="expression-new-attempt">محاولة جديدة</button></div><p class="mila-expression-live-status" data-expression-progress role="status">${escapeHTML(progressMessage)}</p>${retry}</section>
+        <div class="mila-expression-session-actions"><button type="button" class="button button-soft" data-action="expression-hint" data-paragraph-id="${escapeHTML(session.selectedParagraphId)}" ${hintControl.disabled ? "disabled" : ""}>تلميح (${hintControl.remaining} متبقٍ)</button><button type="button" class="button button-secondary" data-action="expression-new-attempt">محاولة جديدة</button></div><p class="mila-expression-live-status" data-expression-progress role="status">${escapeHTML(progressMessage)}</p>${retry}</section>
     </section>`;
   }
   const paragraphFeedback = expression.paragraphOrder.map((id, index) => {
     const local = session.comparison.paragraphResults[id] || { results: [], complete: false, targetTokenCount: 0, answerTokenCount: 0 };
-    const hintState = session.hintStates[id] || { used: 0 };
-    return `<article class="mila-expression-whole-feedback"><div><strong>${escapeHTML(paragraphLabel(expression.paragraphOrder, index))}</strong><span data-expression-count="${escapeHTML(id)}">${paragraphFeedbackSummary(local)}</span></div><div class="mila-expression-feedback-box" data-expression-feedback="${escapeHTML(id)}" aria-live="polite">${renderWordFeedback(local, session.hintsByParagraph[id], answerTokens)}</div><button type="button" class="button button-soft button-small" data-action="expression-hint" data-paragraph-id="${escapeHTML(id)}" ${hintState.used >= 5 ? "disabled" : ""}>تلميح لهذه الفقرة (${5 - hintState.used} متبقٍ)</button></article>`;
+    const hintState = session.hintStates[id] || { used: 0, revealedTokenIndices: [] };
+    const targetTokens = engine.tokenize(expression.paragraphsById[id].sourceText);
+    const globalOffset = expression.paragraphOrder.slice(0, index)
+      .reduce((count, paragraphId) => count + engine.tokenize(expression.paragraphsById[paragraphId].sourceText).length, 0);
+    const localAnswerTokens = answerTokens.slice(globalOffset, globalOffset + targetTokens.length);
+    const hintControl = hintControlState(expression, id, localAnswerTokens, hintState, engine);
+    return `<article class="mila-expression-whole-feedback"><div><strong>${escapeHTML(paragraphLabel(expression.paragraphOrder, index))}</strong><span data-expression-count="${escapeHTML(id)}">${paragraphFeedbackSummary(local)}</span></div><div class="mila-expression-feedback-box" data-expression-feedback="${escapeHTML(id)}" aria-live="polite">${renderWordFeedback(local, session.hintsByParagraph[id], localAnswerTokens)}</div><button type="button" class="button button-soft button-small" data-action="expression-hint" data-paragraph-id="${escapeHTML(id)}" ${hintControl.disabled ? "disabled" : ""}>تلميح لهذه الفقرة (${hintControl.remaining} متبقٍ)</button></article>`;
   }).join("");
   return `<section class="mila-expression-library mila-expression-workspace" dir="rtl"><header class="mila-expression-workspace-head"><div><p class="mila-expression-eyebrow">حفظ التعبير كاملًا</p><h1>${escapeHTML(expression.title || "تعبير بلا عنوان")}</h1><p>اكتب جميع الفقرات بترتيبها. لن يظهر النص الأصلي أثناء المحاولة.</p></div><button type="button" class="button button-quiet" data-action="expression-back-to-modes">إنهاء المحاولة</button></header>
     ${completionMarkup}<div class="mila-expression-whole-feedback-list">${paragraphFeedback}</div><section class="mila-expression-writing-card"><label class="mila-expression-writing-instructions" for="expression-whole-answer"><strong>مساحة الكتابة</strong><span>استخدم أسطرًا جديدة للفصل بين الفقرات.</span></label><textarea id="expression-whole-answer" class="control mila-expression-answer mila-expression-answer-whole" dir="auto" rows="12" data-expression-input="whole-answer" aria-label="اكتب التعبير كاملًا من الذاكرة" placeholder="اكتب التعبير كاملًا هنا">${escapeHTML(session.answer)}</textarea><div class="mila-expression-session-actions"><button type="button" class="button button-secondary" data-action="expression-new-attempt">محاولة جديدة</button></div><p class="mila-expression-live-status" data-expression-progress role="status">${escapeHTML(progressMessage)}</p>${retry}</section>
