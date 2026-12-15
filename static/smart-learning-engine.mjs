@@ -208,12 +208,15 @@ function buildStudyPlan(context, preferences, now = new Date().toISOString()) {
   const weak = rankWeakWords(words, context.progress, context.adaptiveState, null, now);
   const due = getDueCount(context, now);
   const newCount = words.filter(word => directionsOfProgress(record(context.progress)[word.id]).attempts === 0).length;
+  const missedIds = new Set((Array.isArray(context.mistakes) ? context.mistakes : []).map(item => item?.wordId).filter(Boolean));
+  const missedCount = missedIds.size;
   const totalMinutes = prefs.dailyMinutes;
   const candidates = [
-    { id: "due", title: "مراجعة الكلمات المستحقة", minutes: due ? Math.max(3, Math.round(totalMinutes * 0.35)) : 0, count: due, reason: "تثبيت ما حان موعد مراجعته" },
-    { id: "weak", title: "تقوية الكلمات الضعيفة", minutes: weak.length ? Math.max(3, Math.round(totalMinutes * 0.35)) : 0, count: weak.length, reason: "تقليل الأخطاء المتكررة" },
-    { id: "new", title: "تعلم كلمات جديدة", minutes: newCount ? Math.max(2, Math.round(totalMinutes * 0.2)) : 0, count: newCount, reason: "توسيع المفردات تدريجيًا" },
-    { id: "expression", title: "تدريب على التعبير", minutes: Math.max(2, Math.round(totalMinutes * 0.1)), count: 1, reason: "تطبيق المفردات في الكتابة" }
+    { id: "due", title: "مراجعة الكلمات المستحقة", minutes: due ? Math.max(3, Math.round(totalMinutes * 0.3)) : 0, count: due, reason: "تثبيت ما حان موعد مراجعته" },
+    { id: "weak", title: "تقوية الكلمات الضعيفة", minutes: weak.length ? Math.max(3, Math.round(totalMinutes * 0.3)) : 0, count: weak.length, reason: "تقليل الأخطاء المتكررة" },
+    { id: "mistakes", title: "إعادة الكلمات التي أخطأت فيها", minutes: missedCount ? Math.max(2, Math.round(totalMinutes * 0.15)) : 0, count: missedCount, reason: "معالجة الأخطاء المسجلة قبل نسيانها" },
+    { id: "new", title: "تعلم كلمات جديدة", minutes: newCount ? Math.max(2, Math.round(totalMinutes * 0.15)) : 0, count: newCount, reason: "توسيع المفردات تدريجيًا" },
+    { id: "expression", title: "تدريب على التعبير", minutes: Math.max(1, Math.round(totalMinutes * 0.1)), count: 1, reason: "تطبيق المفردات في الكتابة" }
   ].filter(task => task.minutes > 0);
   if (!candidates.length) candidates.push({ id: "review", title: "جلسة تثبيت قصيرة", minutes: totalMinutes, count: words.length, reason: "حافظ على الاستمرارية" });
   // Allocate rounding drift to the final task and never exceed the learner's
@@ -229,7 +232,7 @@ function buildStudyPlan(context, preferences, now = new Date().toISOString()) {
 function recommendNextAction(context, plan) {
   const first = (plan?.tasks || []).find(task => task.id !== "expression") || plan?.tasks?.[0];
   if (!first) return { id: "start-diagnostic", title: "ابدأ باختبار تشخيصي قصير", reason: "لا توجد بيانات كافية بعد لبناء خطة شخصية.", action: "diagnostic" };
-  const actionMap = { due: "practice-due", weak: "practice-weak", new: "practice-new", expression: "practice-expression", review: "practice-all" };
+  const actionMap = { due: "practice-due", weak: "practice-weak", mistakes: "practice-mistakes", new: "practice-new", expression: "practice-expression", review: "practice-all" };
   return { id: first.id, title: first.title, reason: first.reason, action: actionMap[first.id] || "practice-all" };
 }
 function estimateReadiness(context) {
@@ -339,7 +342,9 @@ function createDailyQuiz(context, options = {}) {
   const count = Math.round(clamp(options.count ?? 10, 1, 50));
   const weak = rankWeakWords(context.words, context.progress, context.adaptiveState, null, now);
   const unseen = pickUniqueWords(context.words).filter(word => directionsOfProgress(record(context.progress)[word.id]).attempts === 0);
-  const ordered = [...weak, ...seededShuffle(unseen, options.random)];
+  const missedIds = new Set((Array.isArray(context.mistakes) ? context.mistakes : []).slice(-200).map(item => item?.wordId).filter(Boolean));
+  const recentlyMissed = pickUniqueWords(context.words).filter(word => missedIds.has(word.id));
+  const ordered = [...weak, ...recentlyMissed, ...seededShuffle(unseen, options.random)];
   const unique = [...new Map(ordered.map(word => [word.id, word])).values()].slice(0, count);
   return { questions: unique.map((word, index) => ({ wordId: word.id, direction: index % 2 ? "ar-he" : "he-ar" })), total: unique.length, type: "daily" };
 }
@@ -375,6 +380,7 @@ function buildCommandSuggestions(context = {}) {
   const commands = [
     { id: "review-due", label: "مراجعة الكلمات المستحقة", action: "practice-due", shortcut: "R" },
     { id: "practice-weak", label: "تدريب الكلمات الضعيفة", action: "practice-weak", shortcut: "W" },
+    { id: "practice-mistakes", label: "إعادة الكلمات التي أخطأت فيها", action: "practice-mistakes" },
     { id: "daily-quiz", label: "اختبار اليوم القصير", action: "daily-quiz" },
     { id: "diagnostic", label: "اختبار تشخيصي", action: "diagnostic" },
     { id: "open-library", label: "فتح مكتبة الكلمات", action: "open-library" },
