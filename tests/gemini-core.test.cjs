@@ -67,7 +67,7 @@ test("handler calls Gemini server-side and returns only validated structured out
     consumeQuota: async () => ({ allowed: true, remaining: 19 }),
     fetchImpl: async (url, options) => {
       called = true;
-      assert.match(url, /generativelanguage\\.googleapis\\.com/);
+      assert.match(url, /generativelanguage\.googleapis\.com/);
       assert.equal(options.headers["x-goog-api-key"], "secret");
       assert.equal(options.headers.Authorization, undefined);
       return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(validOutput) }] } }] }) };
