@@ -79,40 +79,71 @@ function paragraphFeedbackSummary(comparison) {
   return `${correctCount}/${targetCount} صحيحة`;
 }
 
+function reviewStatusLabel(status) {
+  return ({ new: "جديد", learning: "قيد التثبيت", mastered: "متقن" })[status] || "جديد";
+}
+
+function reviewDueLabel(memory, now = Date.now()) {
+  if (!memory || memory.status === "new" || Date.parse(memory.dueAt) <= now) return "مستحق للمراجعة";
+  const days = Math.ceil((Date.parse(memory.dueAt) - now) / 86400000);
+  return days <= 1 ? "المراجعة غدًا" : "المراجعة بعد " + days + " أيام";
+}
+
 function renderLibraryMarkup(state) {
   if (!state.identityReady && !state.error) {
-    return `<section class="mila-expression-library" dir="rtl"><div class="mila-expression-state" role="status"><span class="mila-expression-spinner" aria-hidden="true"></span><h2>جارٍ التحقق من مساحة الحساب</h2><p>ستظهر مكتبة الضيف أو مكتبة الحساب بعد التحقق من حالة تسجيل الدخول.</p></div></section>`;
+    return "<section class=\\"mila-expression-library\\" dir=\\"rtl\\"><div class=\\"mila-expression-state\\" role=\\"status\\"><span class=\\"mila-expression-spinner\\" aria-hidden=\\"true\\"></span><h2>جارٍ التحقق من مساحة الحساب</h2><p>ستظهر مكتبة الضيف أو مكتبة الحساب بعد التحقق من حالة تسجيل الدخول.</p></div></section>";
   }
   if (state.loading) {
-    return `<section class="mila-expression-library" dir="rtl"><div class="mila-expression-state" role="status"><span class="mila-expression-spinner" aria-hidden="true"></span><h2>جارٍ تحميل مكتبة التعابير</h2><p>بيانات هذه المساحة محفوظة محليًا.</p></div></section>`;
+    return "<section class=\\"mila-expression-library\\" dir=\\"rtl\\"><div class=\\"mila-expression-state\\" role=\\"status\\"><span class=\\"mila-expression-spinner\\" aria-hidden=\\"true\\"></span><h2>جارٍ تحميل مكتبة التعابير</h2><p>بيانات هذه المساحة محفوظة محليًا.</p></div></section>";
   }
   if (state.error) {
-    return `<section class="mila-expression-library" dir="rtl"><div class="mila-expression-state is-error" role="alert"><h2>تعذر فتح مكتبة التعابير</h2><p>${escapeHTML(state.error)}</p><button type="button" class="button button-secondary" data-action="expression-retry">إعادة المحاولة</button></div></section>`;
+    return "<section class=\\"mila-expression-library\\" dir=\\"rtl\\"><div class=\\"mila-expression-state is-error\\" role=\\"alert\\"><h2>تعذر فتح مكتبة التعابير</h2><p>" + escapeHTML(state.error) + "</p><button type=\\"button\\" class=\\"button button-secondary\\" data-action=\\"expression-retry\\">إعادة المحاولة</button></div></section>";
   }
-  const cards = state.expressions.map(expression => {
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
+  const due = state.expressions.filter(item => state.memoryModule?.isDue(item.memory, nowIso)).length;
+  const statusCounts = {
+    new: state.expressions.filter(item => item.memory?.status === "new").length,
+    learning: state.expressions.filter(item => item.memory?.status === "learning").length,
+    mastered: state.expressions.filter(item => item.memory?.status === "mastered").length
+  };
+  const filter = state.filter || "all";
+  const visible = state.expressions.filter(expression => {
+    const status = expression.memory?.status || "new";
+    if (filter === "due") return state.memoryModule?.isDue(expression.memory, nowIso);
+    return filter === "all" || status === filter;
+  });
+  const cards = visible.map(expression => {
     const progress = progressOf(expression);
     const title = expression.title || "تعبير بلا عنوان";
-    return `<article class="mila-expression-card">
-      <div class="mila-expression-card-heading"><div><p class="mila-expression-eyebrow">تعبير محفوظ</p><h2>${escapeHTML(title)}</h2></div><span class="mila-expression-progress-count">${progress.completed}/${progress.total}</span></div>
-      <div class="mila-expression-progress"><progress max="100" value="${progress.percent}" aria-label="تقدم الحفظ: ${progress.percent}%"></progress><span>${progress.percent}% محفوظ</span></div>
-      <div class="mila-expression-card-actions">
-        <button type="button" class="button button-primary button-small" data-action="expression-open" data-expression-id="${escapeHTML(expression.id)}">فتح</button>
-        <button type="button" class="button button-secondary button-small" data-action="expression-edit" data-expression-id="${escapeHTML(expression.id)}">تعديل</button>
-        <button type="button" class="button button-secondary button-small" data-action="expression-duplicate" data-expression-id="${escapeHTML(expression.id)}">نسخ</button>
-        <button type="button" class="button button-danger button-small" data-action="expression-delete" data-expression-id="${escapeHTML(expression.id)}">حذف</button>
-      </div>
-    </article>`;
+    const memory = expression.memory;
+    const nextStatus = ({ new: "learning", learning: "mastered", mastered: "new" })[memory?.status || "new"];
+    return "<article class=\\"mila-expression-card\\">" +
+      "<div class=\\"mila-expression-card-heading\\"><div><p class=\\"mila-expression-eyebrow\\">تعبير محفوظ</p><h2>" + escapeHTML(title) + "</h2></div><span class=\\"mila-expression-progress-count\\">" + progress.completed + "/" + progress.total + "</span></div>" +
+      "<div class=\\"mila-expression-memory-meta\\"><span class=\\"mila-expression-status is-" + escapeHTML(memory?.status || "new") + "\\">" + reviewStatusLabel(memory?.status) + "</span><span>" + escapeHTML(reviewDueLabel(memory, now)) + "</span></div>" +
+      "<div class=\\"mila-expression-progress\\"><progress max=\\"100\\" value=\\"" + progress.percent + "\\" aria-label=\\"تقدم الحفظ: " + progress.percent + "%\\"></progress><span>" + progress.percent + "% محفوظ</span></div>" +
+      "<div class=\\"mila-expression-card-actions\\">" +
+      "<button type=\\"button\\" class=\\"button button-primary button-small\\" data-action=\\"expression-open\\" data-expression-id=\\"" + escapeHTML(expression.id) + "\\">فتح</button>" +
+      "<button type=\\"button\\" class=\\"button button-secondary button-small\\" data-action=\\"expression-status-toggle\\" data-expression-id=\\"" + escapeHTML(expression.id) + "\\" data-status=\\"" + nextStatus + "\\">تغيير الحالة</button>" +
+      "<button type=\\"button\\" class=\\"button button-secondary button-small\\" data-action=\\"expression-review-single\\" data-expression-id=\\"" + escapeHTML(expression.id) + "\\">راجع الآن</button>" +
+      "<button type=\\"button\\" class=\\"button button-secondary button-small\\" data-action=\\"expression-edit\\" data-expression-id=\\"" + escapeHTML(expression.id) + "\\">تعديل</button>" +
+      "<button type=\\"button\\" class=\\"button button-secondary button-small\\" data-action=\\"expression-duplicate\\" data-expression-id=\\"" + escapeHTML(expression.id) + "\\">نسخ</button>" +
+      "<button type=\\"button\\" class=\\"button button-danger button-small\\" data-action=\\"expression-delete\\" data-expression-id=\\"" + escapeHTML(expression.id) + "\\">حذف</button></div></article>";
   }).join("");
-  const deleted = state.deleted.map(item => `<div class="mila-expression-deleted-row"><div><strong>${escapeHTML(item.expression.title || "تعبير بلا عنوان")}</strong><small>حُذف ${escapeHTML(item.deletedAt)}</small></div><button type="button" class="button button-secondary button-small" data-action="expression-restore" data-expression-id="${escapeHTML(item.id)}">استعادة</button></div>`).join("");
-  return `<section class="mila-expression-library" dir="rtl">
-    <header class="mila-expression-page-head"><div><p class="mila-expression-eyebrow">مكتبة محلية منفصلة</p><h1>مكتبة التعابير</h1><p>أنشئ نصوصك، رتّب فقراتها، وتدرّب على كتابتها من الذاكرة.</p><span class="mila-expression-scope">${escapeHTML(state.scopeLabel)}</span></div>
-      <div class="mila-expression-toolbar"><button type="button" class="button button-primary" data-action="expression-new">تعبير جديد</button><button type="button" class="button button-secondary" data-action="expression-export-backup">تصدير نسخة</button><button type="button" class="button button-secondary" data-action="expression-import-backup">استيراد نسخة</button></div>
-    </header>
-    <input type="file" accept=".json,application/json" data-expression-input="backup-file" aria-label="اختيار نسخة احتياطية" hidden>
-    ${renderOperationMessage(state)}
-    ${state.expressions.length ? `<div class="mila-expression-cards">${cards}</div>` : `<div class="mila-expression-empty"><div class="mila-expression-empty-mark" aria-hidden="true">מ</div><h2>ابدأ بأول تعبير</h2><p>ألصق النص كاملًا، راجع تقسيم الفقرات، ثم احفظه في مكتبتك المحلية.</p><button type="button" class="button button-primary" data-action="expression-new">إنشاء تعبير</button></div>`}
-    <details class="mila-expression-deleted"><summary>التعابير المحذوفة (${state.deleted.length})</summary>${state.deleted.length ? deleted : '<p>لا توجد تعابير محذوفة قابلة للاستعادة.</p>'}</details>
-  </section>`;
+  const deleted = state.deleted.map(item => "<div class=\\"mila-expression-deleted-row\\"><div><strong>" + escapeHTML(item.expression.title || "تعبير بلا عنوان") + "</strong><small>حُذف " + escapeHTML(item.deletedAt) + "</small></div><button type=\\"button\\" class=\\"button button-secondary button-small\\" data-action=\\"expression-restore\\" data-expression-id=\\"" + escapeHTML(item.id) + "\\">استعادة</button></div>").join("");
+  const filters = [["all","الكل"],["due","مستحق للمراجعة"],["new","جديد"],["learning","قيد التثبيت"],["mastered","متقن"]].map(([value,label]) =>
+    "<button type=\\"button\\" class=\\"button button-small " + (filter === value ? "button-primary" : "button-secondary") + "\\" data-action=\\"expression-filter\\" data-filter=\\"" + value + "\\" aria-pressed=\\"" + (filter === value) + "\\">" + label + "</button>"
+  ).join("");
+  return "<section class=\\"mila-expression-library\\" dir=\\"rtl\\">" +
+    "<header class=\\"mila-expression-page-head\\"><div><p class=\\"mila-expression-eyebrow\\">مكتبة محلية منفصلة</p><h1>مكتبة التعابير</h1><p>احفظ التعابير وراجعها على فترات لتثبيتها في الذاكرة طويلة المدى.</p><span class=\\"mila-expression-scope\\">" + escapeHTML(state.scopeLabel) + "</span></div>" +
+    "<div class=\\"mila-expression-toolbar\\"><button type=\\"button\\" class=\\"button button-primary\\" data-action=\\"expression-new\\">تعبير جديد</button><button type=\\"button\\" class=\\"button button-primary\\" data-action=\\"expression-quick-session\\">جلسة سريعة · 5 تعابير</button><button type=\\"button\\" class=\\"button button-secondary\\" data-action=\\"expression-review-start\\" data-mode=\\"flashcard\\" data-due-only=\\"true\\">مراجعة المستحق · " + due + "</button><button type=\\"button\\" class=\\"button button-secondary\\" data-action=\\"expression-export-backup\\">تصدير نسخة</button><button type=\\"button\\" class=\\"button button-secondary\\" data-action=\\"expression-import-backup\\">استيراد نسخة</button></div></header>" +
+    "<div class=\\"mila-expression-review-summary\\" aria-label=\\"ملخص حالات التعابير\\"><span><strong>" + state.expressions.length + "</strong> إجمالي التعابير</span><span><strong>" + due + "</strong> مستحق للمراجعة</span><span><strong>" + statusCounts.new + "</strong> جديد</span><span><strong>" + statusCounts.learning + "</strong> قيد التثبيت</span><span><strong>" + statusCounts.mastered + "</strong> متقن</span></div>" +
+    "<nav class=\\"mila-expression-filters\\" aria-label=\\"تصفية التعابير\\">" + filters + "</nav>" +
+    "<input type=\\"file\\" accept=\\".json,application/json\\" data-expression-input=\\"backup-file\\" aria-label=\\"اختيار نسخة احتياطية\\" hidden>" +
+    renderOperationMessage(state) +
+    (visible.length ? "<div class=\\"mila-expression-cards\\">" + cards + "</div>" :
+      "<div class=\\"mila-expression-empty\\"><div class=\\"mila-expression-empty-mark\\" aria-hidden=\\"true\\">מ</div><h2>" + (state.expressions.length ? "لا توجد تعابير في هذا الفلتر" : "ابدأ بأول تعبير") + "</h2><p>" + (state.expressions.length ? "جرّب حالة أخرى أو راجع موعد المراجعة القادم." : "ألصق النص كاملًا، راجع تقسيم الفقرات، ثم احفظه في مكتبتك المحلية.") + "</p><button type=\\"button\\" class=\\"button button-primary\\" data-action=\\"" + (state.expressions.length ? "expression-filter" : "expression-new") + "\\"" + (state.expressions.length ? " data-filter=\\"all\\"" : "") + ">" + (state.expressions.length ? "عرض الكل" : "إنشاء تعبير") + "</button></div>") +
+    "<details class=\\"mila-expression-deleted\\"><summary>التعابير المحذوفة (" + state.deleted.length + ")</summary>" + (state.deleted.length ? deleted : "<p>لا توجد تعابير محذوفة قابلة للاستعادة.</p>") + "</details></section>";
 }
 
 function renderEditorMarkup(state) {
