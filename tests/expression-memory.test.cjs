@@ -86,3 +86,17 @@ test("normalization repairs missing legacy review metadata without accepting cor
   assert.equal(normalized.dueAt, NOW);
   assert.throws(() => memory.normalizeReview({ status: "bad", dueAt: NOW }, NOW), /review/i);
 });
+
+test("legacy expression documents receive default review metadata and preserve it on update", async () => {
+  const model = await import("../static/expression-model.mjs");
+  const paragraph = model.createParagraph({ sourceText: "שלום עולם", now: NOW });
+  const expression = model.createExpression({ id: "64000000-0000-4000-8000-000000000001", title: "Legacy", paragraphs: [paragraph], now: NOW });
+  const legacy = { ...expression };
+  delete legacy.memory;
+  const validated = model.validateExpression(legacy);
+  assert.equal(validated.ok, true);
+  assert.equal(validated.value.memory.status, "new");
+  assert.equal(validated.value.memory.dueAt, NOW);
+  const updated = model.updateExpressionMemory(validated.value, { ...validated.value.memory, personalHint: "مقدمة عن الموضوع" }, NOW);
+  assert.equal(updated.memory.personalHint, "مقدمة عن الموضوع");
+});
