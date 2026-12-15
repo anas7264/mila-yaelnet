@@ -1,3 +1,5 @@
+import { createReviewState, normalizeReview } from "./expression-memory.mjs";
+
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ISO_UTC_MILLIS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
@@ -178,6 +180,12 @@ function validateExpressionRecord(input, path, limits, warnings, errors) {
   if (isValidTimestamp(expression.createdAt) && isValidTimestamp(expression.updatedAt) && Date.parse(expression.updatedAt) < Date.parse(expression.createdAt)) {
     errors.push(issue("invalid-timestamp-order", path, "updatedAt cannot precede createdAt."));
   }
+  let memory = null;
+  try {
+    memory = normalizeReview(expression.memory ?? null, expression.updatedAt);
+  } catch {
+    errors.push(issue("invalid-memory", `${path}.memory`, "Expression review metadata is invalid."));
+  }
   const paragraphsRecord = recordValues(expression.paragraphsById, null, [], `${path}.paragraphsById`, errors);
   const progressRecord = recordValues(expression.progressByParagraphId, null, [], `${path}.progressByParagraphId`, errors);
   if (!Array.isArray(expression.paragraphOrder)) errors.push(issue("invalid-order", `${path}.paragraphOrder`, "Paragraph order must be an array of IDs."));
@@ -240,7 +248,8 @@ function validateExpressionRecord(input, path, limits, warnings, errors) {
     updatedAt: expression.updatedAt,
     paragraphsById,
     paragraphOrder: [...expression.paragraphOrder],
-    progressByParagraphId
+    progressByParagraphId,
+    memory
   };
 }
 
@@ -304,7 +313,8 @@ export function createExpression(options = {}) {
     updatedAt: options.updatedAt ?? now,
     paragraphsById,
     paragraphOrder,
-    progressByParagraphId
+    progressByParagraphId,
+    memory: options.memory ?? createReviewState(now)
   };
   return failConstructor("Expression", validateExpression(candidate, { limits: options.limits }));
 }
