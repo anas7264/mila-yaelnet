@@ -13,9 +13,11 @@ function responseRecorder() {
   };
 }
 
-function request(body, token = "valid-token") {
+function request(body, token = TOKEN) {
   return { method: "POST", headers: { authorization: "Bearer " + token, "content-type": "application/json" }, body };
 }
+
+const TOKEN = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1MSJ9.signature-token";
 
 const validOutput = {
   meaningArabic: "سلام",
@@ -61,7 +63,7 @@ test("handler calls Gemini server-side and returns only validated structured out
   let called = false;
   const handler = createGeminiHandler({
     env: { GEMINI_API_KEY: "secret", GEMINI_MODEL: "gemini-3.8-flash" },
-    verifyAccessToken: async token => token === "valid-token" ? ({ id: "u1" }) : null,
+    verifyAccessToken: async token => token === TOKEN ? ({ id: "u1" }) : null,
     consumeQuota: async () => ({ allowed: true, remaining: 19 }),
     fetchImpl: async (url, options) => {
       called = true;
