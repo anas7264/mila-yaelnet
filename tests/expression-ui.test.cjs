@@ -419,7 +419,7 @@ test("expression memory filters, personal hints, flashcards, and cloze reviews p
   assert.equal((await ui.handleAction("expression-review-start", { dataset: { mode: "cloze", expressionId: expression.id, dueOnly: "false" } })).ok, true);
   assert.match(container.innerHTML, /＿＿＿＿/);
   const memory = await import("../static/expression-memory.mjs");
-  const cloze = memory.createCloze(expression.paragraphOrder.map(id => expression.paragraphsById[id].sourceText).join("\\n"), 3);
+  const cloze = memory.createCloze(expression.paragraphOrder.map(id => expression.paragraphsById[id].sourceText).join("\n"), 3);
   cloze.answers.forEach((answer, index) => ui.handleInput({ target: { dataset: { expressionInput: "cloze-answer", index: String(index) }, value: answer } }));
   const checked = await ui.handleAction("expression-memory-cloze-check");
   assert.equal(checked.correct, true);
