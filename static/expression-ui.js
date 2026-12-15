@@ -821,7 +821,7 @@ function createExpressionUI(options = {}) {
     const first = queue[0];
     const challenge = mode === "challenge" ? challengeFor(first, now) : null;
     if (mode === "challenge" && !challenge) {
-      state.message = "أضف تلميحًا شخصيًا إلى تعبيرين على الأقل لتشغيل تحدّي المواقف.";
+      state.message = "أضف تلميحًا شخصيًا إلى تعبير واحد على الأقل، مع وجود تعبيرين على الأقل في المكتبة.";
       state.messageKind = "error";
       emit();
       return { ok: false, error: { code: "missing-challenge-hints" } };
