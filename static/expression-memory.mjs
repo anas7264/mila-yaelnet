@@ -3,13 +3,14 @@ const REVIEW_RATINGS = Object.freeze(["hard", "good", "easy"]);
 const REVIEW_KEYS = Object.freeze(["status", "dueAt", "intervalDays", "ease", "repetitions", "lapses", "lastReviewedAt", "personalHint"]);
 
 function timestamp(value) {
-  return typeof value === "string" && /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/.test(value) && Number.isFinite(Date.parse(value));
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value) && Number.isFinite(Date.parse(value));
 }
 
 function validReview(review) {
   return Boolean(review && typeof review === "object" && !Array.isArray(review) &&
     Object.keys(review).every(key => REVIEW_KEYS.includes(key)) &&
-    REVIEW_KEYS.every(key => Object.hasOwn(review, key)) &&\n    typeof review.personalHint === "string" && review.personalHint.length <= 500 &&
+    REVIEW_KEYS.every(key => Object.hasOwn(review, key)) &&
+    typeof review.personalHint === "string" && review.personalHint.length <= 500 &&
     REVIEW_STATUSES.includes(review.status) &&
     timestamp(review.dueAt) &&
     (review.lastReviewedAt === null || timestamp(review.lastReviewedAt)) &&
@@ -28,7 +29,8 @@ function createReviewState(now = new Date().toISOString()) {
     ease: 2.5,
     repetitions: 0,
     lapses: 0,
-    lastReviewedAt: null
+    lastReviewedAt: null,
+    personalHint: ""
   };
 }
 
@@ -73,7 +75,8 @@ function scheduleReview(input, rating, now = new Date().toISOString()) {
     ease: Math.round(ease * 100) / 100,
     repetitions,
     lapses,
-    lastReviewedAt: now
+    lastReviewedAt: now,
+    personalHint: review.personalHint
   };
 }
 
@@ -112,7 +115,7 @@ function buildReviewQueue(expressions, options = {}) {
 }
 
 function wordsOf(value) {
-  return String(value ?? "").normalize("NFC").toLocaleLowerCase().match(/[\\p{L}\\p{M}]{3,}/gu) || [];
+  return String(value ?? "").normalize("NFC").toLocaleLowerCase().match(/[\p{L}\p{M}]{3,}/gu) || [];
 }
 
 const STOP_WORDS = new Set(["هذا", "هذه", "ذلك", "التي", "الذي", "على", "إلى", "من", "في", "عن", "مع", "كان", "كانت", "يكون", "أن", "إن", "the", "and", "for", "with", "that", "this", "are", "was"]);
@@ -138,7 +141,7 @@ function findRelatedExpressions(current, expressions, limit = 3) {
 
 function createCloze(text, count = 1) {
   const source = String(text ?? "");
-  const matches = [...source.matchAll(/\\S+/gu)];
+  const matches = [...source.matchAll(/\S+/gu)];
   if (!Number.isSafeInteger(count) || count < 1) throw new TypeError("Cloze count must be a positive integer.");
   if (matches.length < 2) return { prompt: source, answers: [], hiddenCount: 0 };
   const hiddenCount = Math.min(count, matches.length - 1);
@@ -165,13 +168,14 @@ function createCloze(text, count = 1) {
 function selectChallenge(expressions, options = {}) {
   const pool = buildReviewQueue(expressions, { ...options, limit: Math.max(4, options.limit ?? 4), dueOnly: false });
   if (pool.length < 2) return null;
-  const target = pool[0];
-  const context = String(target.memory?.personalHint ?? "").trim();
-  if (!context) return null;
+  const target = pool.find(item => String(item.memory?.personalHint ?? "").trim());
+  if (!target) return null;
   return {
-    prompt: context,
+    prompt: String(target.memory.personalHint).trim(),
     answerId: target.id,
-    choices: pool.slice(0, 4).map(item => ({ id: item.id, title: item.title || "تعبير بلا عنوان" }))
+    choices: pool.filter(item => item.id !== target.id).slice(0, 3).concat(target)
+      .map(item => ({ id: item.id, title: item.title || "تعبير بلا عنوان" }))
+      .sort((a, b) => String(a.id).localeCompare(String(b.id)))
   };
 }
 
