@@ -140,3 +140,13 @@ test("reminders are quiet and only report genuinely due work", async () => {
   const disabled = getReminderState(CONTEXT, { remindersEnabled: false }, NOW);
   assert.equal(disabled.visible, false);
 });
+
+
+test("study plan, daily quiz, and command palette prioritize recorded missed words", async () => {
+  const { buildStudyPlan, createDailyQuiz, buildCommandSuggestions } = await engine;
+  const plan = buildStudyPlan({ ...CONTEXT, mistakes: [{ wordId: "c", selectedWordId: "a" }] }, { dailyMinutes: 30 }, NOW);
+  assert.ok(plan.tasks.some(task => task.id === "mistakes"));
+  const daily = createDailyQuiz({ ...CONTEXT, mistakes: [{ wordId: "c", selectedWordId: "a" }] }, { count: 4, now: NOW, random: () => 0.5 });
+  assert.ok(daily.questions.some(question => question.wordId === "c"));
+  assert.ok(buildCommandSuggestions(CONTEXT).some(command => command.action === "practice-mistakes"));
+});
