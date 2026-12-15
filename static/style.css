@@ -484,3 +484,7 @@ body.focus-mode .app-view{max-width:980px;padding-top:42px}
 .mila-expression-challenge-result{margin:0;font-weight:800}
 .mila-expression-memory-session{max-width:900px;margin-inline:auto}
 @media(max-width:680px){.mila-expression-review-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.mila-expression-challenge-choices{grid-template-columns:1fr}.mila-expression-memory-meta{align-items:flex-start;flex-direction:column}.mila-expression-rating-panel .button{flex:1}}
+
+.mila-expression-cloze-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;text-align:right}
+.mila-expression-cloze-field{display:grid;gap:6px;color:var(--muted);font-size:12px;font-weight:700}
+.mila-expression-cloze-field input{width:100%;min-width:0}
