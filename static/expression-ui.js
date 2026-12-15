@@ -758,6 +758,185 @@ function createExpressionUI(options = {}) {
     return result;
   }
 
+  function clearMemoryTimer() {
+    if (state.memoryTimer) {
+      clearInterval(state.memoryTimer);
+      state.memoryTimer = null;
+    }
+  }
+
+  function memoryExpressionText(expression) {
+    return expression.paragraphOrder.map(id => expression.paragraphsById[id].sourceText).join("\n");
+  }
+
+  function challengeFor(expression, now) {
+    return state.memoryModule?.selectChallenge(state.expressions, { now, targetId: expression.id }) || null;
+  }
+
+  async function startMemorySession(mode, sessionOptions = {}) {
+    const { model, memory } = await dependencies();
+    if (!["flashcard", "cloze", "challenge"].includes(mode)) return { ok: false, error: { code: "invalid-review-mode" } };
+    const now = nowValue(model);
+    let queue = [];
+    if (sessionOptions.expressionId) {
+      let selected = state.expressions.find(item => item.id === sessionOptions.expressionId);
+      if (!selected && state.currentExpression?.id === sessionOptions.expressionId) selected = state.currentExpression;
+      if (!selected) {
+        const loaded = await loadExpression(sessionOptions.expressionId);
+        if (!loaded.ok) return loaded;
+        selected = loaded.expression;
+      }
+      queue = [selected];
+    } else if (mode === "challenge") {
+      const hinted = state.expressions.filter(item => String(item.memory?.personalHint || "").trim());
+      queue = memory.buildReviewQueue(hinted, { now, limit: sessionOptions.quick ? 5 : 5, dueOnly: false });
+    } else {
+      queue = memory.buildReviewQueue(state.expressions, {
+        now,
+        limit: sessionOptions.quick ? 5 : 20,
+        dueOnly: sessionOptions.dueOnly === true
+      });
+    }
+    if (!queue.length) {
+      state.message = sessionOptions.dueOnly ? "لا توجد تعابير مستحقة للمراجعة الآن." : "أضف تعبيرًا واحدًا على الأقل لبدء المراجعة.";
+      state.messageKind = "error";
+      state.screen = "library";
+      emit();
+      return { ok: false, error: { code: "empty-review-queue" } };
+    }
+    if (mode === "challenge" && state.expressions.length < 2) {
+      state.message = "يحتاج تحدّي المواقف إلى تعبيرين على الأقل، مع تلميح شخصي لكل تعبير.";
+      state.messageKind = "error";
+      emit();
+      return { ok: false, error: { code: "insufficient-challenge-data" } };
+    }
+    clearMemoryTimer();
+    const first = queue[0];
+    const challenge = mode === "challenge" ? challengeFor(first, now) : null;
+    if (mode === "challenge" && !challenge) {
+      state.message = "أضف تلميحًا شخصيًا إلى تعبيرين على الأقل لتشغيل تحدّي المواقف.";
+      state.messageKind = "error";
+      emit();
+      return { ok: false, error: { code: "missing-challenge-hints" } };
+    }
+    state.memorySession = {
+      mode,
+      queue,
+      index: 0,
+      revealed: false,
+      selectedChoice: null,
+      challenge,
+      cloze: mode === "cloze" ? memory.createCloze(memoryExpressionText(first), 3) : null,
+      score: 0,
+      remainingSeconds: mode === "challenge" ? 60 : null,
+      startedAt: now
+    };
+    state.screen = "memory-session";
+    if (mode === "challenge") {
+      const deadline = Date.now() + 60000;
+      state.memoryTimer = setInterval(() => {
+        if (!state.memorySession || state.screen !== "memory-session") return clearMemoryTimer();
+        state.memorySession.remainingSeconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+        if (state.memorySession.remainingSeconds === 0) clearMemoryTimer();
+        emit();
+      }, 1000);
+      state.memoryTimer?.unref?.();
+    }
+    emit();
+    return { ok: true, count: queue.length, mode };
+  }
+
+  async function rateCurrentMemory(rating) {
+    const session = state.memorySession;
+    const current = session?.queue?.[session.index];
+    if (!current) return { ok: false, error: { code: "no-current-review" } };
+    const result = await state.library.updateMemory(current.id, { rating }, { expectedRevision: state.revision });
+    if (!result.ok) {
+      state.message = errorMessage(result, "تعذر حفظ تقييم المراجعة.");
+      state.messageKind = "error";
+      emit();
+      return result;
+    }
+    state.revision = result.revision;
+    state.expressions = state.expressions.map(item => item.id === result.expression.id ? result.expression : item);
+    if (state.currentExpression?.id === result.expression.id) {
+      state.currentExpression = result.expression;
+      state.currentExpressionRevision = result.revision;
+    }
+    session.queue[session.index] = result.expression;
+    session.index += 1;
+    session.revealed = false;
+    session.selectedChoice = null;
+    if (session.index < session.queue.length && session.mode === "challenge") {
+      session.challenge = challengeFor(session.queue[session.index], nowValue(await dependencies().then(value => value.model)));
+    }
+    if (session.index < session.queue.length && session.mode === "cloze") {
+      session.cloze = state.memoryModule.createCloze(memoryExpressionText(session.queue[session.index]), 3);
+    }
+    if (session.index >= session.queue.length) clearMemoryTimer();
+    emit();
+    return { ok: true, revision: result.revision, nextIndex: session.index };
+  }
+
+  async function saveMemoryHint() {
+    if (!state.currentExpression) return { ok: false, error: { code: "not-found" } };
+    const result = await state.library.updateMemory(
+      state.currentExpression.id,
+      { personalHint: state.memoryHintDraft || "" },
+      { expectedRevision: state.revision }
+    );
+    if (!result.ok) {
+      state.message = errorMessage(result, "تعذر حفظ التلميح الشخصي.");
+      state.messageKind = "error";
+      emit();
+      return result;
+    }
+    state.currentExpression = result.expression;
+    state.currentExpressionRevision = result.revision;
+    state.revision = result.revision;
+    state.expressions = state.expressions.map(item => item.id === result.expression.id ? result.expression : item);
+    state.message = "تم حفظ التلميح الشخصي.";
+    state.messageKind = "success";
+    emit();
+    return result;
+  }
+
+  async function setExpressionStatus(expressionId, status) {
+    const result = await state.library.updateMemory(expressionId, { status }, { expectedRevision: state.revision });
+    if (!result.ok) {
+      state.message = errorMessage(result, "تعذر تغيير حالة التعبير.");
+      state.messageKind = "error";
+      emit();
+      return result;
+    }
+    state.revision = result.revision;
+    state.expressions = state.expressions.map(item => item.id === result.expression.id ? result.expression : item);
+    if (state.currentExpression?.id === result.expression.id) {
+      state.currentExpression = result.expression;
+      state.currentExpressionRevision = result.revision;
+    }
+    emit();
+    return result;
+  }
+
+  function speakParagraph(paragraphId, rate = 1) {
+    const paragraph = state.currentExpression?.paragraphsById?.[paragraphId];
+    const speech = globalThis.speechSynthesis;
+    const Utterance = globalThis.SpeechSynthesisUtterance;
+    if (!paragraph || !speech || typeof Utterance !== "function") {
+      state.message = "النطق الصوتي غير متاح في هذا المتصفح.";
+      state.messageKind = "error";
+      emit();
+      return { ok: false, error: { code: "speech-unavailable" } };
+    }
+    speech.cancel();
+    const utterance = new Utterance(paragraph.sourceText);
+    utterance.lang = "he-IL";
+    utterance.rate = Math.max(0.5, Math.min(1.25, Number(rate) || 1));
+    speech.speak(utterance);
+    return { ok: true };
+  }
+
   const api = {
     initialize,
     renderTo(container) {
