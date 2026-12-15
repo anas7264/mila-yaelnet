@@ -1,0 +1,87 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const memory = require("../static/expression-memory.mjs");
+
+const NOW = "2026-12-15T12:00:00.000Z";
+
+test("new expressions start in the new state and are immediately due", () => {
+  const review = memory.createReviewState(NOW);
+  assert.equal(review.status, "new");
+  assert.equal(review.dueAt, NOW);
+  assert.equal(review.repetitions, 0);
+  assert.equal(memory.isDue(review, NOW), true);
+});
+
+test("review ratings schedule progressively and update mastery state", () => {
+  let review = memory.createReviewState(NOW);
+  review = memory.scheduleReview(review, "good", NOW);
+  assert.equal(review.intervalDays, 1);
+  assert.equal(review.status, "learning");
+  assert.equal(review.repetitions, 1);
+
+  review = memory.scheduleReview(review, "easy", "2026-12-16T12:00:00.000Z");
+  assert.ok(review.intervalDays > 1);
+  assert.equal(review.repetitions, 2);
+
+  review = memory.scheduleReview(review, "easy", "2026-12-17T12:00:00.000Z");
+  review = memory.scheduleReview(review, "easy", "2026-12-18T12:00:00.000Z");
+  assert.equal(review.status, "mastered");
+  assert.ok(Date.parse(review.dueAt) > Date.parse("2026-12-18T12:00:00.000Z"));
+});
+
+test("hard ratings shorten intervals, reduce ease, and invalid ratings are rejected", () => {
+  const initial = { ...memory.createReviewState(NOW), repetitions: 3, intervalDays: 12, ease: 2.4 };
+  const hard = memory.scheduleReview(initial, "hard", NOW);
+  assert.ok(hard.intervalDays < initial.intervalDays);
+  assert.ok(hard.ease < initial.ease);
+  assert.throws(() => memory.scheduleReview(initial, "impossible", NOW), /rating/i);
+});
+
+test("manual status changes preserve the schedule and validate supported states", () => {
+  const initial = memory.createReviewState(NOW);
+  const mastered = memory.setReviewStatus(initial, "mastered");
+  assert.equal(mastered.status, "mastered");
+  assert.equal(mastered.dueAt, initial.dueAt);
+  assert.throws(() => memory.setReviewStatus(initial, "forgotten"), /status/i);
+});
+
+test("cloze generation hides one or more words without exposing them in the prompt", () => {
+  const result = memory.createCloze("חשוב ללמוד עברית בכל יום", 2);
+  assert.equal(result.hiddenCount, 2);
+  assert.doesNotMatch(result.prompt, /ללמוד|עברית/);
+  assert.deepEqual(result.answers.sort(), ["ללמוד", "עברית"].sort());
+  assert.equal(memory.createCloze("שלום", 1).hiddenCount, 0);
+});
+
+test("review queue prioritizes overdue items and limits quick sessions to five", () => {
+  const expressions = Array.from({ length: 8 }, (_, index) => ({
+    id: String(index),
+    memory: {
+      ...memory.createReviewState(NOW),
+      status: index < 2 ? "learning" : "new",
+      dueAt: index === 0 ? "2026-12-14T12:00:00.000Z" : NOW
+    }
+  }));
+  const queue = memory.buildReviewQueue(expressions, { now: NOW, limit: 5, dueOnly: true });
+  assert.equal(queue.length, 5);
+  assert.equal(queue[0].id, "0");
+});
+
+test("related expressions are ranked by meaningful shared words and exclude self", () => {
+  const current = { id: "a", title: "التعليم والتعلم", paragraphs: ["التعلم يساعد الطالب على النجاح"] };
+  const related = [
+    { id: "a", title: "التعليم والتعلم", paragraphs: ["التعلم يساعد الطالب"] },
+    { id: "b", title: "أهمية التعلم", paragraphs: ["التعلم المستمر يحقق النجاح"] },
+    { id: "c", title: "الرياضة والصحة", paragraphs: ["النشاط البدني مفيد"] }
+  ];
+  assert.deepEqual(memory.findRelatedExpressions(current, related).map(item => item.id), ["b"]);
+});
+
+test("normalization repairs missing legacy review metadata without accepting corrupt values", () => {
+  const normalized = memory.normalizeReview(null, NOW);
+  assert.equal(normalized.status, "new");
+  assert.equal(normalized.dueAt, NOW);
+  assert.throws(() => memory.normalizeReview({ status: "bad", dueAt: NOW }, NOW), /review/i);
+});
