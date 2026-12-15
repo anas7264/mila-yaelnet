@@ -14,6 +14,7 @@ const readValue = (root, key) => {
   const item = root?.querySelector?.('[data-smart-input="' + key + '"]');
   return typeof item?.value === "string" ? item.value : "";
 };
+const readChecked = (root, key) => root?.querySelector?.('[data-smart-input="' + key + '"]')?.checked === true;
 const safeNumber = (value, fallback) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 
 function createSmartLearningUI(options = {}) {
@@ -158,6 +159,7 @@ function createSmartLearningUI(options = {}) {
         '<label>دقائق الدراسة يوميًا<input class="control" type="number" min="5" max="120" value="' + escapeHTML(prefs.dailyMinutes) + '" data-smart-input="daily-minutes"></label>' +
         '<label>هدف الكلمات يوميًا<input class="control" type="number" min="1" max="100" value="' + escapeHTML(prefs.dailyGoal) + '" data-smart-input="daily-goal"></label>' +
         '<label>موعد الامتحان (اختياري)<input class="control" type="date" value="' + escapeHTML(prefs.targetDate || "") + '" data-smart-input="target-date"></label></div>' +
+        '<label class="smart-reminder-toggle"><input type="checkbox" data-smart-input="reminders-enabled" ' + (prefs.remindersEnabled ? "checked" : "") + '> تنبيه داخل الموقع عند وجود مراجعات مستحقة أو هدف غير مكتمل</label>' +
         '<button type="button" class="button button-primary button-small" data-action="smart-save-profile">حفظ الخطة</button></details>' : "") +
       '<div class="smart-next-action"><div><span class="smart-eyebrow">أفضل خطوة تالية</span><h3>' + escapeHTML(recommendation.title) +
       '</h3><p>' + escapeHTML(recommendation.reason) + '</p></div><button type="button" class="button button-primary" data-action="smart-next-action" data-next="' +
@@ -169,7 +171,7 @@ function createSmartLearningUI(options = {}) {
       '<article><small>المراجعات المستحقة</small><strong>' + escapeHTML(plan.dueCount) + '</strong><span>وفق مواعيد المراجعة</span></article>' +
       '<article><small>هدف اليوم</small><strong>' + escapeHTML(prefs.dailyGoal) + '</strong><span>كلمة جديدة أو مراجعة</span></article></div>' +
       '<p class="smart-disclaimer">' + escapeHTML(readiness.disclaimer) + '</p>' +
-      '<div class="smart-practice-actions"><button type="button" data-action="smart-practice-due">مستحق للمراجعة</button><button type="button" data-action="smart-practice-weak">الكلمات الضعيفة</button><button type="button" data-action="smart-practice-new">كلمات جديدة</button><button type="button" data-action="smart-daily-quiz">اختبار اليوم</button><button type="button" data-action="smart-diagnostic">اختبار تشخيصي</button><button type="button" data-action="smart-timed-challenge">تحدي 60 ثانية</button><button type="button" data-action="smart-accuracy-first">تدريب دون مؤقت</button></div>' +
+      '<div class="smart-practice-actions"><button type="button" data-action="smart-practice-due">مستحق للمراجعة</button><button type="button" data-action="smart-practice-weak">الكلمات الضعيفة</button><button type="button" data-action="smart-practice-new">كلمات جديدة</button><button type="button" data-action="smart-practice-mistakes">إعادة الأخطاء</button><button type="button" data-action="smart-daily-quiz">اختبار اليوم</button><button type="button" data-action="smart-diagnostic">اختبار تشخيصي</button><button type="button" data-action="smart-timed-challenge">تحدي 60 ثانية</button><button type="button" data-action="smart-accuracy-first">تدريب دون مؤقت</button></div>' +
       '<div class="smart-two-column"><section class="smart-subpanel"><h3>خطة اليوم · ' + prefs.dailyMinutes + ' دقيقة</h3><ol class="smart-plan-list">' + renderPlan(plan) + '</ol></section>' +
       '<section class="smart-subpanel"><h3>الكلمات التي تحتاج إلى تقوية</h3><ul class="smart-weak-list">' + renderWeakList(weak) + '</ul></section></div>' +
       '<div class="smart-two-column"><section class="smart-subpanel"><h3>كلمات تختلط عليك</h3><ul class="smart-confusion-list">' + renderConfusions(confusions) + '</ul></section>' +
@@ -233,10 +235,11 @@ function createSmartLearningUI(options = {}) {
     if (kind === "due") config.source = "due";
     if (kind === "weak") config.source = "weak";
     if (kind === "new") config.source = "new";
-    if (kind === "daily") { config.source = "weak"; config.count = 10; }
+    if (kind === "mistakes") config.source = "mistakes";
+    if (kind === "daily") { config.source = "all"; config.count = 10; }
     if (kind === "diagnostic") { config.source = "all"; config.count = Math.min(20, (contextSnapshot.words || []).length); }
-    if (kind === "timed") { config.source = "weak"; config.count = 10; config.timerSeconds = 60; }
-    if (kind === "accuracy") { config.source = "weak"; config.count = "all"; config.timerSeconds = 0; config.feedbackTiming = "instant"; }
+    if (kind === "timed") { config.source = "all"; config.count = 10; config.timerSeconds = 60; }
+    if (kind === "accuracy") { config.source = "all"; config.count = "all"; config.timerSeconds = 0; config.feedbackTiming = "instant"; }
     if (typeof options.onStartSession === "function") {
       return options.onStartSession(config);
     }
@@ -254,6 +257,7 @@ function createSmartLearningUI(options = {}) {
         dailyMinutes: safeNumber(readValue(root, "daily-minutes"), state.preferences.dailyMinutes),
         dailyGoal: safeNumber(readValue(root, "daily-goal"), state.preferences.dailyGoal),
         targetDate: readValue(root, "target-date") || null,
+        remindersEnabled: readChecked(root, "reminders-enabled"),
         onboardingComplete: true
       };
       return savePreferences(next);
@@ -261,6 +265,7 @@ function createSmartLearningUI(options = {}) {
     if (action === "smart-practice-due") return dispatchPractice("due");
     if (action === "smart-practice-weak") return dispatchPractice("weak");
     if (action === "smart-practice-new") return dispatchPractice("new");
+    if (action === "smart-practice-mistakes") return dispatchPractice("mistakes");
     if (action === "smart-daily-quiz") return dispatchPractice("daily");
     if (action === "smart-diagnostic") return dispatchPractice("diagnostic");
     if (action === "smart-timed-challenge") return dispatchPractice("timed");
@@ -398,6 +403,7 @@ function createSmartLearningUI(options = {}) {
     const map = {
       "practice-due": () => dispatchPractice("due"),
       "practice-weak": () => dispatchPractice("weak"),
+      "practice-mistakes": () => dispatchPractice("mistakes"),
       "daily-quiz": () => dispatchPractice("daily"),
       diagnostic: () => dispatchPractice("diagnostic"),
       "open-library": () => options.onNavigate?.({ view: "library" }),
