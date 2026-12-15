@@ -1,4 +1,4 @@
-const CACHE_NAME = "mila-yaelnet-v60";
+const CACHE_NAME = "mila-yaelnet-v61";
 const FSRS_ADAPTER_URL = "/static/fsrs-engine.mjs?v=4";
 const FSRS_CDN_URL = "https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm";
 const CORE_ASSETS = [
@@ -21,6 +21,10 @@ const CORE_ASSETS = [
   "/static/vendor/supabase.umd.js",
   "/static/adaptive-engine.js?v=5",
   "/static/adaptive-ui.js?v=5",
+  "/static/expression-storage.js?v=1",
+  "/static/expression-library.js?v=1",
+  "/static/expression-session.js?v=1",
+  "/static/expression-ui.js?v=2",
   "/sync-config.js?v=3",
   "/sync.js?v=15",
   "/sync-merge-core.mjs?v=6",
