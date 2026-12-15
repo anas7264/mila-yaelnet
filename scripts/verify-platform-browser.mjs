@@ -226,6 +226,47 @@ try {
     }
   }
 
+  async function assertSmartLearningDashboard(page) {
+    const unexpectedAIRequests = [];
+    page.on("request", request => {
+      if (new URL(request.url()).pathname === "/api/ai") unexpectedAIRequests.push(request.url());
+    });
+    await page.locator(".smart-learning-panel").waitFor();
+    assert.match(await page.locator("#smart-learning-title").innerText(), /مسار تعلمك الذكي/);
+
+    // Save onboarding preferences through the actual dashboard and verify
+    // they are persisted inside the existing learner settings envelope.
+    await page.locator('[data-smart-input="daily-minutes"]').fill("25");
+    await page.locator('[data-smart-input="daily-goal"]').fill("12");
+    await page.locator('[data-smart-input="reminders-enabled"]').check();
+    await page.locator('[data-action="smart-save-profile"]').click();
+    const preferences = await page.evaluate(() => {
+      const saved = JSON.parse(localStorage.getItem("mila-yaelnet-studio-v3") || "null");
+      return saved?.settings?.smartLearning || null;
+    });
+    assert.equal(preferences?.dailyMinutes, 25);
+    assert.equal(preferences?.dailyGoal, 12);
+    assert.equal(preferences?.remindersEnabled, true);
+    assert.equal(preferences?.onboardingComplete, true);
+
+    // Search a real catalogue word, ask for its explanation, and verify a
+    // grounded local result is shown for a guest without calling the API.
+    const firstWord = await page.evaluate(() => window.YaelCatalog.officialWords()[0]);
+    await page.locator('[data-smart-input="search"]').fill(firstWord.ar);
+    await page.locator("#smart-search-results .smart-search-item").first().waitFor();
+    await page.locator('#smart-search-results [data-action="smart-ai-explain"]').first().click();
+    await page.locator("#smart-ai-output .smart-source-label").waitFor();
+    assert.match(await page.locator("#smart-ai-output .smart-source-label").innerText(), /المحرك المحلي/);
+    assert.deepEqual(unexpectedAIRequests, [], "guest local fallback must not call the Gemini endpoint");
+
+    // The command palette must open, filter, and route through the existing app.
+    await page.keyboard.press("Control+k");
+    await page.locator(".smart-command-dialog").waitFor();
+    await page.locator('[data-smart-input="command-search"]').fill("مكتبة الكلمات");
+    await page.locator('.smart-command-list [data-command="open-library"]').click();
+    await page.locator("#appView .page-title").filter({ hasText: "مكتبة الكلمات" }).waitFor();
+  }
+
   const firstPage = await openApp({ seedLegacy: true });
   assert.equal(await firstPage.evaluate(() => window.MilaFSRS.directionForMode("typed-ar-he", "he-ar")), "ar-he");
   const purgeState = await firstPage.evaluate(() => {
@@ -255,6 +296,7 @@ try {
   assert.equal(purgeState.extrasCount, 0);
   assert.equal(purgeState.mistakesCount, 0);
   assert.equal(purgeState.sessionsCount, 0);
+  await assertSmartLearningDashboard(firstPage);
   await assertDictionaryWorkspace(firstPage);
   await firstPage.close();
 
