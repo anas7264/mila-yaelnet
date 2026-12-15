@@ -147,7 +147,7 @@ function extractModelText(payload) {
   const parts = payload?.candidates?.[0]?.content?.parts;
   return Array.isArray(parts) ? parts.filter(part => typeof part?.text === "string").map(part => part.text).join("\n") : "";
 }
-async function createGeminiHandler(dependencies = {}) {
+function createGeminiHandler(dependencies = {}) {
   return async function geminiHandler(req, res) {
     if (req.method !== "POST") {
       res.setHeader?.("Allow", "POST");
