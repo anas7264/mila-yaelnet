@@ -178,3 +178,34 @@ test("persisted library and outbox do not contain memorization attempts or hint 
   const serialized = JSON.stringify({ library: state.library, outbox: state.outbox });
   assert.doesNotMatch(serialized, /attempt|hintCounter|revealedTokenIndices/i);
 });
+
+test("expression memory hints and review ratings persist through the library API", async () => {
+  const library = makeLibrary();
+  const expression = await makeExpression(["جملة افتتاحية"], "Memory template");
+  const created = await library.create(expression);
+  assert.equal(created.ok, true);
+  const hinted = await library.updateMemory(EXPRESSION_ID, { personalHint: "استخدمها عند تقديم رأي" }, { expectedRevision: created.revision });
+  assert.equal(hinted.ok, true);
+  assert.equal(hinted.expression.memory.personalHint, "استخدمها عند تقديم رأي");
+  assert.equal(hinted.expression.memory.status, "new");
+
+  const reviewed = await library.updateMemory(EXPRESSION_ID, { rating: "good" }, { expectedRevision: hinted.revision });
+  assert.equal(reviewed.ok, true);
+  assert.equal(reviewed.expression.memory.status, "learning");
+  assert.equal(reviewed.expression.memory.repetitions, 1);
+  assert.equal(reviewed.expression.memory.personalHint, "استخدمها عند تقديم رأي");
+
+  const reloaded = await library.get(EXPRESSION_ID);
+  assert.equal(reloaded.expression.memory.repetitions, 1);
+  assert.equal(reloaded.expression.memory.personalHint, "استخدمها عند تقديم رأي");
+});
+
+test("invalid expression review ratings and manual statuses never mutate stored state", async () => {
+  const library = makeLibrary();
+  await library.create(await makeExpression(["جملة"]));
+  const invalid = await library.updateMemory(EXPRESSION_ID, { rating: "impossible" }, { expectedRevision: 1 });
+  assert.equal(invalid.ok, false);
+  const current = await library.get(EXPRESSION_ID);
+  assert.equal(current.expression.memory.status, "new");
+  assert.equal(current.revision, 1);
+});
