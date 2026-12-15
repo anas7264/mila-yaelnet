@@ -20,7 +20,7 @@ const context = {
 
 function makeRoot(values = {}) {
   const nodes = new Map();
-  for (const [key, value] of Object.entries(values)) nodes.set(key, { value });
+  for (const [key, value] of Object.entries(values)) nodes.set(key, value);
   return {
     querySelector(selector) {
       const key = selector.match(/data-smart-input="([^"]+)"/)?.[1];
