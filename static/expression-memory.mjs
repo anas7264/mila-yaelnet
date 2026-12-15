@@ -170,7 +170,7 @@ function selectChallenge(expressions, options = {}) {
   const now = options.now ?? new Date().toISOString();
   const pool = buildReviewQueue(expressions, { now, limit: Math.min(100, expressions.length), dueOnly: false });
   const target = options.targetId
-    ? pool.find(item => item.id === options.targetId)
+    ? expressions.find(item => item.id === options.targetId)
     : pool.find(item => String(item.memory?.personalHint ?? "").trim());
   if (!target || !String(target.memory?.personalHint ?? "").trim()) return null;
   const alternatives = pool.filter(item => item.id !== target.id).slice(0, 3);
