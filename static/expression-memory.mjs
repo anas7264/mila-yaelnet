@@ -166,16 +166,19 @@ function createCloze(text, count = 1) {
 }
 
 function selectChallenge(expressions, options = {}) {
-  const pool = buildReviewQueue(expressions, { ...options, limit: Math.max(4, options.limit ?? 4), dueOnly: false });
-  if (pool.length < 2) return null;
-  const target = pool.find(item => String(item.memory?.personalHint ?? "").trim());
-  if (!target) return null;
+  if (!Array.isArray(expressions) || expressions.length < 2) return null;
+  const now = options.now ?? new Date().toISOString();
+  const pool = buildReviewQueue(expressions, { now, limit: Math.min(100, expressions.length), dueOnly: false });
+  const target = options.targetId
+    ? pool.find(item => item.id === options.targetId)
+    : pool.find(item => String(item.memory?.personalHint ?? "").trim());
+  if (!target || !String(target.memory?.personalHint ?? "").trim()) return null;
+  const alternatives = pool.filter(item => item.id !== target.id).slice(0, 3);
+  const choices = [...alternatives, target].map(item => ({ id: item.id, title: item.title || "تعبير بلا عنوان" }));
   return {
     prompt: String(target.memory.personalHint).trim(),
     answerId: target.id,
-    choices: pool.filter(item => item.id !== target.id).slice(0, 3).concat(target)
-      .map(item => ({ id: item.id, title: item.title || "تعبير بلا عنوان" }))
-      .sort((a, b) => String(a.id).localeCompare(String(b.id)))
+    choices
   };
 }
 
