@@ -1,6 +1,6 @@
 const REVIEW_STATUSES = Object.freeze(["new", "learning", "mastered"]);
 const REVIEW_RATINGS = Object.freeze(["hard", "good", "easy"]);
-const REVIEW_KEYS = Object.freeze(["status", "dueAt", "intervalDays", "ease", "repetitions", "lapses", "lastReviewedAt"]);
+const REVIEW_KEYS = Object.freeze(["status", "dueAt", "intervalDays", "ease", "repetitions", "lapses", "lastReviewedAt", "personalHint"]);
 
 function timestamp(value) {
   return typeof value === "string" && /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/.test(value) && Number.isFinite(Date.parse(value));
@@ -9,7 +9,7 @@ function timestamp(value) {
 function validReview(review) {
   return Boolean(review && typeof review === "object" && !Array.isArray(review) &&
     Object.keys(review).every(key => REVIEW_KEYS.includes(key)) &&
-    REVIEW_KEYS.every(key => Object.hasOwn(review, key)) &&
+    REVIEW_KEYS.every(key => Object.hasOwn(review, key)) &&\n    typeof review.personalHint === "string" && review.personalHint.length <= 500 &&
     REVIEW_STATUSES.includes(review.status) &&
     timestamp(review.dueAt) &&
     (review.lastReviewedAt === null || timestamp(review.lastReviewedAt)) &&
