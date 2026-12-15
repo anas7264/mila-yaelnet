@@ -197,7 +197,7 @@ function createExpressionLibrary(options = {}) {
             if (typeof hint !== "string" || hint.length > 500) return failure("invalid-personal-hint", "Personal hint must be text up to 500 characters.");
             nextMemory.personalHint = hint;
           }
-          if (Object.hasOwn(patchResult.value, "status")) nextMemory = memory.setReviewStatus(nextMemory, patchResult.value.status, timestamp.value);
+          if (Object.hasOwn(patchResult.value, "status")) nextMemory = memory.setReviewStatus(nextMemory, patchResult.value.status);
           if (Object.hasOwn(patchResult.value, "rating")) nextMemory = memory.scheduleReview(nextMemory, patchResult.value.rating, timestamp.value);
           const updated = model.updateExpressionMemory(current, nextMemory, timestamp.value);
           const checked = model.validateExpression(updated);
