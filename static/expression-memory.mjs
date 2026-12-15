@@ -120,10 +120,14 @@ function buildReviewQueue(expressions, options = {}) {
   return filtered.slice(0, limit);
 }
 
-function wordsOf(value) {
-  return String(value ?? "").normalize("NFC").toLocaleLowerCase().match(/[\p{L}\p{M}]{3,}/gu) || [];
+function normalizeRecallAnswer(value) {
+  return String(value ?? "").normalize("NFD").replace(/\p{M}/gu, "").normalize("NFC")
+    .trim().replace(/[.,!?؟؛،]/gu, "").replace(/\s+/gu, " ").toLocaleLowerCase();
 }
 
+function wordsOf(value) {
+  return normalizeRecallAnswer(value).match(/[\p{L}]{3,}/gu) || [];
+}
 const STOP_WORDS = new Set(["هذا", "هذه", "ذلك", "التي", "الذي", "على", "إلى", "من", "في", "عن", "مع", "كان", "كانت", "يكون", "أن", "إن", "the", "and", "for", "with", "that", "this", "are", "was"]);
 
 function expressionText(expression) {
