@@ -321,3 +321,132 @@ body.focus-mode .app-view{max-width:980px;padding-top:42px}
   unicode-bidi:isolate;
 }
 .word-he,.word-ar,.hebrew-chip,.question-prompt{overflow:visible;}
+
+/* Expression library: editor, memorisation workspace and feedback */
+.mila-expression-library {
+  direction:rtl; display:grid; gap:18px; width:100%; min-width:0; color:var(--ink);
+}
+.mila-expression-page-head,.mila-expression-workspace-head,.mila-expression-preview-head,
+.mila-expression-card-heading,.mila-expression-paragraph-edit-heading {
+  display:flex; align-items:flex-start; justify-content:space-between; gap:16px;
+}
+.mila-expression-page-head,.mila-expression-workspace-head {
+  padding:22px; border:1px solid var(--line); border-radius:var(--radius);
+  background:var(--surface); box-shadow:var(--shadow);
+}
+.mila-expression-page-head h1,.mila-expression-workspace-head h1 {
+  margin:4px 0 8px; font-size:clamp(22px,3vw,30px); line-height:1.35;
+}
+.mila-expression-page-head p,.mila-expression-workspace-head p { margin:0; color:var(--muted); }
+.mila-expression-eyebrow { margin:0 0 6px; color:var(--gold); font-size:11px; font-weight:800; letter-spacing:.04em; }
+.mila-expression-scope,.mila-expression-progress-count {
+  display:inline-flex; align-items:center; justify-content:center; margin-top:12px;
+  padding:5px 10px; border:1px solid var(--line); border-radius:999px;
+  background:var(--surface-2); color:var(--muted); font-size:12px; font-weight:700;
+}
+.mila-expression-toolbar,.mila-expression-card-actions,.mila-expression-form-actions,
+.mila-expression-session-actions,.mila-expression-paragraph-tools,.mila-expression-paragraph-nav {
+  display:flex; align-items:center; flex-wrap:wrap; gap:8px;
+}
+.mila-expression-cards,.mila-expression-mode-grid {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:14px;
+}
+.mila-expression-card,.mila-expression-mode-card,.mila-expression-paragraph-edit,
+.mila-expression-writing-card,.mila-expression-preview,.mila-expression-details,
+.mila-expression-editor,.mila-expression-whole-feedback {
+  min-width:0; padding:18px; border:1px solid var(--line); border-radius:16px;
+  background:var(--surface); box-shadow:var(--shadow);
+}
+.mila-expression-card-heading h2 { margin:2px 0 0; font-size:18px; }
+.mila-expression-progress { display:flex; align-items:center; gap:10px; margin:12px 0 16px; color:var(--muted); font-size:12px; }
+.mila-expression-progress progress { width:100%; height:8px; overflow:hidden; border:0; border-radius:999px; accent-color:var(--green); }
+.mila-expression-card-actions { padding-top:4px; }
+.mila-expression-empty,.mila-expression-state {
+  display:grid; justify-items:center; gap:10px; padding:clamp(24px,5vw,48px) 18px;
+  border:1px dashed var(--line); border-radius:18px; background:var(--surface); text-align:center;
+}
+.mila-expression-empty h2,.mila-expression-state h2 { margin:0; }
+.mila-expression-empty p,.mila-expression-state p { max-width:580px; margin:0 0 6px; color:var(--muted); }
+.mila-expression-empty-mark {
+  display:grid; place-items:center; width:58px; height:58px; border-radius:18px;
+  background:var(--gold-soft); color:var(--gold); font-size:30px; font-weight:800;
+}
+.mila-expression-spinner { width:28px; height:28px; border:3px solid var(--line); border-top-color:var(--gold); border-radius:50%; animation:mila-expression-spin .8s linear infinite; }
+@keyframes mila-expression-spin { to { transform:rotate(360deg); } }
+.mila-expression-deleted { padding:14px 18px; border:1px solid var(--line); border-radius:14px; background:var(--surface); }
+.mila-expression-deleted summary { cursor:pointer; font-weight:700; }
+.mila-expression-deleted-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 0; border-top:1px solid var(--line); }
+.mila-expression-deleted-row small { display:block; color:var(--muted); }
+.mila-expression-editor { display:grid; gap:16px; }
+.mila-expression-field { display:grid; gap:7px; min-width:0; }
+.mila-expression-field label,.mila-expression-writing-instructions { font-weight:700; }
+.mila-expression-paste,.mila-expression-paragraph-input,.mila-expression-answer {
+  width:100%; min-width:0; resize:vertical; line-height:1.9;
+}
+.mila-expression-preview { display:grid; gap:14px; }
+.mila-expression-preview-head h2 { margin:0; font-size:18px; }
+.mila-expression-preview-head p { margin:4px 0 0; color:var(--muted); }
+.mila-expression-preview-placeholder { color:var(--muted); }
+.mila-expression-paragraph-edit { display:grid; gap:10px; box-shadow:none; }
+.mila-expression-paragraph-edit-heading strong { line-height:2; }
+.mila-expression-detail-paragraph {
+  padding:14px 0; border-bottom:1px solid var(--line); font-size:16px; line-height:2; white-space:pre-wrap;
+}
+.mila-expression-detail-paragraph:last-child { border-bottom:0; }
+.mila-expression-mode-card {
+  display:grid; gap:10px; color:var(--ink); text-align:right; cursor:pointer;
+  transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease;
+}
+.mila-expression-mode-card:hover { transform:translateY(-2px); border-color:var(--gold); }
+.mila-expression-mode-card>span {
+  display:grid; place-items:center; width:38px; height:38px; border-radius:12px;
+  background:var(--gold-soft); color:var(--gold); font-weight:800;
+}
+.mila-expression-mode-card strong { font-size:16px; }
+.mila-expression-mode-card small { color:var(--muted); line-height:1.7; }
+.mila-expression-workspace { gap:14px; }
+.mila-expression-paragraph-nav {
+  justify-content:space-between; padding:10px 12px; border:1px solid var(--line);
+  border-radius:12px; background:var(--surface);
+}
+.mila-expression-writing-card { display:grid; gap:12px; }
+.mila-expression-writing-instructions { display:grid; gap:2px; }
+.mila-expression-writing-instructions span { color:var(--muted); font-size:12px; font-weight:400; }
+.mila-expression-answer { min-height:210px; }
+.mila-expression-live-status { margin:0; color:var(--muted); font-size:13px; }
+.mila-expression-complete {
+  padding:12px 16px; border:1px solid color-mix(in srgb,var(--green) 35%,var(--line));
+  border-radius:12px; background:var(--green-soft); color:var(--green); font-weight:700;
+}
+.mila-expression-feedback-box,.mila-expression-feedback-track,.mila-expression-whole-feedback-list { display:grid; gap:8px; }
+.mila-expression-feedback-track {
+  display:flex; flex-wrap:wrap; align-items:flex-start; gap:6px; padding:10px;
+  border-radius:12px; background:var(--surface-2);
+}
+.mila-expression-feedback-cell { display:grid; justify-items:center; gap:4px; min-width:42px; padding:7px; border-radius:8px; background:var(--surface-3); }
+.mila-expression-feedback-cell.is-correct { background:var(--green-soft); color:var(--green); }
+.mila-expression-feedback-cell.is-incorrect,.mila-expression-feedback-cell.is-extra { background:var(--red-soft); color:var(--red); }
+.mila-expression-feedback-cell.is-missing { background:var(--gold-soft); color:var(--ink-2); }
+.mila-expression-feedback-word { font-weight:700; }
+.mila-expression-hint { color:var(--gold); font-size:11px; }
+.mila-expression-feedback-empty { padding:10px; color:var(--muted); }
+.mila-expression-whole-feedback { display:grid; gap:10px; box-shadow:none; }
+.mila-expression-whole-feedback>div:first-child { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.mila-expression-alert,.mila-expression-validation {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;
+  padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:var(--surface);
+}
+.mila-expression-alert.is-error,.mila-expression-validation.is-error { border-color:var(--red); background:var(--red-soft); color:var(--red); }
+.mila-expression-workspace .button:focus-visible,.mila-expression-library .button:focus-visible,
+.mila-expression-mode-card:focus-visible { outline:3px solid color-mix(in srgb,var(--gold) 70%,transparent); outline-offset:2px; }
+.mila-expression-paragraph-tools .icon-action:disabled { opacity:.35; cursor:not-allowed; }
+
+@media(max-width:680px) {
+  .mila-expression-page-head,.mila-expression-workspace-head,.mila-expression-preview-head { flex-direction:column; align-items:stretch; }
+  .mila-expression-toolbar,.mila-expression-card-actions,.mila-expression-form-actions { width:100%; }
+  .mila-expression-toolbar .button,.mila-expression-card-actions .button,.mila-expression-form-actions .button { flex:1 1 auto; }
+  .mila-expression-card,.mila-expression-mode-card,.mila-expression-paragraph-edit,.mila-expression-writing-card,
+  .mila-expression-preview,.mila-expression-editor { padding:14px; }
+  .mila-expression-deleted-row { align-items:flex-start; }
+  .mila-expression-answer { min-height:160px; }
+}

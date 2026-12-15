@@ -133,14 +133,44 @@ try {
     assert.equal(await page.locator("#appView .stage-card").count(), 18);
     const firstStageWords = await page.evaluate(() => window.YaelCatalog.stages[0].wordCount);
     await page.locator('#appView [data-action="open-stage"]').first().click();
-    assert.equal(await page.locator("#appView .word-row").count(), firstStageWords);
+    const firstStageRows = Math.min(40, firstStageWords);
+    assert.equal(await page.locator("#appView .word-row").count(), firstStageRows);
+    assert.match(
+      await page.locator("#appView .word-list-pagination").innerText(),
+      new RegExp(`1–40 من ${firstStageWords} مفردة · الصفحة 1 من 2`)
+    );
+    await page.locator('#appView [data-action="word-list-page"][data-page="2"]').click();
+    assert.equal(await page.locator("#appView .word-row").count(), firstStageWords - 40);
+    assert.match(
+      await page.locator("#appView .word-list-pagination").innerText(),
+      new RegExp(`41–${firstStageWords} من ${firstStageWords} مفردة · الصفحة 2 من 2`)
+    );
+    await page.locator('#appView [data-action="word-list-page"][data-page="1"]').click();
+    assert.equal(await page.locator("#appView .word-row").count(), firstStageRows);
 
     await page.locator('#mainNav button[data-view="library"]').click();
     await page.locator("#appView .page-title").filter({ hasText: "مكتبة الكلمات" }).waitFor();
-    assert.equal(await page.locator("#appView .word-row").count(), 1400);
-    assert.equal(await page.locator("#appView .word-example").count(), 1400);
-    assert.equal(await page.locator('#appView .word-meta').filter({ hasText: /^الجذر:/ }).count(), 1088);
+    const firstPageMeta = await page.evaluate(() => {
+      const firstPage = window.YaelCatalog.officialWords().slice(0, 40);
+      return { total: window.YaelCatalog.officialWords().length, roots: firstPage.filter(word => word.root).length };
+    });
+    assert.equal(firstPageMeta.total, 1400);
+    assert.equal(await page.locator("#appView .word-row").count(), 40);
+    assert.equal(await page.locator("#appView .word-example").count(), 40);
+    assert.equal(await page.locator('#appView .word-meta').filter({ hasText: /^الجذر:/ }).count(), firstPageMeta.roots);
+    assert.match(await page.locator("#appView .word-list-pagination").innerText(), /يعرض 1–40 من 1400 مفردة · الصفحة 1 من 35/);
     assert.ok((await page.locator("#appView").innerText()).includes("1400"));
+
+    // Search applies to the entire library before page slicing.
+    const librarySearch = page.locator('#appView [data-input="library-search"]');
+    await librarySearch.fill("סוגיה");
+    assert.equal(await page.locator("#appView .word-row").count(), 1);
+    assert.equal(
+      await page.locator("#appView .word-row [data-word-id]").first().getAttribute("data-word-id"),
+      "yael-0043"
+    );
+    await librarySearch.fill("");
+    assert.equal(await page.locator("#appView .word-row").count(), 40);
 
     await page.locator("#adaptiveNavButton").click();
     await page.locator("#appView .adaptive-page").waitFor();
