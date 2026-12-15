@@ -625,3 +625,7 @@ body.focus-mode .app-view{max-width:980px;padding-top:42px}
 @media(prefers-reduced-motion:reduce){
   .smart-learning-panel *, .smart-command-dialog *{scroll-behavior:auto!important;transition:none!important;animation:none!important}
 }
+
+.smart-reminder-toggle{display:flex;align-items:flex-start;gap:8px;color:var(--ink-2);font-size:11px;line-height:1.6}
+.smart-reminder-toggle input{width:16px;height:16px;flex:0 0 auto;accent-color:var(--green);margin-top:2px}
+.smart-practice-actions button,.smart-search-actions button,.smart-search-item button{font-size:12px;font-weight:700;line-height:1.4}
