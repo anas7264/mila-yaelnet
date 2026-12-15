@@ -113,3 +113,9 @@ test("review metadata rejects accessors, inherited fields, symbols, and unknown 
   const inherited = Object.create(valid);
   assert.throws(() => memory.normalizeReview(inherited, NOW), /review/i);
 });
+
+test("recall normalization ignores Hebrew niqqud, Arabic tashkeel, punctuation, and extra spaces", () => {
+  assert.equal(memory.normalizeRecallAnswer("שָׁלוֹם،"), memory.normalizeRecallAnswer("שלום"));
+  assert.equal(memory.normalizeRecallAnswer("مُسَاوَاة"), memory.normalizeRecallAnswer("مساواة"));
+  assert.equal(memory.normalizeRecallAnswer("  שלום   עולם! "), memory.normalizeRecallAnswer("שלום עולם"));
+});
