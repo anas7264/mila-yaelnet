@@ -198,6 +198,7 @@ export {
   isDue,
   buildReviewQueue,
   createCloze,
+  normalizeRecallAnswer,
   findRelatedExpressions,
   selectChallenge
 };
