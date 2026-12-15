@@ -387,6 +387,90 @@ test("UI source is wired into delegated navigation, scoped auth identity, and re
   assert.match(css, /\.mila-expression-library/);
   assert.match(css, /direction:rtl/);
   assert.match(css, /@media\(max-width:680px\)/);
-  assert.match(index, /expression-ui\.js\?v=2/);
-  assert.match(worker, /expression-ui\.js\?v=2/);
+  assert.match(index, /expression-ui\.js\?v=3/);
+  assert.match(worker, /expression-ui\.js\?v=3/);
+});
+
+test("expression memory filters, personal hints, flashcards, and cloze reviews persist ratings", async () => {
+  const library = makeLibrary();
+  const expression = await buildExpression(["חשוב להציג את העמדה בצורה ברורה", "יש לבחון את הנושא מכמה جوانب"]);
+  assert.equal((await library.create(expression)).ok, true);
+  const ui = createExpressionUI({ library, now: () => NOW });
+  assert.equal((await ui.setLibrary(library)).ok, true);
+  await ui.handleAction("expression-open", { dataset: { expressionId: expression.id } });
+  ui.handleInput({ target: { dataset: { expressionInput: "personal-hint" }, value: "أستخدمه عند عرض رأيي في موضوع" } });
+  assert.equal((await ui.handleAction("expression-memory-hint-save")).ok, true);
+
+  assert.equal((await ui.handleAction("expression-status-toggle", { dataset: { expressionId: expression.id, status: "learning" } })).ok, true);
+  assert.equal((await library.get(expression.id)).expression.memory.status, "learning");
+  assert.equal((await ui.handleAction("expression-filter", { dataset: { filter: "learning" } })).ok, true);
+  assert.equal(ui.getSnapshot().filter, "learning");
+
+  const container = fakeContainer();
+  ui.renderTo(container);
+  assert.equal((await ui.handleAction("expression-review-start", { dataset: { mode: "flashcard", expressionId: expression.id, dueOnly: "false" } })).ok, true);
+  assert.match(container.innerHTML, /اقلب البطاقة واكشف الإجابة/);
+  await ui.handleAction("expression-memory-reveal");
+  assert.match(container.innerHTML, /חשוב להציג/);
+  assert.equal((await ui.handleAction("expression-memory-rating", { dataset: { rating: "good" } })).ok, true);
+  assert.equal((await library.get(expression.id)).expression.memory.repetitions, 1);
+  await ui.handleAction("expression-memory-exit");
+
+  assert.equal((await ui.handleAction("expression-review-start", { dataset: { mode: "cloze", expressionId: expression.id, dueOnly: "false" } })).ok, true);
+  assert.match(container.innerHTML, /＿＿＿＿/);
+  const memory = await import("../static/expression-memory.mjs");
+  const cloze = memory.createCloze(expression.paragraphOrder.map(id => expression.paragraphsById[id].sourceText).join("\n"), 3);
+  ui.handleInput({ target: { dataset: { expressionInput: "cloze-answer", index: "0" }, value: "wrong" } });
+  const failed = await ui.handleAction("expression-memory-cloze-check");
+  assert.equal(failed.correct, false);
+  cloze.answers.forEach((answer, index) => ui.handleInput({ target: { dataset: { expressionInput: "cloze-answer", index: String(index) }, value: answer } }));
+  const checked = await ui.handleAction("expression-memory-cloze-check");
+  assert.equal(checked.correct, true);
+  assert.match(container.innerHTML, /إجابات صحيحة/);
+  await ui.handleAction("expression-memory-reveal");
+  assert.match(container.innerHTML, /الكلمات المخفية/);
+  assert.equal((await ui.handleAction("expression-memory-rating", { dataset: { rating: "hard" } })).ok, true);
+  assert.equal((await library.get(expression.id)).expression.memory.lapses, 1);
+  await ui.handleAction("expression-memory-exit");
+});
+
+test("timed scenario challenge uses personal hints and records a rating without losing the queue", async () => {
+  const library = makeLibrary();
+  const first = await buildExpression(["חשוב לבחון את הנושא"], "First");
+  const second = { ...first, id: "55000000-0000-4000-8000-000000000099", title: "Second" };
+  await library.create(first);
+  let current = await library.get(first.id);
+  await library.updateMemory(first.id, { personalHint: "عندما أريد تقديم رأي مدروس" }, { expectedRevision: current.revision });
+  await library.create(second);
+  current = await library.get(second.id);
+  await library.updateMemory(second.id, { personalHint: "عندما أريد عرض سبب ونتيجة" }, { expectedRevision: current.revision });
+
+  const ui = createExpressionUI({ library, now: () => NOW });
+  await ui.setLibrary(library);
+  const memory = await import("../static/expression-memory.mjs");
+  const challenge = memory.selectChallenge((await library.list()).expressions, { now: NOW });
+  assert.ok(challenge);
+  assert.equal((await ui.handleAction("expression-review-start", { dataset: { mode: "challenge", dueOnly: "false" } })).ok, true);
+  assert.equal(ui.getSnapshot().memorySession.mode, "challenge");
+  const chosen = await ui.handleAction("expression-memory-choice", { dataset: { expressionId: challenge.answerId } });
+  assert.equal(chosen.ok, true);
+  assert.equal(chosen.correct, true);
+  assert.equal((await ui.handleAction("expression-memory-rating", { dataset: { rating: "easy" } })).ok, true);
+  await ui.handleAction("expression-memory-exit");
+});
+
+test("quick daily session selects no more than five expressions", async () => {
+  const library = makeLibrary();
+  const base = await buildExpression(["יש להציג את הטיעון בצורה ברורה"], "Quick session");
+  for (let index = 0; index < 6; index += 1) {
+    const expression = { ...base, id: "55000000-0000-4000-8000-" + String(index + 20).padStart(12, "0"), title: "Quick " + (index + 1) };
+    assert.equal((await library.create(expression)).ok, true);
+  }
+  const ui = createExpressionUI({ library, now: () => NOW });
+  await ui.setLibrary(library);
+  const started = await ui.handleAction("expression-quick-session");
+  assert.equal(started.ok, true);
+  assert.equal(started.count, 5);
+  assert.equal(ui.getSnapshot().memorySession.count, 5);
+  await ui.handleAction("expression-memory-exit");
 });

@@ -36,8 +36,9 @@ function createExpressionLibrary(options = {}) {
   function modules() {
     if (!modulesPromise) modulesPromise = Promise.all([
       import("./expression-model.mjs"),
-      import("./expression-parser.mjs")
-    ]).then(([model, parser]) => ({ model, parser }));
+      import("./expression-parser.mjs"),
+      import("./expression-memory.mjs?v=1")
+    ]).then(([model, parser, memory]) => ({ model, parser, memory }));
     return modulesPromise;
   }
 
@@ -53,7 +54,7 @@ function createExpressionLibrary(options = {}) {
     if (!storage) return failure("storage-unavailable", "An expression storage instance is required.");
     try {
       const loaded = await modules();
-      return await callback(loaded.model, loaded.parser);
+      return await callback(loaded.model, loaded.parser, loaded.memory);
     } catch {
       return failure("library-operation-failed", "Expression library operation failed safely.");
     }
@@ -166,6 +167,44 @@ function createExpressionLibrary(options = {}) {
           return storage.updateExpression(validation.value, { expectedRevision: state.revision });
         } catch (cause) {
           return failure("invalid-update", "Expression edit could not be reconciled safely.", { validation: cause.validation?.errors });
+        }
+      });
+    },
+
+    updateMemory(expressionId, patch, updateOptions = {}) {
+      return run(async (model, parser, memory) => {
+        if (!model.isUuid(expressionId)) return failure("invalid-id", "Expression ID must be a UUID v4.");
+        const patchResult = readRecord(patch, ["personalHint", "status", "rating"], [], "memoryUpdate");
+        if (!patchResult.ok) return patchResult.error;
+        if (Object.keys(patchResult.value).length === 0) return failure("empty-update", "At least one memory field must be changed.");
+        if (Object.hasOwn(patchResult.value, "status") && Object.hasOwn(patchResult.value, "rating")) {
+          return failure("invalid-memory-update", "A manual status change and a review rating cannot be combined.");
+        }
+        const optionResult = readRecord(updateOptions, ["expectedRevision"], ["expectedRevision"], "memoryUpdateOptions");
+        if (!optionResult.ok) return optionResult.error;
+        if (!validRevision(optionResult.value.expectedRevision)) return failure("invalid-revision", "expectedRevision must be a nonnegative safe integer.");
+        const state = await readCurrent(model);
+        if (!state.ok) return state;
+        if (state.revision !== optionResult.value.expectedRevision) return failure("revision-conflict", "Library changed since the expression was read.", { currentRevision: state.revision });
+        const current = state.library.expressions.find(item => item.id === expressionId);
+        if (!current) return failure("not-found", "Expression does not exist.");
+        const timestamp = getNow(model);
+        if (!timestamp.ok) return timestamp;
+        try {
+          let nextMemory = { ...current.memory };
+          if (Object.hasOwn(patchResult.value, "personalHint")) {
+            const hint = patchResult.value.personalHint;
+            if (typeof hint !== "string" || hint.length > 500) return failure("invalid-personal-hint", "Personal hint must be text up to 500 characters.");
+            nextMemory.personalHint = hint;
+          }
+          if (Object.hasOwn(patchResult.value, "status")) nextMemory = memory.setReviewStatus(nextMemory, patchResult.value.status);
+          if (Object.hasOwn(patchResult.value, "rating")) nextMemory = memory.scheduleReview(nextMemory, patchResult.value.rating, timestamp.value);
+          const updated = model.updateExpressionMemory(current, nextMemory, timestamp.value);
+          const checked = model.validateExpression(updated);
+          if (!checked.ok) return failure("invalid-memory-update", "Expression memory metadata failed validation.", { validation: checked.errors });
+          return storage.updateExpression(checked.value, { expectedRevision: state.revision });
+        } catch (cause) {
+          return failure("invalid-memory-update", "Expression memory metadata could not be updated safely.", { message: cause.message });
         }
       });
     },

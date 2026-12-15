@@ -79,40 +79,71 @@ function paragraphFeedbackSummary(comparison) {
   return `${correctCount}/${targetCount} صحيحة`;
 }
 
+function reviewStatusLabel(status) {
+  return ({ new: "جديد", learning: "قيد التثبيت", mastered: "متقن" })[status] || "جديد";
+}
+
+function reviewDueLabel(memory, now = Date.now()) {
+  if (!memory || memory.status === "new" || Date.parse(memory.dueAt) <= now) return "مستحق للمراجعة";
+  const days = Math.ceil((Date.parse(memory.dueAt) - now) / 86400000);
+  return days <= 1 ? "المراجعة غدًا" : "المراجعة بعد " + days + " أيام";
+}
+
 function renderLibraryMarkup(state) {
   if (!state.identityReady && !state.error) {
-    return `<section class="mila-expression-library" dir="rtl"><div class="mila-expression-state" role="status"><span class="mila-expression-spinner" aria-hidden="true"></span><h2>جارٍ التحقق من مساحة الحساب</h2><p>ستظهر مكتبة الضيف أو مكتبة الحساب بعد التحقق من حالة تسجيل الدخول.</p></div></section>`;
+    return "<section class=\"mila-expression-library\" dir=\"rtl\"><div class=\"mila-expression-state\" role=\"status\"><span class=\"mila-expression-spinner\" aria-hidden=\"true\"></span><h2>جارٍ التحقق من مساحة الحساب</h2><p>ستظهر مكتبة الضيف أو مكتبة الحساب بعد التحقق من حالة تسجيل الدخول.</p></div></section>";
   }
   if (state.loading) {
-    return `<section class="mila-expression-library" dir="rtl"><div class="mila-expression-state" role="status"><span class="mila-expression-spinner" aria-hidden="true"></span><h2>جارٍ تحميل مكتبة التعابير</h2><p>بيانات هذه المساحة محفوظة محليًا.</p></div></section>`;
+    return "<section class=\"mila-expression-library\" dir=\"rtl\"><div class=\"mila-expression-state\" role=\"status\"><span class=\"mila-expression-spinner\" aria-hidden=\"true\"></span><h2>جارٍ تحميل مكتبة التعابير</h2><p>بيانات هذه المساحة محفوظة محليًا.</p></div></section>";
   }
   if (state.error) {
-    return `<section class="mila-expression-library" dir="rtl"><div class="mila-expression-state is-error" role="alert"><h2>تعذر فتح مكتبة التعابير</h2><p>${escapeHTML(state.error)}</p><button type="button" class="button button-secondary" data-action="expression-retry">إعادة المحاولة</button></div></section>`;
+    return "<section class=\"mila-expression-library\" dir=\"rtl\"><div class=\"mila-expression-state is-error\" role=\"alert\"><h2>تعذر فتح مكتبة التعابير</h2><p>" + escapeHTML(state.error) + "</p><button type=\"button\" class=\"button button-secondary\" data-action=\"expression-retry\">إعادة المحاولة</button></div></section>";
   }
-  const cards = state.expressions.map(expression => {
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
+  const due = state.expressions.filter(item => state.memoryModule?.isDue(item.memory, nowIso)).length;
+  const statusCounts = {
+    new: state.expressions.filter(item => item.memory?.status === "new").length,
+    learning: state.expressions.filter(item => item.memory?.status === "learning").length,
+    mastered: state.expressions.filter(item => item.memory?.status === "mastered").length
+  };
+  const filter = state.filter || "all";
+  const visible = state.expressions.filter(expression => {
+    const status = expression.memory?.status || "new";
+    if (filter === "due") return state.memoryModule?.isDue(expression.memory, nowIso);
+    return filter === "all" || status === filter;
+  });
+  const cards = visible.map(expression => {
     const progress = progressOf(expression);
     const title = expression.title || "تعبير بلا عنوان";
-    return `<article class="mila-expression-card">
-      <div class="mila-expression-card-heading"><div><p class="mila-expression-eyebrow">تعبير محفوظ</p><h2>${escapeHTML(title)}</h2></div><span class="mila-expression-progress-count">${progress.completed}/${progress.total}</span></div>
-      <div class="mila-expression-progress"><progress max="100" value="${progress.percent}" aria-label="تقدم الحفظ: ${progress.percent}%"></progress><span>${progress.percent}% محفوظ</span></div>
-      <div class="mila-expression-card-actions">
-        <button type="button" class="button button-primary button-small" data-action="expression-open" data-expression-id="${escapeHTML(expression.id)}">فتح</button>
-        <button type="button" class="button button-secondary button-small" data-action="expression-edit" data-expression-id="${escapeHTML(expression.id)}">تعديل</button>
-        <button type="button" class="button button-secondary button-small" data-action="expression-duplicate" data-expression-id="${escapeHTML(expression.id)}">نسخ</button>
-        <button type="button" class="button button-danger button-small" data-action="expression-delete" data-expression-id="${escapeHTML(expression.id)}">حذف</button>
-      </div>
-    </article>`;
+    const memory = expression.memory;
+    const nextStatus = ({ new: "learning", learning: "mastered", mastered: "new" })[memory?.status || "new"];
+    return "<article class=\"mila-expression-card\">" +
+      "<div class=\"mila-expression-card-heading\"><div><p class=\"mila-expression-eyebrow\">تعبير محفوظ</p><h2>" + escapeHTML(title) + "</h2></div><span class=\"mila-expression-progress-count\">" + progress.completed + "/" + progress.total + "</span></div>" +
+      "<div class=\"mila-expression-memory-meta\"><span class=\"mila-expression-status is-" + escapeHTML(memory?.status || "new") + "\">" + reviewStatusLabel(memory?.status) + "</span><span>" + escapeHTML(reviewDueLabel(memory, now)) + "</span></div>" +
+      "<div class=\"mila-expression-progress\"><progress max=\"100\" value=\"" + progress.percent + "\" aria-label=\"تقدم الحفظ: " + progress.percent + "%\"></progress><span>" + progress.percent + "% محفوظ</span></div>" +
+      "<div class=\"mila-expression-card-actions\">" +
+      "<button type=\"button\" class=\"button button-primary button-small\" data-action=\"expression-open\" data-expression-id=\"" + escapeHTML(expression.id) + "\">فتح</button>" +
+      "<button type=\"button\" class=\"button button-secondary button-small\" data-action=\"expression-status-toggle\" data-expression-id=\"" + escapeHTML(expression.id) + "\" data-status=\"" + nextStatus + "\">تغيير الحالة</button>" +
+      "<button type=\"button\" class=\"button button-secondary button-small\" data-action=\"expression-review-single\" data-expression-id=\"" + escapeHTML(expression.id) + "\">راجع الآن</button>" +
+      "<button type=\"button\" class=\"button button-secondary button-small\" data-action=\"expression-edit\" data-expression-id=\"" + escapeHTML(expression.id) + "\">تعديل</button>" +
+      "<button type=\"button\" class=\"button button-secondary button-small\" data-action=\"expression-duplicate\" data-expression-id=\"" + escapeHTML(expression.id) + "\">نسخ</button>" +
+      "<button type=\"button\" class=\"button button-danger button-small\" data-action=\"expression-delete\" data-expression-id=\"" + escapeHTML(expression.id) + "\">حذف</button></div></article>";
   }).join("");
-  const deleted = state.deleted.map(item => `<div class="mila-expression-deleted-row"><div><strong>${escapeHTML(item.expression.title || "تعبير بلا عنوان")}</strong><small>حُذف ${escapeHTML(item.deletedAt)}</small></div><button type="button" class="button button-secondary button-small" data-action="expression-restore" data-expression-id="${escapeHTML(item.id)}">استعادة</button></div>`).join("");
-  return `<section class="mila-expression-library" dir="rtl">
-    <header class="mila-expression-page-head"><div><p class="mila-expression-eyebrow">مكتبة محلية منفصلة</p><h1>مكتبة التعابير</h1><p>أنشئ نصوصك، رتّب فقراتها، وتدرّب على كتابتها من الذاكرة.</p><span class="mila-expression-scope">${escapeHTML(state.scopeLabel)}</span></div>
-      <div class="mila-expression-toolbar"><button type="button" class="button button-primary" data-action="expression-new">تعبير جديد</button><button type="button" class="button button-secondary" data-action="expression-export-backup">تصدير نسخة</button><button type="button" class="button button-secondary" data-action="expression-import-backup">استيراد نسخة</button></div>
-    </header>
-    <input type="file" accept=".json,application/json" data-expression-input="backup-file" aria-label="اختيار نسخة احتياطية" hidden>
-    ${renderOperationMessage(state)}
-    ${state.expressions.length ? `<div class="mila-expression-cards">${cards}</div>` : `<div class="mila-expression-empty"><div class="mila-expression-empty-mark" aria-hidden="true">מ</div><h2>ابدأ بأول تعبير</h2><p>ألصق النص كاملًا، راجع تقسيم الفقرات، ثم احفظه في مكتبتك المحلية.</p><button type="button" class="button button-primary" data-action="expression-new">إنشاء تعبير</button></div>`}
-    <details class="mila-expression-deleted"><summary>التعابير المحذوفة (${state.deleted.length})</summary>${state.deleted.length ? deleted : '<p>لا توجد تعابير محذوفة قابلة للاستعادة.</p>'}</details>
-  </section>`;
+  const deleted = state.deleted.map(item => "<div class=\"mila-expression-deleted-row\"><div><strong>" + escapeHTML(item.expression.title || "تعبير بلا عنوان") + "</strong><small>حُذف " + escapeHTML(item.deletedAt) + "</small></div><button type=\"button\" class=\"button button-secondary button-small\" data-action=\"expression-restore\" data-expression-id=\"" + escapeHTML(item.id) + "\">استعادة</button></div>").join("");
+  const filters = [["all","الكل"],["due","مستحق للمراجعة"],["new","جديد"],["learning","قيد التثبيت"],["mastered","متقن"]].map(([value,label]) =>
+    "<button type=\"button\" class=\"button button-small " + (filter === value ? "button-primary" : "button-secondary") + "\" data-action=\"expression-filter\" data-filter=\"" + value + "\" aria-pressed=\"" + (filter === value) + "\">" + label + "</button>"
+  ).join("");
+  return "<section class=\"mila-expression-library\" dir=\"rtl\">" +
+    "<header class=\"mila-expression-page-head\"><div><p class=\"mila-expression-eyebrow\">مكتبة محلية منفصلة</p><h1>مكتبة التعابير</h1><p>احفظ التعابير وراجعها على فترات لتثبيتها في الذاكرة طويلة المدى.</p><span class=\"mila-expression-scope\">" + escapeHTML(state.scopeLabel) + "</span></div>" +
+    "<div class=\"mila-expression-toolbar\"><button type=\"button\" class=\"button button-primary\" data-action=\"expression-new\">تعبير جديد</button><button type=\"button\" class=\"button button-primary\" data-action=\"expression-quick-session\">جلسة سريعة · 5 تعابير</button><button type=\"button\" class=\"button button-secondary\" data-action=\"expression-review-start\" data-mode=\"flashcard\" data-due-only=\"true\">مراجعة المستحق · " + due + "</button><button type=\"button\" class=\"button button-secondary\" data-action=\"expression-export-backup\">تصدير نسخة</button><button type=\"button\" class=\"button button-secondary\" data-action=\"expression-import-backup\">استيراد نسخة</button></div></header>" +
+    "<div class=\"mila-expression-review-summary\" aria-label=\"ملخص حالات التعابير\"><span><strong>" + state.expressions.length + "</strong> إجمالي التعابير</span><span><strong>" + due + "</strong> مستحق للمراجعة</span><span><strong>" + statusCounts.new + "</strong> جديد</span><span><strong>" + statusCounts.learning + "</strong> قيد التثبيت</span><span><strong>" + statusCounts.mastered + "</strong> متقن</span></div>" +
+    "<nav class=\"mila-expression-filters\" aria-label=\"تصفية التعابير\">" + filters + "</nav>" +
+    "<input type=\"file\" accept=\".json,application/json\" data-expression-input=\"backup-file\" aria-label=\"اختيار نسخة احتياطية\" hidden>" +
+    renderOperationMessage(state) +
+    (visible.length ? "<div class=\"mila-expression-cards\">" + cards + "</div>" :
+      "<div class=\"mila-expression-empty\"><div class=\"mila-expression-empty-mark\" aria-hidden=\"true\">מ</div><h2>" + (state.expressions.length ? "لا توجد تعابير في هذا الفلتر" : "ابدأ بأول تعبير") + "</h2><p>" + (state.expressions.length ? "جرّب حالة أخرى أو راجع موعد المراجعة القادم." : "ألصق النص كاملًا، راجع تقسيم الفقرات، ثم احفظه في مكتبتك المحلية.") + "</p><button type=\"button\" class=\"button button-primary\" data-action=\"" + (state.expressions.length ? "expression-filter" : "expression-new") + "\"" + (state.expressions.length ? " data-filter=\"all\"" : "") + ">" + (state.expressions.length ? "عرض الكل" : "إنشاء تعبير") + "</button></div>") +
+    "<details class=\"mila-expression-deleted\"><summary>التعابير المحذوفة (" + state.deleted.length + ")</summary>" + (state.deleted.length ? deleted : "<p>لا توجد تعابير محذوفة قابلة للاستعادة.</p>") + "</details></section>";
 }
 
 function renderEditorMarkup(state) {
@@ -142,17 +173,75 @@ function renderEditorMarkup(state) {
 
 function renderDetailsMarkup(state) {
   const expression = state.currentExpression;
-  const paragraphs = expression.paragraphOrder.map((id, index) => `<article class="mila-expression-detail-paragraph"><h3>${escapeHTML(paragraphLabel(expression.paragraphOrder, index))}</h3><p dir="auto">${escapeHTML(expression.paragraphsById[id].sourceText)}</p></article>`).join("");
+  const paragraphs = expression.paragraphOrder.map((id, index) => {
+    const paragraph = expression.paragraphsById[id];
+    return "<article class=\"mila-expression-detail-paragraph\"><div class=\"mila-expression-detail-paragraph-head\"><h3>" +
+      escapeHTML(paragraphLabel(expression.paragraphOrder, index)) +
+      "</h3><button type=\"button\" class=\"button button-quiet button-small\" data-action=\"expression-speak\" data-paragraph-id=\"" + escapeHTML(id) + "\" data-rate=\"1\">استماع</button><button type=\"button\" class=\"button button-quiet button-small\" data-action=\"expression-speak\" data-paragraph-id=\"" + escapeHTML(id) + "\" data-rate=\"0.75\">بطيء</button></div><p dir=\"auto\">" + escapeHTML(paragraph.sourceText) + "</p></article>";
+  }).join("");
   const progress = progressOf(expression);
-  return `<section class="mila-expression-library" dir="rtl"><header class="mila-expression-page-head"><div><p class="mila-expression-eyebrow">${progress.completed}/${progress.total} فقرات محفوظة</p><h1>${escapeHTML(expression.title || "تعبير بلا عنوان")}</h1><p>اختر طريقة الحفظ أو عدّل النص قبل بدء محاولة جديدة.</p></div><div class="mila-expression-toolbar"><button type="button" class="button button-primary" data-action="expression-begin-memorize">ابدأ الحفظ</button><button type="button" class="button button-secondary" data-action="expression-edit" data-expression-id="${escapeHTML(expression.id)}">تعديل</button><button type="button" class="button button-quiet" data-action="expression-back-to-library">المكتبة</button></div></header><div class="mila-expression-details">${paragraphs}</div></section>`;
+  const related = state.memoryModule?.findRelatedExpressions(expression, state.expressions, 3) || [];
+  const relatedMarkup = related.length
+    ? "<div class=\"mila-expression-related\"><h3>تعابير مرتبطة</h3>" + related.map(item =>
+      "<button type=\"button\" class=\"button button-secondary button-small\" data-action=\"expression-open\" data-expression-id=\"" + escapeHTML(item.id) + "\">" + escapeHTML(item.title || "تعبير بلا عنوان") + " <small>(" + item.relatedScore + ")</small></button>"
+    ).join("") + "</div>"
+    : "<p class=\"mila-expression-muted\">ستظهر التعابير المتشابهة هنا عندما تحتوي المكتبة على نصوص ذات مفردات مشتركة.</p>";
+  const memory = expression.memory;
+  return "<section class=\"mila-expression-library\" dir=\"rtl\"><header class=\"mila-expression-page-head\"><div><p class=\"mila-expression-eyebrow\">" + progress.completed + "/" + progress.total + " فقرات محفوظة · " + reviewStatusLabel(memory.status) + "</p><h1>" + escapeHTML(expression.title || "تعبير بلا عنوان") + "</h1><p>" + escapeHTML(reviewDueLabel(memory)) + "</p></div><div class=\"mila-expression-toolbar\"><button type=\"button\" class=\"button button-primary\" data-action=\"expression-begin-memorize\">ابدأ الحفظ</button><button type=\"button\" class=\"button button-secondary\" data-action=\"expression-review-start\" data-mode=\"flashcard\" data-expression-id=\"" + escapeHTML(expression.id) + "\" data-due-only=\"false\">بطاقة سريعة</button><button type=\"button\" class=\"button button-secondary\" data-action=\"expression-edit\" data-expression-id=\"" + escapeHTML(expression.id) + "\">تعديل</button><button type=\"button\" class=\"button button-quiet\" data-action=\"expression-back-to-library\">المكتبة</button></div></header>" +
+    "<section class=\"mila-expression-memory-panel\"><div><p class=\"mila-expression-eyebrow\">تقوية الذاكرة</p><h2>تلميحك الشخصي</h2><p>اكتب معنى أو موقفًا يذكّرك بموعد استخدام هذا التعبير.</p></div><textarea class=\"control\" rows=\"2\" maxlength=\"500\" data-expression-input=\"personal-hint\" placeholder=\"مثال: أستخدمه عند عرض رأي مخالف بأدب\">" + escapeHTML(state.memoryHintDraft ?? memory.personalHint ?? "") + "</textarea><div class=\"mila-expression-memory-actions\"><button type=\"button\" class=\"button button-secondary button-small\" data-action=\"expression-memory-hint-save\">حفظ التلميح</button><span class=\"mila-expression-status is-" + escapeHTML(memory.status) + "\">" + reviewStatusLabel(memory.status) + "</span></div></section>" +
+    "<div class=\"mila-expression-details\">" + paragraphs + "</div>" + relatedMarkup + "</section>";
 }
 
 function renderModeMarkup(state) {
   const expression = state.currentExpression;
-  return `<section class="mila-expression-library" dir="rtl"><header class="mila-expression-page-head"><div><p class="mila-expression-eyebrow">اختر طريقة واحدة</p><h1>كيف تريد الحفظ؟</h1><p>${escapeHTML(expression.title || "تعبير بلا عنوان")}</p></div><button type="button" class="button button-quiet" data-action="expression-back-to-details">رجوع</button></header><div class="mila-expression-mode-grid">
-    <button type="button" class="mila-expression-mode-card" data-action="expression-mode-paragraph"><span aria-hidden="true">١</span><strong>فقرة واحدة في كل مرة</strong><small>تنقّل بين الفقرات واكتب كل فقرة من ذاكرتك.</small></button>
-    <button type="button" class="mila-expression-mode-card" data-action="expression-mode-whole"><span aria-hidden="true">∞</span><strong>التعبير كاملًا</strong><small>اكتب التعبير كله في مساحة كتابة واحدة وبالترتيب.</small></button>
-  </div></section>`;
+  return "<section class=\"mila-expression-library\" dir=\"rtl\"><header class=\"mila-expression-page-head\"><div><p class=\"mila-expression-eyebrow\">اختر طريقة واحدة</p><h1>كيف تريد الحفظ؟</h1><p>" + escapeHTML(expression.title || "تعبير بلا عنوان") + "</p></div><button type=\"button\" class=\"button button-quiet\" data-action=\"expression-back-to-details\">رجوع</button></header>" +
+    "<div class=\"mila-expression-mode-grid\">" +
+    "<button type=\"button\" class=\"mila-expression-mode-card\" data-action=\"expression-mode-paragraph\"><span aria-hidden=\"true\">١</span><strong>فقرة واحدة في كل مرة</strong><small>تنقّل بين الفقرات واكتب كل فقرة من ذاكرتك.</small></button>" +
+    "<button type=\"button\" class=\"mila-expression-mode-card\" data-action=\"expression-mode-whole\"><span aria-hidden=\"true\">∞</span><strong>التعبير كاملًا</strong><small>اكتب التعبير كله في مساحة كتابة واحدة وبالترتيب.</small></button>" +
+    "<button type=\"button\" class=\"mila-expression-mode-card\" data-action=\"expression-review-start\" data-mode=\"flashcard\" data-expression-id=\"" + escapeHTML(expression.id) + "\" data-due-only=\"false\"><span aria-hidden=\"true\">↻</span><strong>بطاقات التقليب</strong><small>اكشف الإجابة ثم قيّم سهولة استرجاعها.</small></button>" +
+    "<button type=\"button\" class=\"mila-expression-mode-card\" data-action=\"expression-review-start\" data-mode=\"cloze\" data-expression-id=\"" + escapeHTML(expression.id) + "\" data-due-only=\"false\"><span aria-hidden=\"true\">…</span><strong>إكمال الناقص</strong><small>استرجع الكلمات المخفية تدريجيًا.</small></button>" +
+    "<button type=\"button\" class=\"mila-expression-mode-card\" data-action=\"expression-review-start\" data-mode=\"challenge\" data-expression-id=\"" + escapeHTML(expression.id) + "\" data-due-only=\"false\"><span aria-hidden=\"true\">60</span><strong>تحدّي 60 ثانية</strong><small>اختر التعبير المناسب للموقف من بين الخيارات.</small></button>" +
+    "</div></section>";
+}
+
+function renderMemorySessionMarkup(state) {
+  const session = state.memorySession;
+  if (!session) return "<section class=\"mila-expression-library\" dir=\"rtl\"><p>لا توجد جلسة مراجعة نشطة.</p><button type=\"button\" class=\"button button-secondary\" data-action=\"expression-memory-exit\">العودة للمكتبة</button></section>";
+  const current = session.queue[session.index];
+  const done = !current || session.remainingSeconds === 0;
+  const progress = session.queue.length ? Math.min(session.index + (done ? 0 : 1), session.queue.length) : 0;
+  const head = "<header class=\"mila-expression-page-head\"><div><p class=\"mila-expression-eyebrow\">مراجعة متباعدة · " + progress + "/" + session.queue.length + "</p><h1>" + (session.mode === "challenge" ? "تحدّي المواقف" : session.mode === "cloze" ? "إكمال الناقص" : "بطاقات التقليب") + "</h1><p>" + (session.mode === "challenge" ? "الوقت المتبقي: " + session.remainingSeconds + " ثانية · النقاط: " + session.score : "استرجع الإجابة قبل كشفها، ثم قيّم صعوبتها.") + "</p></div><button type=\"button\" class=\"button button-quiet\" data-action=\"expression-memory-exit\">إنهاء المراجعة</button></header>";
+  if (done) {
+    return "<section class=\"mila-expression-library mila-expression-memory-session\" dir=\"rtl\">" + head +
+      "<div class=\"mila-expression-empty\"><div class=\"mila-expression-empty-mark\" aria-hidden=\"true\">✓</div><h2>" + (session.remainingSeconds === 0 ? "انتهى الوقت!" : "أحسنت، انتهت الجلسة") + "</h2><p>أكملت " + session.index + " من " + session.queue.length + " تعابير. تم حفظ تقييماتك وجدولة المراجعات القادمة.</p><button type=\"button\" class=\"button button-primary\" data-action=\"expression-memory-exit\">العودة للمكتبة</button></div></section>";
+  }
+  const text = current.paragraphOrder.map(id => current.paragraphsById[id].sourceText).join("\n");
+  let body = "";
+  if (session.mode === "flashcard") {
+    body = "<div class=\"mila-expression-flashcard\"><p class=\"mila-expression-eyebrow\">تذكّر النص ثم اقلب البطاقة</p><h2>" + escapeHTML(current.title || "تعبير بلا عنوان") + "</h2>" +
+      (session.revealed ? "<p class=\"mila-expression-memory-answer\" dir=\"auto\">" + escapeHTML(text) + "</p>" : "<p class=\"mila-expression-card-hidden\">حاول استرجاع التعبير كاملًا من ذاكرتك قبل الكشف.</p>") +
+      (!session.revealed ? "<button type=\"button\" class=\"button button-primary\" data-action=\"expression-memory-reveal\">اقلب البطاقة واكشف الإجابة</button>" : "") + "</div>";
+  } else if (session.mode === "cloze") {
+    const cloze = session.cloze;
+    const inputs = cloze.answers.map((_answer, index) => "<label class=\"mila-expression-cloze-field\">الكلمة " + (index + 1) + "<input class=\"control\" type=\"text\" autocomplete=\"off\" data-expression-input=\"cloze-answer\" data-index=\"" + index + "\" value=\"" + escapeHTML(session.clozeInputs?.[index] || "") + "\" " + (session.revealed || session.clozeCorrect ? "disabled" : "") + "></label>").join("");
+    const checkMessage = session.clozeChecked
+      ? (session.clozeCorrect ? "<p class=\"mila-expression-challenge-result\" role=\"status\">إجابات صحيحة، أحسنت!</p>" : "<p class=\"mila-expression-challenge-result\" role=\"status\">بعض الكلمات تحتاج إلى مراجعة. يمكنك تقييم الاسترجاع أو كشف الحل.</p>")
+      : "<p class=\"mila-expression-muted\">اكتب الكلمات الناقصة ثم اضغط تحقق.</p>";
+    body = "<div class=\"mila-expression-flashcard\"><p class=\"mila-expression-eyebrow\">أكمل الكلمات المخفية</p><h2>" + escapeHTML(current.title || "تعبير بلا عنوان") + "</h2><p class=\"mila-expression-cloze-prompt\" dir=\"auto\">" + escapeHTML(cloze.prompt) + "</p>" +
+      (session.revealed ? "<div class=\"mila-expression-cloze-answer\"><strong>الكلمات المخفية:</strong> " + escapeHTML(cloze.answers.join(" · ")) + "</div>" : "<div class=\"mila-expression-cloze-fields\">" + inputs + "</div>") +
+      checkMessage + (!session.clozeChecked && !session.revealed ? "<button type=\"button\" class=\"button button-primary\" data-action=\"expression-memory-cloze-check\">تحقق من إجاباتي</button>" : "") +
+      (!session.revealed ? "<button type=\"button\" class=\"button button-quiet\" data-action=\"expression-memory-reveal\">كشف الحل</button>" : "") + "</div>";
+  } else {
+    const challenge = session.challenge;
+    body = challenge ? "<div class=\"mila-expression-flashcard\"><p class=\"mila-expression-eyebrow\">أي تعبير يناسب هذا الموقف؟</p><h2>" + escapeHTML(challenge.prompt) + "</h2><div class=\"mila-expression-challenge-choices\">" +
+      challenge.choices.map(choice => "<button type=\"button\" class=\"button button-secondary\" data-action=\"expression-memory-choice\" data-expression-id=\"" + escapeHTML(choice.id) + "\" " + (session.selectedChoice ? "disabled" : "") + ">" + escapeHTML(choice.title) + "</button>").join("") +
+      "</div>" + (session.selectedChoice ? "<p class=\"mila-expression-challenge-result\" role=\"status\">" + (session.selectedChoice === challenge.answerId ? "إجابة صحيحة!" : "الإجابة الصحيحة: " + escapeHTML(challenge.choices.find(choice => choice.id === challenge.answerId)?.title || "راجع التعبير الصحيح")) + "</p>" : "") + "</div>"
+      : "<div class=\"mila-expression-empty\"><h2>لا توجد مواقف جاهزة بعد</h2><p>أضف تلميحًا شخصيًا إلى تعبيرين على الأقل ليعمل تحدّي اختيار التعبير المناسب للموقف.</p><button type=\"button\" class=\"button button-secondary\" data-action=\"expression-memory-exit\">العودة للمكتبة</button></div>";
+  }
+  const ratings = session.revealed || session.selectedChoice || session.clozeChecked
+    ? "<div class=\"mila-expression-rating-panel\"><p>كيف كان استرجاعك؟</p><button type=\"button\" class=\"button button-secondary\" data-action=\"expression-memory-rating\" data-rating=\"hard\">صعب</button><button type=\"button\" class=\"button button-secondary\" data-action=\"expression-memory-rating\" data-rating=\"good\">جيد</button><button type=\"button\" class=\"button button-primary\" data-action=\"expression-memory-rating\" data-rating=\"easy\">سهل</button></div>"
+    : "";
+  return "<section class=\"mila-expression-library mila-expression-memory-session\" dir=\"rtl\">" + head + body + ratings + "</section>";
 }
 
 function hintControlState(expression, paragraphId, answerTokens, hintState, engine) {
@@ -226,6 +315,11 @@ function createExpressionUI(options = {}) {
     pendingProgressIds: new Set(),
     progressSaving: false,
     progressError: "",
+    filter: "all",
+    memoryModule: null,
+    memorySession: null,
+    memoryHintDraft: "",
+    memoryTimer: null,
     container: null
   };
   let dependenciesPromise;
@@ -239,11 +333,13 @@ function createExpressionUI(options = {}) {
       import("./expression-model.mjs"),
       import("./expression-parser.mjs"),
       import("./expression-engine.mjs"),
+      import("./expression-memory.mjs?v=1"),
       sessionModulePromise
-      ]).then(([model, parser, engine, sessionModule]) => {
+      ]).then(([model, parser, engine, memory, sessionModule]) => {
         engineModule = engine;
+        state.memoryModule = memory;
         const session = globalThis.MilaExpressionSession || sessionModule.default || sessionModule;
-        return { model, parser, engine, session };
+        return { model, parser, engine, memory, session };
       });
     }
     return dependenciesPromise;
@@ -255,6 +351,7 @@ function createExpressionUI(options = {}) {
     if (state.screen === "details" && state.currentExpression) return renderDetailsMarkup(state);
     if (state.screen === "modes" && state.currentExpression) return renderModeMarkup(state);
     if (state.screen === "session" && state.currentExpression && state.session) return renderSessionMarkup(state, engineModule);
+    if (state.screen === "memory-session") return renderMemorySessionMarkup(state);
     return renderLibraryMarkup(state);
   }
 
@@ -285,6 +382,13 @@ function createExpressionUI(options = {}) {
     if (!state.identityReady || !state.library) return { ok: false, error: { code: "identity-pending" } };
     const generation = state.identityGeneration;
     const library = state.library;
+    try { await dependencies(); }
+    catch {
+      state.error = "تعذر تحميل محرك مراجعة التعابير.";
+      state.loading = false;
+      emit();
+      return { ok: false, error: { code: "memory-module-unavailable" } };
+    }
     state.loading = true;
     state.error = null;
     emit();
@@ -332,6 +436,7 @@ function createExpressionUI(options = {}) {
     state.currentExpression = result.expression;
     state.currentExpressionRevision = result.revision;
     state.revision = result.revision;
+    state.memoryHintDraft = result.expression.memory?.personalHint || "";
     return { ok: true, expression: result.expression };
   }
 
@@ -665,6 +770,191 @@ function createExpressionUI(options = {}) {
     return result;
   }
 
+  function clearMemoryTimer() {
+    if (state.memoryTimer) {
+      clearInterval(state.memoryTimer);
+      state.memoryTimer = null;
+    }
+  }
+
+  function memoryExpressionText(expression) {
+    return expression.paragraphOrder.map(id => expression.paragraphsById[id].sourceText).join("\n");
+  }
+
+  function challengeFor(expression, now) {
+    return state.memoryModule?.selectChallenge(state.expressions, { now, targetId: expression.id }) || null;
+  }
+
+  async function startMemorySession(mode, sessionOptions = {}) {
+    const { model, memory } = await dependencies();
+    if (!["flashcard", "cloze", "challenge"].includes(mode)) return { ok: false, error: { code: "invalid-review-mode" } };
+    const now = nowValue(model);
+    let queue = [];
+    if (sessionOptions.expressionId) {
+      let selected = state.expressions.find(item => item.id === sessionOptions.expressionId);
+      if (!selected && state.currentExpression?.id === sessionOptions.expressionId) selected = state.currentExpression;
+      if (!selected) {
+        const loaded = await loadExpression(sessionOptions.expressionId);
+        if (!loaded.ok) return loaded;
+        selected = loaded.expression;
+      }
+      queue = [selected];
+    } else if (mode === "challenge") {
+      const hinted = state.expressions.filter(item => String(item.memory?.personalHint || "").trim());
+      queue = memory.buildReviewQueue(hinted, { now, limit: sessionOptions.quick ? 5 : 5, dueOnly: false });
+    } else {
+      queue = memory.buildReviewQueue(state.expressions, {
+        now,
+        limit: sessionOptions.quick ? 5 : 20,
+        dueOnly: sessionOptions.dueOnly === true
+      });
+    }
+    if (!queue.length) {
+      state.message = mode === "challenge" ? "أضف تلميحًا شخصيًا إلى تعبير واحد على الأقل، مع وجود تعبيرين على الأقل في المكتبة لبدء تحدّي المواقف." : sessionOptions.dueOnly ? "لا توجد تعابير مستحقة للمراجعة الآن." : "أضف تعبيرًا واحدًا على الأقل لبدء المراجعة.";
+      state.messageKind = "error";
+      state.screen = "library";
+      emit();
+      return { ok: false, error: { code: "empty-review-queue" } };
+    }
+    if (mode === "challenge" && state.expressions.length < 2) {
+      state.message = "يحتاج تحدّي المواقف إلى تعبيرين على الأقل، مع تلميح شخصي لتعبير واحد على الأقل.";
+      state.messageKind = "error";
+      emit();
+      return { ok: false, error: { code: "insufficient-challenge-data" } };
+    }
+    clearMemoryTimer();
+    const first = queue[0];
+    const challenge = mode === "challenge" ? challengeFor(first, now) : null;
+    if (mode === "challenge" && !challenge) {
+      state.message = "أضف تلميحًا شخصيًا إلى تعبير واحد على الأقل، مع وجود تعبيرين على الأقل في المكتبة.";
+      state.messageKind = "error";
+      emit();
+      return { ok: false, error: { code: "missing-challenge-hints" } };
+    }
+    state.memorySession = {
+      mode,
+      queue,
+      index: 0,
+      revealed: false,
+      selectedChoice: null,
+      challenge,
+      cloze: mode === "cloze" ? memory.createCloze(memoryExpressionText(first), 3) : null,
+      clozeInputs: [],
+      clozeChecked: false,
+      clozeCorrect: false,
+      score: 0,
+      remainingSeconds: mode === "challenge" ? 60 : null,
+      startedAt: now
+    };
+    state.screen = "memory-session";
+    if (mode === "challenge") {
+      const deadline = Date.now() + 60000;
+      state.memoryTimer = setInterval(() => {
+        if (!state.memorySession || state.screen !== "memory-session") return clearMemoryTimer();
+        state.memorySession.remainingSeconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+        if (state.memorySession.remainingSeconds === 0) clearMemoryTimer();
+        emit();
+      }, 1000);
+      state.memoryTimer?.unref?.();
+    }
+    emit();
+    return { ok: true, count: queue.length, mode };
+  }
+
+  async function rateCurrentMemory(rating) {
+    const session = state.memorySession;
+    const current = session?.queue?.[session.index];
+    if (!current) return { ok: false, error: { code: "no-current-review" } };
+    const result = await state.library.updateMemory(current.id, { rating }, { expectedRevision: state.revision });
+    if (!result.ok) {
+      state.message = errorMessage(result, "تعذر حفظ تقييم المراجعة.");
+      state.messageKind = "error";
+      emit();
+      return result;
+    }
+    state.revision = result.revision;
+    state.expressions = state.expressions.map(item => item.id === result.expression.id ? result.expression : item);
+    if (state.currentExpression?.id === result.expression.id) {
+      state.currentExpression = result.expression;
+      state.currentExpressionRevision = result.revision;
+    }
+    session.queue[session.index] = result.expression;
+    session.index += 1;
+    session.revealed = false;
+    session.selectedChoice = null;
+    if (session.index < session.queue.length && session.mode === "challenge") {
+      session.challenge = challengeFor(session.queue[session.index], nowValue(await dependencies().then(value => value.model)));
+    }
+    if (session.index < session.queue.length && session.mode === "cloze") {
+      session.cloze = state.memoryModule.createCloze(memoryExpressionText(session.queue[session.index]), 3);
+      session.clozeInputs = [];
+      session.clozeChecked = false;
+      session.clozeCorrect = false;
+    }
+    if (session.index >= session.queue.length) clearMemoryTimer();
+    emit();
+    return { ok: true, revision: result.revision, nextIndex: session.index };
+  }
+
+  async function saveMemoryHint() {
+    if (!state.currentExpression) return { ok: false, error: { code: "not-found" } };
+    const result = await state.library.updateMemory(
+      state.currentExpression.id,
+      { personalHint: state.memoryHintDraft || "" },
+      { expectedRevision: state.revision }
+    );
+    if (!result.ok) {
+      state.message = errorMessage(result, "تعذر حفظ التلميح الشخصي.");
+      state.messageKind = "error";
+      emit();
+      return result;
+    }
+    state.currentExpression = result.expression;
+    state.currentExpressionRevision = result.revision;
+    state.revision = result.revision;
+    state.expressions = state.expressions.map(item => item.id === result.expression.id ? result.expression : item);
+    state.message = "تم حفظ التلميح الشخصي.";
+    state.messageKind = "success";
+    emit();
+    return result;
+  }
+
+  async function setExpressionStatus(expressionId, status) {
+    const result = await state.library.updateMemory(expressionId, { status }, { expectedRevision: state.revision });
+    if (!result.ok) {
+      state.message = errorMessage(result, "تعذر تغيير حالة التعبير.");
+      state.messageKind = "error";
+      emit();
+      return result;
+    }
+    state.revision = result.revision;
+    state.expressions = state.expressions.map(item => item.id === result.expression.id ? result.expression : item);
+    if (state.currentExpression?.id === result.expression.id) {
+      state.currentExpression = result.expression;
+      state.currentExpressionRevision = result.revision;
+    }
+    emit();
+    return result;
+  }
+
+  function speakParagraph(paragraphId, rate = 1) {
+    const paragraph = state.currentExpression?.paragraphsById?.[paragraphId];
+    const speech = globalThis.speechSynthesis;
+    const Utterance = globalThis.SpeechSynthesisUtterance;
+    if (!paragraph || !speech || typeof Utterance !== "function") {
+      state.message = "النطق الصوتي غير متاح في هذا المتصفح.";
+      state.messageKind = "error";
+      emit();
+      return { ok: false, error: { code: "speech-unavailable" } };
+    }
+    speech.cancel();
+    const utterance = new Utterance(paragraph.sourceText);
+    utterance.lang = "he-IL";
+    utterance.rate = Math.max(0.5, Math.min(1.25, Number(rate) || 1));
+    speech.speak(utterance);
+    return { ok: true };
+  }
+
   const api = {
     initialize,
     renderTo(container) {
@@ -675,6 +965,10 @@ function createExpressionUI(options = {}) {
       return state.container.innerHTML;
     },
     async setLibrary(library, scopeLabel = "محفوظ محليًا") {
+      clearMemoryTimer();
+      state.memorySession = null;
+      state.memoryHintDraft = "";
+      state.filter = "all";
       state.identityGeneration += 1;
       state.library = library;
       state.identityReady = Boolean(library);
@@ -697,6 +991,8 @@ function createExpressionUI(options = {}) {
       return library ? initialize() : { ok: false, error: { code: "identity-pending" } };
     },
     setIdentityPending() {
+      clearMemoryTimer();
+      state.memorySession = null;
       state.identityGeneration += 1;
       state.library = null;
       state.identityReady = false;
@@ -715,6 +1011,8 @@ function createExpressionUI(options = {}) {
       emit();
     },
     setIdentityError(message) {
+      clearMemoryTimer();
+      state.memorySession = null;
       state.identityGeneration += 1;
       state.library = null;
       state.identityReady = false;
@@ -744,7 +1042,9 @@ function createExpressionUI(options = {}) {
         revision: state.revision,
         draft: state.draft ? { mode: state.draft.mode, title: state.draft.title, pastedText: state.draft.pastedText, paragraphs: state.draft.paragraphs.map(item => ({ id: item.id, sourceText: item.sourceText })), errors: [...state.draft.errors] } : null,
         expressionId: state.currentExpression?.id ?? null,
-        session: state.session?.getSnapshot() ?? null
+        session: state.session?.getSnapshot() ?? null,
+        filter: state.filter,
+        memorySession: state.memorySession ? { mode: state.memorySession.mode, index: state.memorySession.index, count: state.memorySession.queue.length, remainingSeconds: state.memorySession.remainingSeconds } : null
       };
     },
     async handleAction(action, target = { dataset: {} }) {
@@ -753,6 +1053,51 @@ function createExpressionUI(options = {}) {
       state.messageKind = "success";
       state.messageAction = "";
       switch (action) {
+        case "expression-filter":
+          if (!["all", "due", "new", "learning", "mastered"].includes(data.filter)) return { ok: false, error: { code: "invalid-filter" } };
+          state.filter = data.filter;
+          emit();
+          return { ok: true, filter: state.filter };
+        case "expression-status-toggle": return setExpressionStatus(data.expressionId, data.status);
+        case "expression-review-single": return startMemorySession("flashcard", { expressionId: data.expressionId });
+        case "expression-review-start": return startMemorySession(data.mode || "flashcard", { expressionId: data.expressionId, dueOnly: data.dueOnly === "true" });
+        case "expression-quick-session": return startMemorySession("flashcard", { quick: true, dueOnly: false });
+        case "expression-memory-reveal":
+          if (!state.memorySession) return { ok: false, error: { code: "no-current-review" } };
+          state.memorySession.revealed = true;
+          state.memorySession.clozeChecked = state.memorySession.mode === "cloze" || state.memorySession.clozeChecked;
+          emit();
+          return { ok: true };
+        case "expression-memory-cloze-check": {
+          const session = state.memorySession;
+          if (!session || session.mode !== "cloze") return { ok: false, error: { code: "no-cloze-review" } };
+          session.clozeCorrect = session.cloze.answers.every((answer, index) =>
+            state.memoryModule.normalizeRecallAnswer(session.clozeInputs[index]) === state.memoryModule.normalizeRecallAnswer(answer));
+          session.clozeChecked = true;
+          emit();
+          return { ok: true, correct: session.clozeCorrect };
+        }
+        case "expression-memory-choice": {
+          const session = state.memorySession;
+          const choiceId = data.expressionId;
+          if (!session || session.mode !== "challenge" || session.selectedChoice || !session.challenge?.choices.some(item => item.id === choiceId)) {
+            return { ok: false, error: { code: "invalid-challenge-choice" } };
+          }
+          session.selectedChoice = choiceId;
+          if (choiceId === session.challenge.answerId) session.score += 1;
+          emit();
+          return { ok: true, correct: choiceId === session.challenge.answerId };
+        }
+        case "expression-memory-rating": return rateCurrentMemory(data.rating);
+        case "expression-memory-hint-save": return saveMemoryHint();
+        case "expression-speak": return speakParagraph(data.paragraphId, data.rate);
+        case "expression-memory-exit":
+          clearMemoryTimer();
+          state.memorySession = null;
+          state.screen = "library";
+          await loadLists();
+          emit();
+          return { ok: true };
         case "expression-new": return openEditor();
         case "expression-parse-paste": return parsePaste();
         case "expression-add-paragraph": {
@@ -856,6 +1201,15 @@ function createExpressionUI(options = {}) {
       const type = target?.dataset?.expressionInput;
       if (type === "pasted-text" && state.draft) { state.draft.pastedText = target.value; state.draft.pasteDirty = true; }
       else if (type === "title" && state.draft) state.draft.title = target.value;
+      else if (type === "personal-hint") state.memoryHintDraft = target.value;
+      else if (type === "cloze-answer" && state.memorySession?.mode === "cloze") {
+        const index = Number(target.dataset.index);
+        if (Number.isSafeInteger(index) && index >= 0 && index < state.memorySession.cloze.answers.length) {
+          state.memorySession.clozeInputs[index] = target.value;
+          state.memorySession.clozeChecked = false;
+          state.memorySession.clozeCorrect = false;
+        }
+      }
       else if (type === "paragraph" && state.draft) {
         const paragraph = state.draft.paragraphs.find(item => item.id === target.dataset.paragraphId);
         if (paragraph) paragraph.sourceText = target.value;

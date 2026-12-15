@@ -1,3 +1,5 @@
+import { createReviewState, normalizeReview } from "./expression-memory.mjs?v=1";
+
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ISO_UTC_MILLIS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
@@ -14,7 +16,8 @@ export const DEFAULT_LIMITS = Object.freeze({
 });
 
 const PARAGRAPH_KEYS = ["schemaVersion", "id", "sourceText", "contentRevision", "createdAt", "updatedAt"];
-const EXPRESSION_KEYS = ["schemaVersion", "id", "title", "createdAt", "updatedAt", "paragraphsById", "paragraphOrder", "progressByParagraphId"];
+const EXPRESSION_KEYS = ["schemaVersion", "id", "title", "createdAt", "updatedAt", "paragraphsById", "paragraphOrder", "progressByParagraphId", "memory"];
+const EXPRESSION_REQUIRED_KEYS = ["schemaVersion", "id", "title", "createdAt", "updatedAt", "paragraphsById", "paragraphOrder", "progressByParagraphId"];
 const PROGRESS_KEYS = ["paragraphId", "contentRevision", "status", "completedAt"];
 const LIBRARY_KEYS = ["schemaVersion", "updatedAt", "expressions", "deletedExpressions"];
 
@@ -165,7 +168,7 @@ function normalizeProgress(input, paragraphId, currentRevision, path, errors, wa
 }
 
 function validateExpressionRecord(input, path, limits, warnings, errors) {
-  const expression = recordValues(input, EXPRESSION_KEYS, EXPRESSION_KEYS, path, errors);
+  const expression = recordValues(input, EXPRESSION_KEYS, EXPRESSION_REQUIRED_KEYS, path, errors);
   if (!expression) return null;
   if (expression.schemaVersion !== EXPRESSION_SCHEMA_VERSION) errors.push(issue("unknown-schema-version", `${path}.schemaVersion`, "Unsupported expression schema version."));
   if (!isUuid(expression.id)) errors.push(issue("invalid-id", `${path}.id`, "Expected a UUID v4 expression ID."));
@@ -176,6 +179,12 @@ function validateExpressionRecord(input, path, limits, warnings, errors) {
   if (!isValidTimestamp(expression.updatedAt)) errors.push(issue("invalid-timestamp", `${path}.updatedAt`, "Expected a canonical UTC timestamp."));
   if (isValidTimestamp(expression.createdAt) && isValidTimestamp(expression.updatedAt) && Date.parse(expression.updatedAt) < Date.parse(expression.createdAt)) {
     errors.push(issue("invalid-timestamp-order", path, "updatedAt cannot precede createdAt."));
+  }
+  let memory = null;
+  try {
+    memory = normalizeReview(expression.memory ?? null, expression.updatedAt);
+  } catch {
+    errors.push(issue("invalid-memory", `${path}.memory`, "Expression review metadata is invalid."));
   }
   const paragraphsRecord = recordValues(expression.paragraphsById, null, [], `${path}.paragraphsById`, errors);
   const progressRecord = recordValues(expression.progressByParagraphId, null, [], `${path}.progressByParagraphId`, errors);
@@ -239,7 +248,8 @@ function validateExpressionRecord(input, path, limits, warnings, errors) {
     updatedAt: expression.updatedAt,
     paragraphsById,
     paragraphOrder: [...expression.paragraphOrder],
-    progressByParagraphId
+    progressByParagraphId,
+    memory
   };
 }
 
@@ -303,7 +313,8 @@ export function createExpression(options = {}) {
     updatedAt: options.updatedAt ?? now,
     paragraphsById,
     paragraphOrder,
-    progressByParagraphId
+    progressByParagraphId,
+    memory: options.memory ?? createReviewState(now)
   };
   return failConstructor("Expression", validateExpression(candidate, { limits: options.limits }));
 }
@@ -409,6 +420,17 @@ export function reconcileExpressionParagraphs(input, nextParagraphs, options = {
     progressByParagraphId
   };
   return failConstructor("Reconciled expression", validateExpression(reconciled, { limits: options.limits }));
+}
+
+export function updateExpressionMemory(input, memory, updatedAt = safeNow()) {
+  const validated = validateExpression(input);
+  if (!validated.ok) return failConstructor("Expression", validated);
+  if (!isValidTimestamp(updatedAt)) throw new TypeError("updatedAt must be a canonical UTC timestamp.");
+  let normalized;
+  try { normalized = normalizeReview(memory, updatedAt); }
+  catch { throw new TypeError("Expression memory metadata is invalid."); }
+  const expression = { ...validated.value, memory: normalized, updatedAt };
+  return failConstructor("Updated expression memory", validateExpression(expression));
 }
 
 export function completeParagraph(input, paragraphId, completedAt = safeNow()) {
