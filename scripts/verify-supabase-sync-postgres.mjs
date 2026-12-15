@@ -313,7 +313,103 @@ try {
   await client.query("drop function public.qa_default_function_probe()");
   await client.query("drop table private.qa_default_privilege_probe");
 
-  console.log("Supabase sync PostgreSQL integration passed: invoker/definer boundary, auth.uid enforcement, idempotency, revision conflict, concurrent two-device race, RLS account isolation, direct-write denial, and private-schema default privileges.");
+  // Apply the production quota migration to this disposable PostgreSQL 17
+  // database. The migration is additive and all synthetic usage rows are
+  // deleted after exercising actual roles and auth.uid().
+  const geminiQuotaMigration = await readFile(
+    new URL("../supabase/migrations/20261215170000_create_gemini_ai_quota.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(geminiQuotaMigration);
+
+  const { rows: quotaAclRows } = await client.query(
+    "select has_function_privilege('anon', 'public.consume_gemini_ai_quota()', 'EXECUTE') as anon_public_execute, " +
+    "has_function_privilege('authenticated', 'public.consume_gemini_ai_quota()', 'EXECUTE') as auth_public_execute, " +
+    "has_table_privilege('authenticated', 'private.gemini_ai_usage', 'SELECT') as auth_table_read, " +
+    "(select prosecdef from pg_proc where oid = 'private.consume_gemini_ai_quota_internal()'::regprocedure) as internal_is_definer, " +
+    "(select prosecdef from pg_proc where oid = 'public.consume_gemini_ai_quota()'::regprocedure) as public_is_definer, " +
+    "(select proconfig from pg_proc where oid = 'private.consume_gemini_ai_quota_internal()'::regprocedure) as internal_config"
+  );
+  assert.deepEqual({
+    anon_public_execute: quotaAclRows[0].anon_public_execute,
+    auth_public_execute: quotaAclRows[0].auth_public_execute,
+    auth_table_read: quotaAclRows[0].auth_table_read,
+    internal_is_definer: quotaAclRows[0].internal_is_definer,
+    public_is_definer: quotaAclRows[0].public_is_definer,
+    internal_config: quotaAclRows[0].internal_config
+  }, {
+    anon_public_execute: false,
+    auth_public_execute: true,
+    auth_table_read: false,
+    internal_is_definer: true,
+    public_is_definer: false,
+    internal_config: ["search_path=\"\""]
+  });
+
+  async function consumeGeminiQuota(subject) {
+    await client.query("begin");
+    try {
+      await client.query("set local role authenticated");
+      await setSubject(subject);
+      const { rows } = await client.query("select public.consume_gemini_ai_quota() as result");
+      await client.query("commit");
+      return rows[0].result;
+    } catch (error) {
+      await client.query("rollback");
+      throw error;
+    }
+  }
+
+  const firstGeminiReservation = await consumeGeminiQuota(USER_A);
+  assert.equal(firstGeminiReservation.allowed, true, "first authenticated Gemini reservation is allowed");
+  assert.equal(firstGeminiReservation.remaining, 19);
+  const cooldownReservation = await consumeGeminiQuota(USER_A);
+  assert.equal(cooldownReservation.allowed, false, "rapid Gemini calls are throttled");
+  assert.equal(cooldownReservation.reason, "cooldown");
+
+  for (let index = 1; index < 20; index += 1) {
+    await client.query(
+      "update private.gemini_ai_usage set last_request_at = pg_catalog.now() - interval '2 seconds' where user_id = $1 and usage_date = pg_catalog.timezone('UTC', pg_catalog.now())::date",
+      [USER_A]
+    );
+    const reservation = await consumeGeminiQuota(USER_A);
+    assert.equal(reservation.allowed, true, "daily quota allows reservation " + (index + 1));
+  }
+  await client.query(
+    "update private.gemini_ai_usage set last_request_at = pg_catalog.now() - interval '2 seconds' where user_id = $1 and usage_date = pg_catalog.timezone('UTC', pg_catalog.now())::date",
+    [USER_A]
+  );
+  const overQuota = await consumeGeminiQuota(USER_A);
+  assert.equal(overQuota.allowed, false);
+  assert.equal(overQuota.reason, "daily_limit");
+  assert.equal(overQuota.remaining, 0);
+
+  // A different auth.uid() receives an independent allowance.
+  const secondUserReservation = await consumeGeminiQuota(USER_B);
+  assert.equal(secondUserReservation.allowed, true);
+  await client.query("begin");
+  await client.query("set local role authenticated");
+  await setSubject(USER_A);
+  await expectSqlState(
+    client.query("select * from private.gemini_ai_usage"),
+    "42501",
+    "authenticated users cannot read the private quota table"
+  );
+  await client.query("rollback");
+
+  await client.query("begin");
+  await client.query("set local role anon");
+  await setSubject(USER_A);
+  await expectSqlState(
+    client.query("select public.consume_gemini_ai_quota()"),
+    "42501",
+    "anonymous users cannot execute the Gemini quota RPC"
+  );
+  await client.query("rollback");
+
+  await client.query("delete from private.gemini_ai_usage where user_id in ($1, $2)", [USER_A, USER_B]);
+
+  console.log("Supabase PostgreSQL integration passed: sync RPC/RLS/idempotency plus Gemini quota auth.uid ownership, private-table isolation, one-second cooldown, independent user counters, and 20-request UTC daily cap.");
 } finally {
   await client.end();
 }
