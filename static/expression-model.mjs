@@ -1,4 +1,4 @@
-import { createReviewState, normalizeReview } from "./expression-memory.mjs";
+import { createReviewState, normalizeReview } from "./expression-memory.mjs?v=1";
 
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ISO_UTC_MILLIS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
