@@ -223,9 +223,14 @@ function renderMemorySessionMarkup(state) {
       (!session.revealed ? "<button type=\"button\" class=\"button button-primary\" data-action=\"expression-memory-reveal\">اقلب البطاقة واكشف الإجابة</button>" : "") + "</div>";
   } else if (session.mode === "cloze") {
     const cloze = session.cloze;
+    const inputs = cloze.answers.map((_answer, index) => "<label class=\"mila-expression-cloze-field\">الكلمة " + (index + 1) + "<input class=\"control\" type=\"text\" autocomplete=\"off\" data-expression-input=\"cloze-answer\" data-index=\"" + index + "\" value=\"" + escapeHTML(session.clozeInputs?.[index] || "") + "\" " + (session.clozeChecked ? "disabled" : "") + "></label>").join("");
+    const checkMessage = session.clozeChecked
+      ? (session.clozeCorrect ? "<p class=\"mila-expression-challenge-result\" role=\"status\">إجابات صحيحة، أحسنت!</p>" : "<p class=\"mila-expression-challenge-result\" role=\"status\">بعض الكلمات تحتاج إلى مراجعة. يمكنك تقييم الاسترجاع أو كشف الحل.</p>")
+      : "<p class=\"mila-expression-muted\">اكتب الكلمات الناقصة ثم اضغط تحقق.</p>";
     body = "<div class=\"mila-expression-flashcard\"><p class=\"mila-expression-eyebrow\">أكمل الكلمات المخفية</p><h2>" + escapeHTML(current.title || "تعبير بلا عنوان") + "</h2><p class=\"mila-expression-cloze-prompt\" dir=\"auto\">" + escapeHTML(cloze.prompt) + "</p>" +
-      (session.revealed ? "<div class=\"mila-expression-cloze-answer\"><strong>الكلمات المخفية:</strong> " + escapeHTML(cloze.answers.join(" · ")) + "</div>" : "<p class=\"mila-expression-muted\">حاول ملء الفراغات ذهنيًا قبل الكشف.</p>") +
-      (!session.revealed ? "<button type=\"button\" class=\"button button-primary\" data-action=\"expression-memory-reveal\">إظهار الحل</button>" : "") + "</div>";
+      (session.revealed ? "<div class=\"mila-expression-cloze-answer\"><strong>الكلمات المخفية:</strong> " + escapeHTML(cloze.answers.join(" · ")) + "</div>" : "<div class=\"mila-expression-cloze-fields\">" + inputs + "</div>") +
+      checkMessage + (!session.clozeChecked && !session.revealed ? "<button type=\"button\" class=\"button button-primary\" data-action=\"expression-memory-cloze-check\">تحقق من إجاباتي</button>" : "") +
+      (!session.revealed ? "<button type=\"button\" class=\"button button-quiet\" data-action=\"expression-memory-reveal\">كشف الحل</button>" : "") + "</div>";
   } else {
     const challenge = session.challenge;
     body = challenge ? "<div class=\"mila-expression-flashcard\"><p class=\"mila-expression-eyebrow\">أي تعبير يناسب هذا الموقف؟</p><h2>" + escapeHTML(challenge.prompt) + "</h2><div class=\"mila-expression-challenge-choices\">" +
@@ -233,7 +238,7 @@ function renderMemorySessionMarkup(state) {
       "</div>" + (session.selectedChoice ? "<p class=\"mila-expression-challenge-result\" role=\"status\">" + (session.selectedChoice === challenge.answerId ? "إجابة صحيحة!" : "ليست الإجابة الصحيحة. راجع التلميح ثم قيّم تذكّرك.") + "</p>" : "") + "</div>"
       : "<div class=\"mila-expression-empty\"><h2>لا توجد مواقف جاهزة بعد</h2><p>أضف تلميحًا شخصيًا إلى تعبيرين على الأقل ليعمل تحدّي اختيار التعبير المناسب للموقف.</p><button type=\"button\" class=\"button button-secondary\" data-action=\"expression-memory-exit\">العودة للمكتبة</button></div>";
   }
-  const ratings = session.revealed || session.selectedChoice
+  const ratings = session.revealed || session.selectedChoice || session.clozeChecked
     ? "<div class=\"mila-expression-rating-panel\"><p>كيف كان استرجاعك؟</p><button type=\"button\" class=\"button button-secondary\" data-action=\"expression-memory-rating\" data-rating=\"hard\">صعب</button><button type=\"button\" class=\"button button-secondary\" data-action=\"expression-memory-rating\" data-rating=\"good\">جيد</button><button type=\"button\" class=\"button button-primary\" data-action=\"expression-memory-rating\" data-rating=\"easy\">سهل</button></div>"
     : "";
   return "<section class=\"mila-expression-library mila-expression-memory-session\" dir=\"rtl\">" + head + body + ratings + "</section>";
@@ -834,6 +839,9 @@ function createExpressionUI(options = {}) {
       selectedChoice: null,
       challenge,
       cloze: mode === "cloze" ? memory.createCloze(memoryExpressionText(first), 3) : null,
+      clozeInputs: [],
+      clozeChecked: false,
+      clozeCorrect: false,
       score: 0,
       remainingSeconds: mode === "challenge" ? 60 : null,
       startedAt: now
@@ -879,6 +887,9 @@ function createExpressionUI(options = {}) {
     }
     if (session.index < session.queue.length && session.mode === "cloze") {
       session.cloze = state.memoryModule.createCloze(memoryExpressionText(session.queue[session.index]), 3);
+      session.clozeInputs = [];
+      session.clozeChecked = false;
+      session.clozeCorrect = false;
     }
     if (session.index >= session.queue.length) clearMemoryTimer();
     emit();
@@ -1054,8 +1065,18 @@ function createExpressionUI(options = {}) {
         case "expression-memory-reveal":
           if (!state.memorySession) return { ok: false, error: { code: "no-current-review" } };
           state.memorySession.revealed = true;
+          state.memorySession.clozeChecked = state.memorySession.mode === "cloze" || state.memorySession.clozeChecked;
           emit();
           return { ok: true };
+        case "expression-memory-cloze-check": {
+          const session = state.memorySession;
+          if (!session || session.mode !== "cloze") return { ok: false, error: { code: "no-cloze-review" } };
+          const normalize = value => String(value ?? "").normalize("NFC").trim().replace(/[.,!?؟؛،]/gu, "").replace(/\s+/gu, " ").toLocaleLowerCase();
+          session.clozeCorrect = session.cloze.answers.every((answer, index) => normalize(session.clozeInputs[index]) === normalize(answer));
+          session.clozeChecked = true;
+          emit();
+          return { ok: true, correct: session.clozeCorrect };
+        }
         case "expression-memory-choice": {
           const session = state.memorySession;
           const choiceId = data.expressionId;
@@ -1181,6 +1202,14 @@ function createExpressionUI(options = {}) {
       if (type === "pasted-text" && state.draft) { state.draft.pastedText = target.value; state.draft.pasteDirty = true; }
       else if (type === "title" && state.draft) state.draft.title = target.value;
       else if (type === "personal-hint") state.memoryHintDraft = target.value;
+      else if (type === "cloze-answer" && state.memorySession?.mode === "cloze") {
+        const index = Number(target.dataset.index);
+        if (Number.isSafeInteger(index) && index >= 0 && index < state.memorySession.cloze.answers.length) {
+          state.memorySession.clozeInputs[index] = target.value;
+          state.memorySession.clozeChecked = false;
+          state.memorySession.clozeCorrect = false;
+        }
+      }
       else if (type === "paragraph" && state.draft) {
         const paragraph = state.draft.paragraphs.find(item => item.id === target.dataset.paragraphId);
         if (paragraph) paragraph.sourceText = target.value;
