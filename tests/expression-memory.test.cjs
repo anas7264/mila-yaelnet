@@ -100,3 +100,15 @@ test("legacy expression documents receive default review metadata and preserve i
   const updated = model.updateExpressionMemory(validated.value, { ...validated.value.memory, personalHint: "مقدمة عن الموضوع" }, NOW);
   assert.equal(updated.memory.personalHint, "مقدمة عن الموضوع");
 });
+
+test("review metadata rejects accessors, inherited fields, symbols, and unknown properties", () => {
+  const valid = memory.createReviewState(NOW);
+  const accessor = { ...valid };
+  Object.defineProperty(accessor, "personalHint", { enumerable: true, get() { throw new Error("getter executed"); } });
+  assert.throws(() => memory.normalizeReview(accessor, NOW), /review/i);
+  assert.throws(() => memory.normalizeReview({ ...valid, unexpected: true }, NOW), /review/i);
+  const symbol = { ...valid, [Symbol("extra")]: true };
+  assert.throws(() => memory.normalizeReview(symbol, NOW), /review/i);
+  const inherited = Object.create(valid);
+  assert.throws(() => memory.normalizeReview(inherited, NOW), /review/i);
+});
