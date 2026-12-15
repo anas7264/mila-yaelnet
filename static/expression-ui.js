@@ -310,6 +310,11 @@ function createExpressionUI(options = {}) {
     pendingProgressIds: new Set(),
     progressSaving: false,
     progressError: "",
+    filter: "all",
+    memoryModule: null,
+    memorySession: null,
+    memoryHintDraft: "",
+    memoryTimer: null,
     container: null
   };
   let dependenciesPromise;
@@ -323,11 +328,13 @@ function createExpressionUI(options = {}) {
       import("./expression-model.mjs"),
       import("./expression-parser.mjs"),
       import("./expression-engine.mjs"),
+      import("./expression-memory.mjs"),
       sessionModulePromise
-      ]).then(([model, parser, engine, sessionModule]) => {
+      ]).then(([model, parser, engine, memory, sessionModule]) => {
         engineModule = engine;
+        state.memoryModule = memory;
         const session = globalThis.MilaExpressionSession || sessionModule.default || sessionModule;
-        return { model, parser, engine, session };
+        return { model, parser, engine, memory, session };
       });
     }
     return dependenciesPromise;
@@ -339,6 +346,7 @@ function createExpressionUI(options = {}) {
     if (state.screen === "details" && state.currentExpression) return renderDetailsMarkup(state);
     if (state.screen === "modes" && state.currentExpression) return renderModeMarkup(state);
     if (state.screen === "session" && state.currentExpression && state.session) return renderSessionMarkup(state, engineModule);
+    if (state.screen === "memory-session") return renderMemorySessionMarkup(state);
     return renderLibraryMarkup(state);
   }
 
@@ -416,6 +424,7 @@ function createExpressionUI(options = {}) {
     state.currentExpression = result.expression;
     state.currentExpressionRevision = result.revision;
     state.revision = result.revision;
+    state.memoryHintDraft = result.expression.memory?.personalHint || "";
     return { ok: true, expression: result.expression };
   }
 
