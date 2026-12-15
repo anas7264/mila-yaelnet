@@ -7,17 +7,23 @@ function timestamp(value) {
 }
 
 function validReview(review) {
-  return Boolean(review && typeof review === "object" && !Array.isArray(review) &&
-    Object.keys(review).every(key => REVIEW_KEYS.includes(key)) &&
-    REVIEW_KEYS.every(key => Object.hasOwn(review, key)) &&
-    typeof review.personalHint === "string" && review.personalHint.length <= 500 &&
+  if (!review || typeof review !== "object" || Array.isArray(review)) return false;
+  const prototype = Object.getPrototypeOf(review);
+  if (prototype !== Object.prototype && prototype !== null) return false;
+  const keys = Reflect.ownKeys(review);
+  if (keys.length !== REVIEW_KEYS.length || keys.some(key => typeof key !== "string" || !REVIEW_KEYS.includes(key))) return false;
+  for (const key of REVIEW_KEYS) {
+    const descriptor = Object.getOwnPropertyDescriptor(review, key);
+    if (!descriptor || !Object.hasOwn(descriptor, "value") || descriptor.enumerable !== true) return false;
+  }
+  return typeof review.personalHint === "string" && review.personalHint.length <= 500 &&
     REVIEW_STATUSES.includes(review.status) &&
     timestamp(review.dueAt) &&
     (review.lastReviewedAt === null || timestamp(review.lastReviewedAt)) &&
     Number.isFinite(review.intervalDays) && review.intervalDays >= 0 && review.intervalDays <= 3650 &&
     Number.isFinite(review.ease) && review.ease >= 1.3 && review.ease <= 3.5 &&
     Number.isSafeInteger(review.repetitions) && review.repetitions >= 0 && review.repetitions <= 100000 &&
-    Number.isSafeInteger(review.lapses) && review.lapses >= 0 && review.lapses <= 100000);
+    Number.isSafeInteger(review.lapses) && review.lapses >= 0 && review.lapses <= 100000;
 }
 
 function createReviewState(now = new Date().toISOString()) {
