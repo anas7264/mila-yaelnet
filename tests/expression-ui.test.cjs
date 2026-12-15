@@ -455,3 +455,19 @@ test("timed scenario challenge uses personal hints and records a rating without 
   assert.equal((await ui.handleAction("expression-memory-rating", { dataset: { rating: "easy" } })).ok, true);
   await ui.handleAction("expression-memory-exit");
 });
+
+test("quick daily session selects no more than five expressions", async () => {
+  const library = makeLibrary();
+  const base = await buildExpression(["יש להציג את הטיעון בצורה ברורה"], "Quick session");
+  for (let index = 0; index < 6; index += 1) {
+    const expression = { ...base, id: "55000000-0000-4000-8000-" + String(index + 20).padStart(12, "0"), title: "Quick " + (index + 1) };
+    assert.equal((await library.create(expression)).ok, true);
+  }
+  const ui = createExpressionUI({ library, now: () => NOW });
+  await ui.setLibrary(library);
+  const started = await ui.handleAction("expression-quick-session");
+  assert.equal(started.ok, true);
+  assert.equal(started.count, 5);
+  assert.equal(ui.getSnapshot().memorySession.count, 5);
+  await ui.handleAction("expression-memory-exit");
+});
