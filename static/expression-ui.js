@@ -810,14 +810,14 @@ function createExpressionUI(options = {}) {
       });
     }
     if (!queue.length) {
-      state.message = sessionOptions.dueOnly ? "لا توجد تعابير مستحقة للمراجعة الآن." : "أضف تعبيرًا واحدًا على الأقل لبدء المراجعة.";
+      state.message = sessionOptions.dueOnly ? "لا توجد تعابير مستحقة للمراجعة الآن." : "أضف تلميحًا شخصيًا إلى تعبير واحد على الأقل، مع وجود تعبيرين على الأقل في المكتبة لبدء تحدّي المواقف.";
       state.messageKind = "error";
       state.screen = "library";
       emit();
       return { ok: false, error: { code: "empty-review-queue" } };
     }
     if (mode === "challenge" && state.expressions.length < 2) {
-      state.message = "يحتاج تحدّي المواقف إلى تعبيرين على الأقل، مع تلميح شخصي لكل تعبير.";
+      state.message = "يحتاج تحدّي المواقف إلى تعبيرين على الأقل، مع تلميح شخصي لتعبير واحد على الأقل.";
       state.messageKind = "error";
       emit();
       return { ok: false, error: { code: "insufficient-challenge-data" } };
