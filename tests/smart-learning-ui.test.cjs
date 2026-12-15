@@ -57,7 +57,8 @@ test("onboarding saves bounded preferences through the supplied persistence call
     "daily-minutes": { value: "45" },
     "daily-goal": { value: "18" },
     "level": { value: "advanced" },
-    "target-date": { value: "2027-10-01" }
+    "target-date": { value: "2027-10-01" },
+    "reminders-enabled": { checked: true }
   });
   const ui = createSmartLearningUI({
     engine, root, getContext: () => context,
@@ -69,6 +70,7 @@ test("onboarding saves bounded preferences through the supplied persistence call
   assert.equal(saved.dailyGoal, 18);
   assert.equal(saved.level, "advanced");
   assert.equal(saved.onboardingComplete, true);
+  assert.equal(saved.remindersEnabled, true);
 });
 
 test("AI action labels the source and never persists model output through the learning state", async () => {
