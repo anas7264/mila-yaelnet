@@ -2,7 +2,8 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const memory = require("../static/expression-memory.mjs");
+let memory;
+test.before(async () => { memory = await import("../static/expression-memory.mjs"); });
 
 const NOW = "2026-12-15T12:00:00.000Z";
 
