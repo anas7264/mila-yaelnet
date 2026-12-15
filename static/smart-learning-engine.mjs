@@ -53,8 +53,8 @@ function normalizeSmartPreferences(value, defaults = {}) {
   return {
     schemaVersion: 1,
     level: LEVELS.includes(input.level) ? input.level : "intermediate",
-    dailyMinutes: Math.round(clamp(input.dailyMinutes, 5, 120)),
-    dailyGoal: Math.round(clamp(input.dailyGoal, 1, 100)),
+    dailyMinutes: Math.round(clamp(input.dailyMinutes ?? 20, 5, 120)),
+    dailyGoal: Math.round(clamp(input.dailyGoal ?? 10, 1, 100)),
     targetDate,
     remindersEnabled: input.remindersEnabled === true,
     remindersTime: typeof input.remindersTime === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(input.remindersTime)
