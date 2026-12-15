@@ -253,7 +253,7 @@ function estimateReadiness(context) {
   const confidence = attempts < 20 ? "low" : attempts < 80 ? "medium" : "high";
   return { value, confidence, sampleSize: attempts, coverage: Math.round(coverage * 100),
     accuracy: Math.round(accuracy * 100), consistency: Math.round(consistency * 100),
-    disclaimer: "مؤشر تعلّم تقريبي مبني على بياناتك وعينة محدودة؛ ليس علامة ياعيلنت ولا ضمانًا لنتيجة الامتحان." };
+    disclaimer: "مؤشر تعلّم تقريبي مبني على بياناتك وعينة محدودة؛ لا يمثل تقديرًا رسميًا لعلامة ياعيلنت ولا ضمانًا لنتيجة الامتحان." };
 }
 function buildSkillHeatmap(context) {
   const groups = new Map();
