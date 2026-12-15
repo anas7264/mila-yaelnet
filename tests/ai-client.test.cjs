@@ -37,7 +37,7 @@ test("Gemini client returns validated AI data when available", async () => {
   const client = createAIClient({
     fetchImpl: async (_url, options) => {
       assert.equal(options.headers.Authorization, "Bearer valid-token");
-      return { ok: true, status: 200, json: async () => ({ ok: true, data: payload }) };
+      return { ok: true, status: 200, json: async () => ({ ok: true, source: "gemini", data: payload }) };
     },
     getAccessToken: async () => "valid-token",
     localFallback: async () => { throw new Error("local fallback should not run"); }
