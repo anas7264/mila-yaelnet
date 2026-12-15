@@ -257,15 +257,18 @@ function estimateReadiness(context) {
 }
 function buildSkillHeatmap(context) {
   const groups = new Map();
+  const adaptiveProgress = record(record(context.adaptiveState).progress);
   for (const word of pickUniqueWords(context.words)) {
     const key = String(word.stageId || "other");
     if (!groups.has(key)) groups.set(key, { stageId: key, stageTitle: word.stageTitle || key, directions: {} });
     const group = groups.get(key);
     const p = record(context.progress)[word.id] || {};
+    const adaptiveCard = record(adaptiveProgress[word.id]);
     for (const direction of DIRECTIONS) {
-      const card = direction === "he-ar" ? record(p).heToAr || record(p).progress?.heToAr : record(p).arToHe || record(p).progress?.arToHe;
-      const attempts = Math.max(0, Number(card?.attempts) || 0);
-      const correct = Math.max(0, Math.min(attempts, Number(card?.correct) || 0));
+      const key = direction === "he-ar" ? "heToAr" : "arToHe";
+      const card = record(p)[key] || record(adaptiveCard)[key] || {};
+      const attempts = Math.max(0, Number(card.attempts) || 0);
+      const correct = Math.max(0, Math.min(attempts, Number(card.correct) || 0));
       const current = group.directions[direction] || { attempts: 0, correct: 0 };
       current.attempts += attempts; current.correct += correct;
       group.directions[direction] = current;
@@ -406,6 +409,88 @@ function suggestDailyGoal(context, currentGoal = 10) {
   const average = recent.reduce((sum, value) => sum + value, 0) / recent.length;
   return { goal: Math.round(clamp(Math.round(average * 0.8), 5, 100)), reason: "اقتراح مبني على متوسط أحجام جلساتك الأخيرة." };
 }
+/**
+ * Deterministic provider fallback. It uses only vocabulary and text already
+ * present in Mila. A missing dictionary example returns null rather than
+ * fabricating one; comparison feedback describes literal token differences
+ * and deliberately avoids claims about grammar or official exam scoring.
+ */
+function createLocalAIResult(task, input, context = {}) {
+  const words = pickUniqueWords(context.words);
+  const normalize = value => normalizeText(value);
+  const match = words.find(word => normalize(word.he) === normalize(input?.wordHebrew));
+  const knownExamples = word => (Array.isArray(word?.examples) ? word.examples : [])
+    .filter(item => item && typeof (item.hebrew || item.he) === "string" && typeof (item.arabic || item.ar) === "string")
+    .slice(0, 4)
+    .map(item => ({ hebrew: item.hebrew || item.he, arabic: item.arabic || item.ar }));
+  if (task === "explain_word") {
+    if (!match) return null;
+    return {
+      meaningArabic: match.ar,
+      nuanceArabic: "هذا هو المعنى المسجّل في قاموس مילה. قد يتغير الاستخدام الدقيق بحسب سياق الجملة؛ لا تتوفر هنا إضافة دلالية موثقة.",
+      examples: knownExamples(match)
+    };
+  }
+  if (task === "context_examples") {
+    if (!match) return null;
+    const examples = knownExamples(match);
+    return examples.length ? { examples } : null;
+  }
+  if (task === "diagnose_answer" || task === "review_paragraph") {
+    const target = task === "diagnose_answer" ? input?.targetHebrew : input?.targetText;
+    const answer = task === "diagnose_answer" ? input?.learnerAnswer : input?.learnerText;
+    if (typeof target !== "string" || typeof answer !== "string" || !target.trim()) return null;
+    const compared = classifyAnswerError(target, answer);
+    const reasons = {
+      missing: "كلمة موجودة في النص المستهدف ولم تظهر في إجابتك.",
+      extra: "توجد كلمة في إجابتك لا تظهر في النص المستهدف.",
+      substitution: "استخدمت كلمة مختلفة عن الكلمة الموجودة في النص المستهدف.",
+      order: "الكلمات موجودة، لكن ترتيبها مختلف.",
+      too_long: "النص أطول من الحد المدعوم للمقارنة المحلية."
+    };
+    const corrections = compared.errors.map(item => ({
+      ...(item.expected ? { original: item.expected } : {}),
+      suggestion: item.expected || item.actual || "",
+      reasonArabic: reasons[item.type] || "اختلاف حرفي بين النصين."
+    }));
+    if (task === "diagnose_answer") {
+      return {
+        summaryArabic: compared.complete ? "تطابق النصان بعد تجاهل التشكيل وعلامات الترقيم." :
+          "هذه مقارنة حرفية محلية فقط؛ لا تحكم على القواعد أو جودة الأسلوب.",
+        correctedText: target,
+        errors: compared.errors.map(item => ({
+          type: ["missing", "extra", "substitution", "order"].includes(item.type) ? item.type : "spelling",
+          original: item.expected || item.actual || "",
+          suggestion: item.expected || "",
+          explanationArabic: reasons[item.type] || "اختلاف حرفي بين النصين."
+        }))
+      };
+    }
+    return {
+      correctedText: target,
+      feedbackArabic: compared.complete ? "تطابق النصان حرفيًا بعد تجاهل التشكيل والترقيم." :
+        "المراجعة المحلية رصدت اختلافات حرفية فقط، ولا تستطيع الحكم على القواعد أو ملاءمة الأسلوب.",
+      corrections: corrections.map(item => ({
+        original: item.original || "",
+        suggestion: item.suggestion,
+        reasonArabic: item.reasonArabic
+      }))
+    };
+  }
+  if (task === "generate_drill") {
+    const requested = Array.isArray(input?.words) ? new Set(input.words.map(normalize)) : null;
+    const pool = words.filter(word => !requested || requested.has(normalize(word.he)) || requested.has(normalize(word.ar)));
+    const selected = (pool.length ? pool : words).slice(0, 5);
+    if (!selected.length) return null;
+    return { items: selected.map(word => ({
+      question: "ما معنى الكلمة العبرية: " + word.he,
+      answer: word.ar,
+      explanationArabic: "إجابة من قاموس مילה المحلي، دون توليد معنى جديد."
+    })) };
+  }
+  return null;
+}
+
 function getContextualHelp(area) {
   const help = {
     dashboard: "ابدأ من الإجراء المقترح؛ فهو يرتّب المراجعة والكلمات الضعيفة قبل الانتقال إلى الجديد.",
@@ -422,5 +507,5 @@ export {
   buildSkillHeatmap, buildWeeklyReport, createDiagnosticQuiz, createDailyQuiz,
   createTimedChallenge, buildAccuracyFirstPractice, searchLearningContent,
   buildCommandSuggestions, getResumeTarget, getReminderState, suggestDailyGoal,
-  getContextualHelp
+  getContextualHelp, createLocalAIResult
 };
