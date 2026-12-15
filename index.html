@@ -102,7 +102,8 @@
       import("/static/expression-storage.js?v=1"),
       import("/static/expression-library.js?v=1"),
       import("/static/expression-session.js?v=1"),
-      import("/static/expression-ui.js?v=2")
+      import("/static/expression-memory.mjs?v=1"),
+      import("/static/expression-ui.js?v=3")
     ]).then((results) => {
       const failure = results.find(result => result.status === "rejected");
       if (failure) console.error("Mila expression modules failed to load", failure.reason);
