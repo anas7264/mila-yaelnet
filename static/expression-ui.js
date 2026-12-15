@@ -377,6 +377,13 @@ function createExpressionUI(options = {}) {
     if (!state.identityReady || !state.library) return { ok: false, error: { code: "identity-pending" } };
     const generation = state.identityGeneration;
     const library = state.library;
+    try { await dependencies(); }
+    catch {
+      state.error = "تعذر تحميل محرك مراجعة التعابير.";
+      state.loading = false;
+      emit();
+      return { ok: false, error: { code: "memory-module-unavailable" } };
+    }
     state.loading = true;
     state.error = null;
     emit();
@@ -947,6 +954,10 @@ function createExpressionUI(options = {}) {
       return state.container.innerHTML;
     },
     async setLibrary(library, scopeLabel = "محفوظ محليًا") {
+      clearMemoryTimer();
+      state.memorySession = null;
+      state.memoryHintDraft = "";
+      state.filter = "all";
       state.identityGeneration += 1;
       state.library = library;
       state.identityReady = Boolean(library);
@@ -969,6 +980,8 @@ function createExpressionUI(options = {}) {
       return library ? initialize() : { ok: false, error: { code: "identity-pending" } };
     },
     setIdentityPending() {
+      clearMemoryTimer();
+      state.memorySession = null;
       state.identityGeneration += 1;
       state.library = null;
       state.identityReady = false;
@@ -987,6 +1000,8 @@ function createExpressionUI(options = {}) {
       emit();
     },
     setIdentityError(message) {
+      clearMemoryTimer();
+      state.memorySession = null;
       state.identityGeneration += 1;
       state.library = null;
       state.identityReady = false;
@@ -1016,7 +1031,9 @@ function createExpressionUI(options = {}) {
         revision: state.revision,
         draft: state.draft ? { mode: state.draft.mode, title: state.draft.title, pastedText: state.draft.pastedText, paragraphs: state.draft.paragraphs.map(item => ({ id: item.id, sourceText: item.sourceText })), errors: [...state.draft.errors] } : null,
         expressionId: state.currentExpression?.id ?? null,
-        session: state.session?.getSnapshot() ?? null
+        session: state.session?.getSnapshot() ?? null,
+        filter: state.filter,
+        memorySession: state.memorySession ? { mode: state.memorySession.mode, index: state.memorySession.index, count: state.memorySession.queue.length, remainingSeconds: state.memorySession.remainingSeconds } : null
       };
     },
     async handleAction(action, target = { dataset: {} }) {
@@ -1025,6 +1042,41 @@ function createExpressionUI(options = {}) {
       state.messageKind = "success";
       state.messageAction = "";
       switch (action) {
+        case "expression-filter":
+          if (!["all", "due", "new", "learning", "mastered"].includes(data.filter)) return { ok: false, error: { code: "invalid-filter" } };
+          state.filter = data.filter;
+          emit();
+          return { ok: true, filter: state.filter };
+        case "expression-status-toggle": return setExpressionStatus(data.expressionId, data.status);
+        case "expression-review-single": return startMemorySession("flashcard", { expressionId: data.expressionId });
+        case "expression-review-start": return startMemorySession(data.mode || "flashcard", { expressionId: data.expressionId, dueOnly: data.dueOnly === "true" });
+        case "expression-quick-session": return startMemorySession("flashcard", { quick: true, dueOnly: false });
+        case "expression-memory-reveal":
+          if (!state.memorySession) return { ok: false, error: { code: "no-current-review" } };
+          state.memorySession.revealed = true;
+          emit();
+          return { ok: true };
+        case "expression-memory-choice": {
+          const session = state.memorySession;
+          const choiceId = data.expressionId;
+          if (!session || session.mode !== "challenge" || session.selectedChoice || !session.challenge?.choices.some(item => item.id === choiceId)) {
+            return { ok: false, error: { code: "invalid-challenge-choice" } };
+          }
+          session.selectedChoice = choiceId;
+          if (choiceId === session.challenge.answerId) session.score += 1;
+          emit();
+          return { ok: true, correct: choiceId === session.challenge.answerId };
+        }
+        case "expression-memory-rating": return rateCurrentMemory(data.rating);
+        case "expression-memory-hint-save": return saveMemoryHint();
+        case "expression-speak": return speakParagraph(data.paragraphId, data.rate);
+        case "expression-memory-exit":
+          clearMemoryTimer();
+          state.memorySession = null;
+          state.screen = "library";
+          await loadLists();
+          emit();
+          return { ok: true };
         case "expression-new": return openEditor();
         case "expression-parse-paste": return parsePaste();
         case "expression-add-paragraph": {
@@ -1128,6 +1180,7 @@ function createExpressionUI(options = {}) {
       const type = target?.dataset?.expressionInput;
       if (type === "pasted-text" && state.draft) { state.draft.pastedText = target.value; state.draft.pasteDirty = true; }
       else if (type === "title" && state.draft) state.draft.title = target.value;
+      else if (type === "personal-hint") state.memoryHintDraft = target.value;
       else if (type === "paragraph" && state.draft) {
         const paragraph = state.draft.paragraphs.find(item => item.id === target.dataset.paragraphId);
         if (paragraph) paragraph.sourceText = target.value;
