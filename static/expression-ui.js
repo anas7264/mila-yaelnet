@@ -215,7 +215,7 @@ function renderMemorySessionMarkup(state) {
     return "<section class=\"mila-expression-library mila-expression-memory-session\" dir=\"rtl\">" + head +
       "<div class=\"mila-expression-empty\"><div class=\"mila-expression-empty-mark\" aria-hidden=\"true\">✓</div><h2>" + (session.remainingSeconds === 0 ? "انتهى الوقت!" : "أحسنت، انتهت الجلسة") + "</h2><p>أكملت " + session.index + " من " + session.queue.length + " تعابير. تم حفظ تقييماتك وجدولة المراجعات القادمة.</p><button type=\"button\" class=\"button button-primary\" data-action=\"expression-memory-exit\">العودة للمكتبة</button></div></section>";
   }
-  const text = current.paragraphOrder.map(id => current.paragraphsById[id].sourceText).join("\\n");
+  const text = current.paragraphOrder.map(id => current.paragraphsById[id].sourceText).join("\n");
   let body = "";
   if (session.mode === "flashcard") {
     body = "<div class=\"mila-expression-flashcard\"><p class=\"mila-expression-eyebrow\">تذكّر النص ثم اقلب البطاقة</p><h2>" + escapeHTML(current.title || "تعبير بلا عنوان") + "</h2>" +
