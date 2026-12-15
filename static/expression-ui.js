@@ -810,7 +810,7 @@ function createExpressionUI(options = {}) {
       });
     }
     if (!queue.length) {
-      state.message = sessionOptions.dueOnly ? "لا توجد تعابير مستحقة للمراجعة الآن." : "أضف تلميحًا شخصيًا إلى تعبير واحد على الأقل، مع وجود تعبيرين على الأقل في المكتبة لبدء تحدّي المواقف.";
+      state.message = mode === "challenge" ? "أضف تلميحًا شخصيًا إلى تعبير واحد على الأقل، مع وجود تعبيرين على الأقل في المكتبة لبدء تحدّي المواقف." : sessionOptions.dueOnly ? "لا توجد تعابير مستحقة للمراجعة الآن." : "أضف تعبيرًا واحدًا على الأقل لبدء المراجعة.";
       state.messageKind = "error";
       state.screen = "library";
       emit();
