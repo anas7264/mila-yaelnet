@@ -262,7 +262,7 @@ try {
     // Exercise the real session bridge, not just the presence of dashboard
     // buttons. The first deliberately incorrect answer seeds a genuine weak
     // word/mistake so the corresponding adaptive queues have real source data.
-    page.on("dialog", dialog => dialog.accept());
+
     const startSmartSession = async (action, expectedTimer = null) => {
       await page.locator('#appView [data-action="' + action + '"]').click();
       await page.locator("#appView .question-card").waitFor();
