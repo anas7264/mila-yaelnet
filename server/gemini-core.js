@@ -85,6 +85,11 @@ function validateAIRequest(body) {
   }
   if (body.task === "explain_word" && input.contextSentence !== undefined &&
       !input.contextSentence.includes(input.wordHebrew)) return { ok: false, code: "invalid_input" };
+  // Enforce the essay language at the trust boundary as well as in the UI;
+  // authenticated clients can call this endpoint without using the browser UI.
+  if (body.task === "review_essay" && !/[א-ת]/u.test(input.essayText)) {
+    return { ok: false, code: "invalid_input" };
+  }
   if (body.task === "study_coach") {
     if (!["dashboard", "stages", "stage", "studio", "library", "reading-lab", "expressions", "review", "analytics"].includes(input.area) ||
         !["beginner", "intermediate", "advanced"].includes(input.level) ||
