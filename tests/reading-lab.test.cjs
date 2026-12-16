@@ -1,0 +1,103 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+
+const modulePromise = import("../static/reading-lab.mjs");
+
+test("Hebrew normalisation ignores vowel marks, cantillation, and maqaf", async () => {
+  const { normalizeHebrew } = await modulePromise;
+  assert.equal(normalizeHebrew("שָׁלוֹם־עָלֶיךָ"), "שלוםעליך");
+  assert.equal(normalizeHebrew("שָׁלוֹם"), normalizeHebrew("שלום"));
+});
+
+test("analysis ranks unknown vocabulary and preserves the sentence context", async () => {
+  const { analyzeHebrewText } = await modulePromise;
+  const result = analyzeHebrewText(
+    "המחקר מציג תוצאות חשובות. המחקר דורש בדיקה נוספת.",
+    [{ id: "known", he: "בדיקה", ar: "فحص" }]
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.totalTokens, 8);
+  assert.equal(result.knownCount, 1);
+  assert.equal(result.known[0].he, "בדיקה");
+  assert.equal(result.candidates[0].he, "המחקר");
+  assert.equal(result.candidates[0].count, 2);
+  assert.match(result.candidates[0].contexts[0], /המחקר/);
+});
+
+test("common Hebrew stop words are excluded and exact known words are matched", async () => {
+  const { analyzeHebrewText } = await modulePromise;
+  const result = analyzeHebrewText("הוא אמר כי המחקר חשוב וגם תוצאות ברורות.", [
+    { id: "w1", he: "מחקר", ar: "بحث" },
+    { id: "w2", he: "תוצאות", ar: "نتائج" }
+  ]);
+  assert.equal(result.knownCount, 1);
+  assert.equal(result.known[0].he, "תוצאות");
+  assert.ok(!result.candidates.some(item => ["הוא", "כי", "וגם"].includes(item.he)));
+});
+
+test("analysis rejects empty, non-Hebrew, and oversized input", async () => {
+  const { analyzeHebrewText, MAX_TEXT_CHARS } = await modulePromise;
+  assert.equal(analyzeHebrewText("   ").error, "empty_text");
+  assert.equal(analyzeHebrewText("English only").error, "no_hebrew_text");
+  assert.equal(analyzeHebrewText("א".repeat(MAX_TEXT_CHARS + 1)).error, "text_too_long");
+});
+
+test("candidate output is bounded and duplicate occurrences do not duplicate words", async () => {
+  const { analyzeHebrewText, MAX_CANDIDATES } = await modulePromise;
+  const text = Array.from({ length: 100 }, (_, i) => "מילה" + "אבגדהוזחטיכלמנסעפצקרשת"[i % 22]).join(" ");
+  const result = analyzeHebrewText(text);
+  assert.ok(result.candidates.length <= MAX_CANDIDATES);
+  assert.equal(result.uniqueTokens, result.candidates.length);
+});
+
+function makeRoot() {
+  const listeners = {};
+  const nodes = new Map();
+  return {
+    listeners, nodes,
+    addEventListener(type, fn) { (listeners[type] ||= []).push(fn); },
+    querySelector(selector) { return nodes.get(selector) || null; },
+    innerHTML: ""
+  };
+}
+
+test("UI requires translations, imports selected words once, and can launch practice", async () => {
+  const { createReadingLabUI } = await modulePromise;
+  const root = makeRoot();
+  const imported = [];
+  let practiced = null;
+  const toasts = [];
+  const ui = createReadingLabUI({
+    root,
+    getWords: () => [],
+    onImport: words => { imported.push(...words); return { ok: true, added: words.length, ids: ["id-1"], wordIds: [{ he: words[0].he, id: "id-1" }] }; },
+    onPractice: ids => { practiced = ids; return true; },
+    onToast: (message, kind) => toasts.push({ message, kind })
+  });
+  ui.handleInput({ dataset: { readingText: "" }, value: "המחקר חשוב והמחקר מורכב." });
+  const analyzed = ui.handleAction("reading-lab-analyze");
+  assert.equal(analyzed.ok, true);
+  assert.match(root.innerHTML, /המחקר/);
+  ui.handleChange({ dataset: { readingSelect: "המחקר" }, checked: true });
+  assert.equal(ui.handleAction("reading-lab-import").error, "missing_meanings");
+  assert.equal(imported.length, 0);
+  ui.handleInput({ dataset: { readingMeaning: "המחקר" }, value: "البحث" });
+  const saved = ui.handleAction("reading-lab-import");
+  assert.equal(saved.ok, true);
+  assert.equal(imported.length, 1);
+  assert.equal(imported[0].context.includes("המחקר"), true);
+  assert.equal(ui.handleAction("reading-lab-practice"), true);
+  assert.deepEqual(practiced, ["id-1"]);
+  assert.equal(toasts.length, 1);
+});
+
+test("UI escapes pasted text and never renders it as markup", async () => {
+  const { createReadingLabUI } = await modulePromise;
+  const root = makeRoot();
+  const ui = createReadingLabUI({ root, getWords: () => [] });
+  ui.handleInput({ dataset: { readingText: "" }, value: "שלום <script>alert(1)</script> מחקר" });
+  ui.handleAction("reading-lab-analyze");
+  assert.equal(root.innerHTML.includes("<script>"), false);
+  assert.ok(root.innerHTML.includes("&lt;script&gt;"));
+});

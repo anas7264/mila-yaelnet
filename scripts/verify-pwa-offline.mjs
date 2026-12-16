@@ -98,7 +98,7 @@ try {
         }, { once: true });
       });
     }
-    const cache = await caches.open("mila-yaelnet-v63");
+    const cache = await caches.open("mila-yaelnet-v64");
     return {
       active: ready.active?.state,
       controlled: Boolean(navigator.serviceWorker.controller),
@@ -106,7 +106,8 @@ try {
       adapter: Boolean(await cache.match("/static/fsrs-engine.mjs?v=4")),
       runtime: Boolean(await cache.match("https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm")),
       app: Boolean(await cache.match("/static/app.js")),
-      catalogue: Boolean(await cache.match("/static/catalog.js?v=2"))
+      catalogue: Boolean(await cache.match("/static/catalog.js?v=2")),
+      readingLab: Boolean(await cache.match("/static/reading-lab.mjs?v=1"))
     };
   });
 
@@ -117,6 +118,7 @@ try {
   assert.equal(registration.runtime, true, "pinned FSRS CDN runtime must be cached");
   assert.equal(registration.app, true, "application entry point must be cached");
   assert.equal(registration.catalogue, true, "the full 1,400-word catalogue must be cached");
+  assert.equal(registration.readingLab, true, "contextual reading lab module must be cached for offline use");
 
   await context.setOffline(true);
   const offlinePage = await context.newPage();
@@ -155,7 +157,14 @@ try {
   assert.equal(offlineChecks.runtimeStatus, 200);
   assert.ok(offlineChecks.heading.length > 0, "application UI must render offline");
   assert.equal(offlineChecks.hasFSRS, true, "FSRS engine must initialize offline from its pinned cache");
-  assert.deepEqual(pageErrors, [], "offline boot must not throw uncaught JavaScript exceptions");
+
+  // The new reading-lab module must be available and usable without network.
+  await offlinePage.locator('#mainNav button[data-view="reading-lab"]').click();
+  await offlinePage.locator("#appView .reading-lab-source").fill("קוואזימטריצה מתארת מבנה מורכב. קוואזימטריצה דורשת בדיקה.");
+  await offlinePage.locator('[data-action="reading-lab-analyze"]').click();
+  await offlinePage.locator('input[data-reading-select="קוואזימטריצה"]').waitFor();
+
+  assert.deepEqual(pageErrors, [], "offline boot and contextual reading must not throw uncaught JavaScript exceptions");
 
   await context.close();
   console.log("PWA offline integration passed: service worker activation, shell/adapter/CDN cache verification, offline navigation, offline asset fetches, and FSRS initialization.");

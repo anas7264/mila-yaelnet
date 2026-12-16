@@ -115,7 +115,7 @@
       Number.isFinite(Date.parse(input.targetDate + "T00:00:00.000Z")) &&
       new Date(input.targetDate + "T00:00:00.000Z").toISOString().slice(0, 10) === input.targetDate
       ? input.targetDate : null;
-    const validViews = new Set(["dashboard", "stages", "stage", "studio", "library", "review", "analytics", "expressions"]);
+    const validViews = new Set(["dashboard", "stages", "stage", "studio", "library", "reading-lab", "review", "analytics", "expressions"]);
     const rawTarget = input.lastLearningContext && typeof input.lastLearningContext === "object" &&
       !Array.isArray(input.lastLearningContext) ? input.lastLearningContext : null;
     let lastLearningContext = null;
