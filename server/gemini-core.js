@@ -190,7 +190,7 @@ function createGeminiHandler(dependencies = {}) {
     const model = typeof env.GEMINI_MODEL === "string" && /^[a-zA-Z0-9.-]{3,80}$/.test(env.GEMINI_MODEL)
       ? env.GEMINI_MODEL : "gemini-3.8-flash";
     const controller = new AbortController();
-    const timeoutMs = Math.max(3000, Math.min(20000, Number(dependencies.timeoutMs) || 12000));
+    const timeoutMs = Math.max(3000, Math.min(15000, Number(dependencies.timeoutMs) || 10000));
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
     const task = TASKS[validated.task];
     try {
