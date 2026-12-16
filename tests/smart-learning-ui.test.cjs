@@ -139,3 +139,13 @@ test("smart quizzes use adaptive local selections and timed exam settings", asyn
   assert.equal(started[3].timerSeconds, 900);
   assert.equal(started[3].count, started[3].targetWordIds.length);
 });
+
+test("global search renders learning activities with direct actions", async () => {
+  const { createSmartLearningUI } = await import("../static/smart-learning-ui.mjs");
+  const engine = await enginePromise;
+  const ui = createSmartLearningUI({ engine, getContext: () => context });
+  const html = ui.renderDashboardPanel();
+  ui.handleInput({ dataset: { smartInput: "search" }, value: "مراجعة الكلمات المستحقة" });
+  assert.ok(ui.getSnapshot().searchResults.some(item => item.type === "activity"));
+  assert.ok(html.includes("ابحث في مفرداتك"));
+});
