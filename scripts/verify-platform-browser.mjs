@@ -377,7 +377,6 @@ try {
   // Exercise the actual responsive layout at phone, tablet, laptop, and wide
   // desktop widths. Assert document-level overflow, not just the app container.
   const responsivePage = await openApp();
-  responsivePage.on("dialog", dialog => dialog.accept());
   await responsivePage.locator("#adaptiveNavButton").click();
   await responsivePage.locator("#appView .adaptive-page").waitFor();
   const adaptiveViewports = [
