@@ -19,6 +19,17 @@ create table if not exists private.gemini_ai_usage (
 alter table private.gemini_ai_usage enable row level security;
 revoke all on table private.gemini_ai_usage from public, anon, authenticated, service_role;
 
+-- A global daily ceiling protects the project key if many accounts are created
+-- or an authenticated account is abused. Keep this higher than the per-user cap.
+create table if not exists private.gemini_ai_global_usage (
+  usage_date date primary key,
+  request_count integer not null default 0 check (request_count between 0 and 100),
+  updated_at timestamptz not null default pg_catalog.now()
+);
+
+alter table private.gemini_ai_global_usage enable row level security;
+revoke all on table private.gemini_ai_global_usage from public, anon, authenticated, service_role;
+
 -- The internal function re-derives ownership from auth.uid(). A caller cannot
 -- supply another user ID. The fixed empty search_path prevents object shadowing.
 create or replace function private.consume_gemini_ai_quota_internal()
@@ -32,6 +43,7 @@ declare
   v_now timestamptz := pg_catalog.now();
   v_usage_date date;
   v_count integer;
+  v_global_count integer;
   v_last_request_at timestamptz;
   v_reset_at timestamptz;
 begin
@@ -42,11 +54,24 @@ begin
   v_usage_date := pg_catalog.timezone('UTC', v_now)::date;
   v_reset_at := ((v_usage_date + 1)::timestamp at time zone 'UTC');
 
-  -- Serialize updates per user/day. This prevents two parallel requests from
-  -- both observing a count below the cap and overspending the same allowance.
+  -- Acquire the global lock before the per-user lock in every call. This
+  -- fixed order prevents deadlocks while enforcing both ceilings atomically.
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('gemini-global:' || v_usage_date::text, 0)
+  );
   perform pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended(v_user_id::text || ':' || v_usage_date::text, 0)
   );
+
+  insert into private.gemini_ai_global_usage (usage_date)
+  values (v_usage_date)
+  on conflict (usage_date) do nothing;
+
+  select request_count
+    into v_global_count
+    from private.gemini_ai_global_usage
+   where usage_date = v_usage_date
+   for update;
 
   insert into private.gemini_ai_usage (user_id, usage_date)
   values (v_user_id, v_usage_date)
@@ -62,6 +87,7 @@ begin
     return pg_catalog.jsonb_build_object(
       'allowed', false, 'reason', 'cooldown',
       'retryAfterSeconds', 1, 'remaining', greatest(0, 20 - v_count),
+      'globalRemaining', greatest(0, 100 - v_global_count),
       'resetAt', v_reset_at
     );
   end if;
@@ -69,7 +95,16 @@ begin
   if v_count >= 20 then
     return pg_catalog.jsonb_build_object(
       'allowed', false, 'reason', 'daily_limit',
-      'remaining', 0, 'resetAt', v_reset_at
+      'remaining', 0, 'globalRemaining', greatest(0, 100 - v_global_count),
+      'resetAt', v_reset_at
+    );
+  end if;
+
+  if v_global_count >= 100 then
+    return pg_catalog.jsonb_build_object(
+      'allowed', false, 'reason', 'global_daily_limit',
+      'remaining', greatest(0, 20 - v_count), 'globalRemaining', 0,
+      'resetAt', v_reset_at
     );
   end if;
 
@@ -79,9 +114,15 @@ begin
          updated_at = v_now
    where user_id = v_user_id and usage_date = v_usage_date;
 
+  update private.gemini_ai_global_usage
+     set request_count = v_global_count + 1,
+         updated_at = v_now
+   where usage_date = v_usage_date;
+
   return pg_catalog.jsonb_build_object(
     'allowed', true,
     'remaining', 19 - v_count,
+    'globalRemaining', 99 - v_global_count,
     'resetAt', v_reset_at
   );
 end;
@@ -109,6 +150,6 @@ grant execute on function public.consume_gemini_ai_quota() to authenticated;
 comment on table private.gemini_ai_usage is
   'Daily per-user Gemini request counters only; no prompts, model responses, or access tokens are stored.';
 comment on function private.consume_gemini_ai_quota_internal() is
-  'Atomically reserves one of 20 daily Gemini requests for auth.uid(), with a one-second per-user cooldown.';
+  'Atomically reserves one of 20 daily Gemini requests per user and 100 per project, with a one-second per-user cooldown.';
 comment on function public.consume_gemini_ai_quota() is
   'Authenticated SECURITY INVOKER entrypoint for private Gemini quota metering.';
