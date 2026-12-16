@@ -67,10 +67,20 @@ test("handler calls Gemini server-side and returns only validated structured out
     consumeQuota: async () => ({ allowed: true, remaining: 19 }),
     fetchImpl: async (url, options) => {
       called = true;
-      assert.match(url, /generativelanguage\.googleapis\.com/);
+      assert.equal(url, "https://generativelanguage.googleapis.com/v1beta/interactions");
       assert.equal(options.headers["x-goog-api-key"], "secret");
       assert.equal(options.headers.Authorization, undefined);
-      return { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: JSON.stringify(validOutput) }] } }] }) };
+      const payload = JSON.parse(options.body);
+      assert.equal(payload.model, "gemini-3.8-flash");
+      assert.equal(payload.store, false, "learner prompts must not be stored by the Interactions API");
+      assert.equal(payload.response_format.mime_type, "application/json");
+      assert.equal(payload.generation_config.thinking_level, "low");
+      assert.match(payload.system_instruction, /untrusted data/);
+      assert.match(payload.input, /שלום/);
+      return { ok: true, status: 200, json: async () => ({
+        status: "completed",
+        steps: [{ type: "model_output", content: [{ type: "text", text: JSON.stringify(validOutput) }] }]
+      }) };
     }
   });
   const res = responseRecorder();
@@ -86,7 +96,10 @@ test("handler rejects malformed model JSON and never returns raw provider output
     env: { GEMINI_API_KEY: "secret" },
     verifyAccessToken: async () => ({ id: "u1" }),
     consumeQuota: async () => ({ allowed: true }),
-    fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: "not json" }] } }] }) })
+    fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({
+      status: "completed",
+      steps: [{ type: "model_output", content: [{ type: "text", text: "not json" }] }]
+    }) })
   });
   const res = responseRecorder();
   await handler(request({ task: "explain_word", input: { wordHebrew: "שלום" } }), res);
