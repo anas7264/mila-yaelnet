@@ -176,7 +176,7 @@ try {
   // persist the submitted essay, or attempt a provider request.
   await offlinePage.getByRole("button", { name: "افتح مساعد Mila الدراسي" }).click();
   await offlinePage.locator('[data-action="smart-coach-tab"][data-tab="essay"]').click();
-  const offlineEssay = "أنا أحب تعلم اللغة العبرية لأنها تساعدني على فهم المجتمع.";
+  const offlineEssay = "אני אוהב ללמוד עברית כי השפה מעניינת וחשובה לעתיד.";
   await offlinePage.locator("#smartCoachEssay").fill(offlineEssay);
   await offlinePage.locator('[data-action="smart-coach-review-essay"]').click();
   await offlinePage.locator(".smart-coach-output").getByText(/هذه المهمة تحتاج إلى Gemini/).waitFor();
