@@ -10,7 +10,7 @@
 const TASKS = new Set(["explain_word", "context_examples", "diagnose_answer", "generate_drill", "review_paragraph", "study_coach", "review_essay"]);
 const isRecord = value => value && typeof value === "object" && !Array.isArray(value);
 const text = (value, max = 1500) => typeof value === "string" && value.trim().length > 0 && value.length <= max;
-function validateAIResult(task, data) {
+function validateAIResult(task, data, input = {}) {
   if (!isRecord(data)) return false;
   if (task === "explain_word") return text(data.meaningArabic, 500) && text(data.nuanceArabic, 500) &&
     Array.isArray(data.examples) && data.examples.length <= 4 &&
@@ -26,12 +26,18 @@ function validateAIResult(task, data) {
   if (task === "review_paragraph") return text(data.correctedText, 2500) && text(data.feedbackArabic, 1000) &&
     Array.isArray(data.corrections) && data.corrections.length <= 30 &&
     data.corrections.every(item => isRecord(item) && text(item.original, 300) && text(item.suggestion, 300) && text(item.reasonArabic, 500));
-  if (task === "study_coach") return text(data.answerArabic, 1200) &&
-    Array.isArray(data.steps) && data.steps.length <= 3 && data.steps.every(item => text(item, 180)) &&
-    ["practice_due", "practice_weak", "open_reading_lab", "open_library", "write_essay", "none"].includes(data.suggestedAction) &&
-    typeof data.suggestedWordHebrew === "string" && data.suggestedWordHebrew.length <= 120 &&
-    ["low", "medium", "high"].includes(data.confidence);
+  if (task === "study_coach") {
+    const allowedActions = ["practice_due", "practice_weak", "open_reading_lab", "open_library", "write_essay", "none"];
+    const weakWords = new Set((Array.isArray(input.weakWords) ? input.weakWords : []).map(item => item?.he));
+    return text(data.answerArabic, 1200) &&
+      Array.isArray(data.steps) && data.steps.length <= 3 && data.steps.every(item => text(item, 180)) &&
+      allowedActions.includes(data.suggestedAction) &&
+      typeof data.suggestedWordHebrew === "string" && data.suggestedWordHebrew.length <= 120 &&
+      (!data.suggestedWordHebrew || weakWords.has(data.suggestedWordHebrew)) &&
+      ["low", "medium", "high"].includes(data.confidence);
+  }
   if (task === "review_essay") {
+    const essay = typeof input.essayText === "string" ? input.essayText : "";
     const allowed = ["content", "organization", "vocabulary", "grammar"];
     const criteria = Array.isArray(data.criteria) ? data.criteria : [];
     const names = criteria.map(item => item?.criterion);
@@ -40,7 +46,8 @@ function validateAIResult(task, data) {
       criteria.every(item => isRecord(item) && ["strong", "developing", "needs_work"].includes(item.status) && text(item.feedbackArabic, 400)) &&
       Array.isArray(data.strengths) && data.strengths.length <= 3 && data.strengths.every(item => text(item, 200)) &&
       Array.isArray(data.corrections) && data.corrections.length <= 6 &&
-      data.corrections.every(item => isRecord(item) && text(item.original, 180) && text(item.suggestion, 180) && text(item.reasonArabic, 400)) &&
+      data.corrections.every(item => isRecord(item) && text(item.original, 180) && essay.includes(item.original) &&
+        text(item.suggestion, 180) && text(item.reasonArabic, 400)) &&
       text(data.nextStep, 220);
   }
   return false;
@@ -119,7 +126,7 @@ function createAIClient(options = {}) {
         return fallback(task, input, reason);
       }
       if (!isRecord(payload) || payload.ok !== true || payload.source !== "gemini" ||
-          !validateAIResult(task, payload.data)) return fallback(task, input, "invalid_ai_output");
+          !validateAIResult(task, payload.data, input)) return fallback(task, input, "invalid_ai_output");
       return {
         ok: true, source: "gemini", data: payload.data,
         ...(Number.isFinite(payload.quota?.remaining) ? { quota: { remaining: payload.quota.remaining } } : {})
