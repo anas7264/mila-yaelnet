@@ -162,7 +162,7 @@ try {
   assert.ok(offlineChecks.heading.length > 0, "application UI must render offline");
   assert.equal(offlineChecks.hasFSRS, true, "FSRS engine must initialize offline from its pinned cache");
   assert.equal(await offlinePage.locator(".smart-coach-dialog").count(), 0);
-  await offlinePage.locator('[data-action="smart-open-coach"]').click();
+  await offlinePage.getByRole("button", { name: "افتح مساعد Mila الدراسي" }).click();
   await offlinePage.locator(".smart-coach-dialog").waitFor();
   assert.match(await offlinePage.locator(".smart-coach-dialog").innerText(), /مساعد Mila الدراسي/);
   await offlinePage.keyboard.press("Escape");
