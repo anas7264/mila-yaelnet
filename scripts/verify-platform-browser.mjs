@@ -294,6 +294,24 @@ try {
     await startSmartSession("smart-exam-simulation", 900);
     await startSmartSession("smart-accuracy-first");
 
+    // The smart dashboard itself must remain usable on narrow screens.
+    for (const viewport of [
+      { width: 375, height: 844 },
+      { width: 768, height: 900 },
+      { width: 1366, height: 900 }
+    ]) {
+      await page.setViewportSize(viewport);
+      const layout = await page.evaluate(() => ({
+        viewport: document.documentElement.clientWidth,
+        document: document.documentElement.scrollWidth,
+        body: document.body.scrollWidth,
+        panel: document.querySelector(".smart-learning-panel")?.getBoundingClientRect().width || 0
+      }));
+      assert.ok(layout.document <= layout.viewport + 1 && layout.body <= layout.viewport + 1,
+        "smart dashboard horizontal overflow: " + JSON.stringify({ ...layout, requested: viewport.width }));
+      assert.ok(layout.panel > 0, "smart dashboard panel must remain visible at " + viewport.width + "px");
+    }
+
     // Search a real catalogue word, ask for its explanation, and verify a
     // grounded local result is shown for a guest without calling the API.
     const firstWord = await page.evaluate(() => window.YaelCatalog.officialWords()[0]);
