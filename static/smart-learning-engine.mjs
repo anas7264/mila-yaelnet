@@ -374,6 +374,13 @@ function searchLearningContent(query, context, limit = 20) {
       results.push({ id: expression.id, type: "expression", title: expression.title || "تعبير محفوظ", subtitle: "مكتبة التعابير" });
     }
   }
+  // Activities are searchable alongside vocabulary and expressions so the
+  // global search can route directly to a relevant learning action.
+  for (const command of buildCommandSuggestions(context)) {
+    if (normalizeText(command.label).includes(needle)) {
+      results.push({ id: command.id, type: "activity", title: command.label, subtitle: "نشاط تدريبي", action: command.action });
+    }
+  }
   return results.slice(0, Math.round(clamp(limit, 1, 100)));
 }
 function buildCommandSuggestions(context = {}) {
