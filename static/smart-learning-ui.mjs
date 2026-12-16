@@ -346,6 +346,10 @@ function createSmartLearningUI(options = {}) {
       options.onToast?.("أدخل تعبيرك العبري أولًا.");
       return { ok: false, error: "essay_required" };
     }
+    if (!/[א-ת]/u.test(essayText)) {
+      options.onToast?.("اكتب التعبير باللغة العبرية حتى تكون المراجعة دقيقة.");
+      return { ok: false, error: "essay_not_hebrew" };
+    }
     state.coachEssay = essayText;
     state.aiTask = "review_essay";
     return runAI("review_essay", { topic: state.coachTopic.trim().slice(0, 200), essayText });
@@ -476,6 +480,21 @@ function createSmartLearningUI(options = {}) {
     }
     if (action === "smart-coach-ask") return askCoach();
     if (action === "smart-coach-review-essay") return reviewEssay();
+    if (action === "smart-ai-explain-context") {
+      const wordHebrew = String(dataset.wordHebrew || "").trim().slice(0, 120);
+      const contextSentence = String(dataset.contextSentence || "").trim().slice(0, 260);
+      if (!wordHebrew || !contextSentence.includes(wordHebrew)) {
+        options.onToast?.("تعذر التحقق من سياق الكلمة. أعد تحليل النص ثم حاول مجددًا.");
+        return { ok: false, error: "invalid_word_context" };
+      }
+      state.coachOpen = true;
+      state.coachTab = "question";
+      state.coachQuestion = "اشرح لي معنى الكلمة العبرية «" + wordHebrew + "» في الجملة التي وجدتها فيها.";
+      state.coachFocus = false;
+      state.aiResult = null;
+      renderCoachDialog();
+      return runAI("explain_word", { wordHebrew, contextSentence });
+    }
     if (action === "smart-coach-follow-action") return followCoachAction(dataset.next);
     if (action === "smart-coach-practice-word") {
       const word = (context().words || []).find(item => item.he === dataset.wordHebrew);
