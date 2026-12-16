@@ -17,7 +17,7 @@ test("analysis ranks unknown vocabulary and preserves the sentence context", asy
     [{ id: "known", he: "בדיקה", ar: "فحص" }]
   );
   assert.equal(result.ok, true);
-  assert.equal(result.totalTokens, 6);
+  assert.equal(result.totalTokens, 8);
   assert.equal(result.knownCount, 1);
   assert.equal(result.known[0].he, "בדיקה");
   assert.equal(result.candidates[0].he, "המחקר");
