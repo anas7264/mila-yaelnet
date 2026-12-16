@@ -49,6 +49,46 @@ Never put an API key, access token, service-role key, prompt history, or generat
 - Prefer small pure functions and dependency injection over coupling UI logic to global browser state.
 - Do not use AI-generated explanations as dictionary facts unless they are clearly labelled as AI suggestions.
 
+## Smart-learning feature map
+
+The dashboard is an orchestration layer over existing Mila state; it is not a second learning database. Current implementation mapping:
+
+| # | Capability | Implementation |
+|---:|---|---|
+| 1 | Guided onboarding | Level, daily minutes, word goal, target date, direction, and reminder preferences in `smart-learning-ui.mjs`; normalized by storage and engine. |
+| 2 | What to study next | `recommendNextAction` and dashboard next-action card. |
+| 3 | Daily plan | `buildStudyPlan`, bounded by the learner's available minutes. |
+| 4 | Unified search | `searchLearningContent` searches Hebrew/Arabic vocabulary, saved expressions, and learning activities. |
+| 5 | Command palette | `buildCommandSuggestions` and Ctrl/Cmd+K palette. |
+| 6 | Resume last area | `lastLearningContext` stores the last supported page/stage; it does not restore an interrupted answer or timer. |
+| 7 | Contextual help | `getContextualHelp` explains the active learning area. |
+| 8 | Weakness detection | `rankWeakWords` uses recorded accuracy, attempts, and available review signals. |
+| 9 | Adaptive quizzes | Daily and accuracy-first queues prioritize weak, recently missed, and unseen words; diagnostic selection is distributed across stages. |
+| 10 | Error classification | `classifyAnswerError` detects literal missing/extra/substituted/reordered tokens; Gemini can provide richer language feedback. |
+| 11 | Repeated mistakes | Mistake history and `findConfusableWords` identify recurring wrong selections. |
+| 12 | Both translation directions | User-selected Hebrew→Arabic or Arabic→Hebrew mode is persisted and passed to the existing session engine. |
+| 13 | Confusable words | Pairs are derived only from recorded wrong-choice events, not guessed from spelling similarity. |
+| 14 | Contextual learning | Gemini may generate examples; local fallback uses stored dictionary examples only and returns unavailable rather than inventing facts. |
+| 15 | Mastery | Existing FSRS directional cards remain authoritative; smart-learning does not create a competing scheduler. |
+| 16 | Timed exam practice | A 30-item, 15-minute vocabulary simulation. This is not a full official YAEL exam simulation and must not be presented as one. |
+| 17 | Diagnostic test | Stage-distributed diagnostic vocabulary set. |
+| 18 | Daily quiz | Ten-item queue prioritizing weak/missed/unseen vocabulary, bounded by available data. |
+| 19 | Speed challenge | Ten-item, 60-second retrieval challenge. |
+| 20 | Smart retest | Untimed accuracy-first practice reuses the weak/missed-first selection strategy. |
+| 21 | Readiness indicator | Estimate includes value, confidence, sample size, coverage, accuracy, and an explicit non-official-score disclaimer. |
+| 22 | Mastery map | Stage-by-stage and direction-by-direction accuracy view. |
+| 23 | Weekly progress | Seven-day report is calculated from recorded learning events. |
+| 24 | Adaptive goals | Daily-goal suggestion uses recent completed-session volume; it is a suggestion, not an automatic change. |
+| 25 | In-site reminders | Dashboard reminders support once-daily dismissal or display on each page visit; no push notification or background notification permission is requested. |
+
+### AI and data boundaries
+
+- Gemini is used only for the five allowlisted tasks in `server/gemini-core.js`; local selection, plans, progress analytics, and quizzes do not depend on Gemini.
+- The browser client never stores the Gemini key. AI responses remain transient and do not change FSRS, mastery, saved answers, or progress.
+- A timed vocabulary simulation is not a full Yael exam. Do not infer reading-comprehension or essay readiness from vocabulary-only data.
+- Resume means returning to the last page/stage context, not resuming a partially answered timed session.
+- Reminder delivery is in-page only. Do not add browser push notifications without a separate permission and privacy design.
+
 ## Verification
 
 Run all of these through GitHub Actions before merging:
