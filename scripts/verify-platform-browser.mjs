@@ -394,7 +394,7 @@ try {
   assert.equal(importedReadingWord.ar, "قابلية التفسير");
   assert.match(importedReadingWord.notes, /אינטרפרטביליות/);
   await readingPage.locator('[data-action="reading-lab-practice"]').click();
-  await readingPage.locator("#appView .session-controls").waitFor();
+  await readingPage.locator("#appView .session-controls").first().waitFor();
   await readingPage.locator('[data-action="exit-session"]').click();
   await readingPage.close();
 
