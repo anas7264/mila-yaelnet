@@ -696,9 +696,9 @@ body.focus-mode .app-view{max-width:980px;padding-top:42px}
 .smart-criterion-status{font-size:12px;font-weight:800}
 .smart-criterion-status.status-strong{color:var(--success,#32956c)}
 .smart-criterion-status.status-needs_work{color:var(--danger,#c65b54)}
-.smart-next-exercise{padding:10px;border-inline-start:3px solid var(--accent);background:var(--surface)}
+.smart-next-exercise{padding:10px;border-inline-start:3px solid var(--gold);background:var(--surface)}
 .smart-coach-dialog footer{border-top:1px solid var(--line);padding-top:10px}
-.smart-coach-dialog button:focus-visible,.smart-coach-dialog textarea:focus-visible,.smart-coach-dialog input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.smart-coach-dialog button:focus-visible,.smart-coach-dialog textarea:focus-visible,.smart-coach-dialog input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 @media(max-width:600px){.smart-coach-dialog{width:calc(100vw - 16px);max-height:92dvh;padding:14px}.smart-essay-criteria{grid-template-columns:1fr}.smart-essay-count{display:grid}.smart-coach-tabs button{flex:1}.smart-coach-suggestions button{flex:1 1 100%}}
 
 
