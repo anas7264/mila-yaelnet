@@ -109,6 +109,26 @@
       if (failure) console.error("Mila expression modules failed to load", failure.reason);
     });
 
+    // Optional smart-learning modules: their failure must not prevent the
+    // existing vocabulary, expression, and FSRS experiences from booting.
+    const smartLearningModulesReady = Promise.allSettled([
+      import("/static/smart-learning-engine.mjs?v=1"),
+      import("/static/ai-client.mjs?v=1"),
+      import("/static/smart-learning-ui.mjs?v=1")
+    ]).then((results) => {
+      const failed = results.find(result => result.status === "rejected");
+      if (failed) {
+        console.error("Mila smart-learning modules failed to load", failed.reason);
+        return null;
+      }
+      window.MilaSmartLearning = {
+        engine: results[0].value,
+        aiClient: results[1].value,
+        createSmartLearningUI: results[2].value.createSmartLearningUI
+      };
+      return window.MilaSmartLearning;
+    });
+
     const showSyncFailure = (error) => {
       console.error("Mila sync module failed to load", error);
       const showFailure = () => {
@@ -142,6 +162,7 @@
 
     window.MilaFSRSReady = (async () => {
       await expressionModulesReady;
+      await smartLearningModulesReady;
       const [engineModule, fsrsLibrary] = await Promise.all([
         import("/static/fsrs-engine.mjs?v=4"),
         import("https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm")

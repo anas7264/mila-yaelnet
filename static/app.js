@@ -116,6 +116,56 @@
   const masteredWords = (source = allWords()) => source.filter((w) => progressOf(w.id).mastered);
   const newWords = (source = allWords()) => source.filter((w) => !(Number(progressOf(w.id).attempts) || 0));
 
+  /**
+   * Build a read-only snapshot for smart recommendations. Existing modules remain
+   * owners of vocabulary, progress, adaptive cards, and expressions; this module
+   * only receives their current values and never stores a competing copy.
+   */
+  function getSmartLearningContext() {
+    let adaptiveState = null;
+    try { adaptiveState = JSON.parse(localStorage.getItem("mila-yaelnet-adaptive-v1") || "null"); }
+    catch { adaptiveState = null; }
+    const expressionSnapshot = expressionUI?.getSnapshot?.();
+    return {
+      words: allWords(), progress: state.progress, adaptiveState,
+      mistakes: state.mistakes, learningEvents: state.learningEvents || {},
+      sessions: state.sessions || [], daily: state.daily,
+      dueCount: dueWords().length,
+      expressions: expressionSnapshot?.searchExpressions || [],
+      lastLearningContext: state.settings?.smartLearning?.lastLearningContext || null,
+      activeArea: ui.view
+    };
+  }
+
+  const smartLearningModules = window.MilaSmartLearning || null;
+  const smartAIClient = smartLearningModules?.aiClient?.createAIClient?.({
+    getAccessToken: async () => window.MilaAuth?.getAccessToken?.() || null,
+    localFallback: (task, input) =>
+      smartLearningModules.engine.createLocalAIResult(task, input, getSmartLearningContext())
+  }) || null;
+  const smartLearningUI = smartLearningModules?.createSmartLearningUI
+    ? smartLearningModules.createSmartLearningUI({
+      engine: smartLearningModules.engine, aiClient: smartAIClient,
+      root: document, getContext: getSmartLearningContext,
+      getPreferences: () => state.settings?.smartLearning || {},
+      onSavePreferences: (preferences) => {
+        state.settings.smartLearning = { ...(state.settings.smartLearning || {}), ...preferences };
+        return persist();
+      },
+      onStartSession: (config) => startStudioSession({ ...ui.studioDraft, ...config }),
+      onDispatch: (action, dataset) => handleAction(action, { dataset }),
+      onNavigate: (target) => {
+        navigate(target.view, target);
+        if (target.view === "expressions" && target.expressionId && expressionUI) {
+          return expressionUI.handleAction("expression-open", { dataset: { expressionId: target.expressionId } });
+        }
+        return true;
+      },
+      onToast: (message) => toast(message),
+      now: () => new Date().toISOString()
+    })
+    : null;
+
   function persist() {
     const ok = STORE.saveState(state, localStorage);
     if (!ok) {
@@ -294,7 +344,8 @@
     const dueMarkup = due.length ? `<div class="due-list">${due.map((w) => `<div class="due-item"><span class="hebrew-chip" lang="he" dir="rtl">${esc(w.he)}</span><div class="due-meaning"><strong lang="ar" dir="rtl">${esc(w.ar)}</strong><small>${esc(w.stageTitle || "كلمات إضافية")}</small></div><span class="due-flag">مستحقة</span></div>`).join("")}</div><div class="form-actions"><button class="button button-soft button-small" data-action="practice-source" data-source="due">ابدأ مراجعة المستحق</button></div>` : emptyState("↻", "لا توجد مراجعات مستحقة", "سيظهر هنا ما يحين موعد مراجعته حسب تقدمك.");
     const history = latest.length ? `<div class="history-list">${latest.map((item) => `<div class="history-row"><div><strong>${esc(item.title || "جلسة تدريب")}</strong><small>${formatDate(item.finishedAt)} · ${item.total || 0} سؤال</small></div><span class="badge ${item.accuracy >= 75 ? "badge-green" : "badge-gold"}">${item.accuracy || 0}%</span></div>`).join("")}</div>` : emptyState("◷", "لا توجد جلسات بعد", "ابدأ جلسة قصيرة لتظهر نتائجك وسجلّك هنا.");
     $("appView").innerHTML = `
-      ${pageHead("YOUR LEARNING DESK", "مرحبًا بك في مساحة مילה", "تضم مكتبة مילה الآن 1,400 مفردة أكاديمية مع المعاني والأمثلة والجذور المتاحة. ابدأ من المراحل التعليمية أو استكشف المكتبة كاملة.", '<button class="button button-primary" data-action="open-studio">✳ إنشاء تمرين مخصص</button>')}
+      ${pageHead("YOUR LEARNING DESK", "مرحبًا بك في مساحة מילה", "تضم مكتبة مילה الآن 1,400 مفردة أكاديمية مع المعاني والأمثلة والجذور المتاحة. ابدأ من المراحل التعليمية أو استكشف المكتبة كاملة.", '<button class="button button-primary" data-action="open-studio">✳ إنشاء تمرين مخصص</button>')}
+      ${smartLearningUI ? smartLearningUI.renderDashboardPanel() : ""}
       <section class="dashboard-hero"><div class="hero-content">
         <div class="hero-kicker">YOUR NEXT LEVEL STARTS HERE</div><h2 class="hero-title">مكتبتك الأكاديمية جاهزة للتعلّم</h2>
         <p class="hero-copy">بين يديك 1,400 مفردة مرتبة في 18 مرحلة، مع أمثلة بالعبرية وترجمتها العربية. تقدّمك الشخصي يبدأ من الصفر ويُحفظ بشكل مستقل.</p>
@@ -825,6 +876,16 @@
     }
     const pageContextChanged = ui.view !== view || (params.stageId && ui.stageId !== params.stageId) || (params.tab && ui.stageTab !== params.tab);
     if (pageContextChanged) ui.wordListPage = 1;
+    // Store only the last page/context, never an active answer or open question.
+    // This metadata stays in settings and follows Mila's existing backup/sync path.
+    if (smartLearningUI && ["dashboard", "stages", "stage", "studio", "library", "review", "analytics", "expressions"].includes(view)) {
+      const previous = state.settings.smartLearning || {};
+      const target = { view, ...(view === "stage" ? { stageId: params.stageId || ui.stageId } : {}) };
+      if (JSON.stringify(previous.lastLearningContext || null) !== JSON.stringify(target)) {
+        state.settings.smartLearning = { ...previous, lastLearningContext: target };
+        persist();
+      }
+    }
     ui.view = view;
     if (params.stageId) ui.stageId = params.stageId;
     if (params.tab) ui.stageTab = params.tab;
@@ -1240,6 +1301,12 @@
   function startStudioSession(config = ui.studioDraft) {
     const source = config.source || "all";
     let targets = selectWordsForSource(source, config.stageId);
+    // Smart quizzes may supply a deterministic, locally selected subset. Keep
+    // ownership of vocabulary and session construction in the main app.
+    if (Array.isArray(config.targetWordIds)) {
+      const selectedIds = new Set(config.targetWordIds.filter(id => typeof id === "string").slice(0, 100));
+      targets = targets.filter(word => selectedIds.has(word.id));
+    }
     if (source === "due") {
       const direction = window.MilaFSRS.directionForMode(
         config.mode,
@@ -1892,6 +1959,15 @@
   }
 
   function handleAction(action, target) {
+    if (action.startsWith("smart-")) {
+      if (!smartLearningUI) { toast("تعذر تحميل مسار التعلم الذكي. يمكنك متابعة الأدوات المعتادة.", "error"); return; }
+      Promise.resolve(smartLearningUI.handleAction(action, target)).catch((error) => {
+        console.error("Mila smart-learning action failed:", action, error);
+        window.MilaErrorMonitor?.captureException?.(error, { area: "smart-learning", action });
+        toast("تعذر إكمال المساعدة الذكية. بقي تقدمك الدراسي كما هو.", "error");
+      });
+      return;
+    }
     if (action.startsWith("expression-")) {
       if (!expressionUI) {
         toast("تعذر تحميل مكتبة التعابير. حدّث الصفحة ثم حاول مرة أخرى.", "error");
@@ -2137,6 +2213,12 @@
   function initialize() {
     applySettings();
     bindEvents();
+    // Smart learning is optional and must never block the original app bootstrap.
+    try { smartLearningUI?.initialize?.(); }
+    catch (error) {
+      console.error("Mila smart-learning UI initialization failed:", error);
+      window.MilaErrorMonitor?.captureException?.(error, { area: "smart-learning", action: "initialize" });
+    }
     if (expressionUI) {
       window.addEventListener("mila:auth-scope-change", (event) => {
         const detail = event.detail || {};

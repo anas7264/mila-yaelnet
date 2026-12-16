@@ -1038,6 +1038,13 @@ function createExpressionUI(options = {}) {
         error: state.error,
         message: state.message,
         expressions: state.expressions.map(item => item.id),
+        // Platform-wide search receives display text only, never private review
+        // metadata, memorization answers, personal hints, or backup state.
+        searchExpressions: state.expressions.map(item => ({
+          id: item.id,
+          title: item.title,
+          paragraphs: item.paragraphOrder.map(id => item.paragraphsById[id]?.sourceText).filter(Boolean)
+        })),
         deleted: state.deleted.map(item => item.id),
         revision: state.revision,
         draft: state.draft ? { mode: state.draft.mode, title: state.draft.title, pastedText: state.draft.pastedText, paragraphs: state.draft.paragraphs.map(item => ({ id: item.id, sourceText: item.sourceText })), errors: [...state.draft.errors] } : null,

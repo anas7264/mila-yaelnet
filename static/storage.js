@@ -73,12 +73,78 @@
         feedbackTiming: "instant",
         focusMode: false,
         sound: false,
-        largeText: false
+        largeText: false,
+        smartLearning: {
+          schemaVersion: 1,
+          level: "intermediate",
+          dailyMinutes: 20,
+          dailyGoal: 10,
+          targetDate: null,
+          remindersEnabled: false,
+          remindersTime: "18:00",
+          preferredDirection: "he-ar",
+          onboardingComplete: false,
+          lastLearningContext: null
+        }
       },
       daily: { lastDate: "", streak: 0, completed: 0 },
       legacyTotals: null,
       adaptiveEventIds: {},
       learningEvents: {}
+    };
+  }
+
+
+  /**
+   * Smart-learning preferences are user-owned settings, not a second learning
+   * database. Normalize them at the same trust boundary as all other state so
+   * backups and cloud sync preserve only a small, validated preference object.
+   */
+  function normalizeSmartLearningSettings(value) {
+    const input = value && typeof value === "object" && !Array.isArray(value) ? value : {};
+    const clampInteger = (raw, minimum, maximum, fallback) => {
+      const numeric = Number(raw);
+      return Number.isFinite(numeric)
+        ? Math.round(Math.max(minimum, Math.min(maximum, numeric)))
+        : fallback;
+    };
+    const level = ["beginner", "intermediate", "advanced"].includes(input.level)
+      ? input.level : "intermediate";
+    const targetDate = typeof input.targetDate === "string" &&
+      /^\d{4}-\d{2}-\d{2}$/.test(input.targetDate) &&
+      Number.isFinite(Date.parse(input.targetDate + "T00:00:00.000Z")) &&
+      new Date(input.targetDate + "T00:00:00.000Z").toISOString().slice(0, 10) === input.targetDate
+      ? input.targetDate : null;
+    const validViews = new Set(["dashboard", "stages", "stage", "studio", "library", "review", "analytics", "expressions"]);
+    const rawTarget = input.lastLearningContext && typeof input.lastLearningContext === "object" &&
+      !Array.isArray(input.lastLearningContext) ? input.lastLearningContext : null;
+    let lastLearningContext = null;
+    if (rawTarget && validViews.has(rawTarget.view)) {
+      lastLearningContext = {
+        view: rawTarget.view,
+        ...(rawTarget.view === "stage" && typeof rawTarget.stageId === "string" &&
+          rawTarget.stageId.trim() && rawTarget.stageId.length <= 120
+          ? { stageId: rawTarget.stageId.trim() } : {})
+      };
+    }
+    return {
+      schemaVersion: 1,
+      level,
+      dailyMinutes: clampInteger(input.dailyMinutes, 5, 120, 20),
+      dailyGoal: clampInteger(input.dailyGoal, 1, 100, 10),
+      targetDate,
+      remindersEnabled: input.remindersEnabled === true,
+      reminderFrequency: input.reminderFrequency === "each_visit" ? "each_visit" : "daily",
+      lastReminderDismissedDate: typeof input.lastReminderDismissedDate === "string" &&
+        /^\d{4}-\d{2}-\d{2}$/.test(input.lastReminderDismissedDate) &&
+        Number.isFinite(Date.parse(input.lastReminderDismissedDate + "T00:00:00.000Z")) &&
+        new Date(input.lastReminderDismissedDate + "T00:00:00.000Z").toISOString().slice(0, 10) === input.lastReminderDismissedDate
+        ? input.lastReminderDismissedDate : null,
+      remindersTime: typeof input.remindersTime === "string" &&
+        /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(input.remindersTime) ? input.remindersTime : "18:00",
+      preferredDirection: input.preferredDirection === "ar-he" ? "ar-he" : "he-ar",
+      onboardingComplete: input.onboardingComplete === true,
+      lastLearningContext
     };
   }
 
@@ -388,6 +454,7 @@
         focusMode: Boolean(settings.focusMode),
         sound: Boolean(settings.sound),
         largeText: Boolean(settings.largeText),
+        smartLearning: normalizeSmartLearningSettings(settings.smartLearning),
         presets
       },
       daily: {

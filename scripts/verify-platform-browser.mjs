@@ -80,6 +80,9 @@ try {
 
   async function openApp({ seedLegacy = false } = {}) {
     const page = await context.newPage();
+    // Register one dialog handler per page so confirms are accepted exactly once
+    // across all dashboard, adaptive, and dictionary flows.
+    page.on("dialog", dialog => dialog.accept());
     if (seedLegacy) {
       await page.addInitScript(() => {
         localStorage.setItem("__mila_learning_reset_v3", "1");
@@ -181,7 +184,7 @@ try {
 
     // Exercise an actual four-option question and its FSRS self-rating in both
     // language directions, rather than asserting that the launch cards exist.
-    page.on("dialog", dialog => dialog.accept());
+
     for (const [direction, expectedLanguage] of [["he-ar", "he"], ["ar-he", "ar"]]) {
       await page.locator(`#appView [data-adaptive-mode="multiple-choice"][data-adaptive-start="${direction}"]`).click();
       await page.locator("#appView .adaptive-choice").nth(0).waitFor();
@@ -226,6 +229,114 @@ try {
     }
   }
 
+  async function assertSmartLearningDashboard(page) {
+    const unexpectedAIRequests = [];
+    page.on("request", request => {
+      if (new URL(request.url()).pathname === "/api/ai") unexpectedAIRequests.push(request.url());
+    });
+    await page.locator(".smart-learning-panel").waitFor();
+    assert.match(await page.locator("#smart-learning-title").innerText(), /مسار تعلمك الذكي/);
+
+    // Save onboarding preferences through the actual dashboard and verify
+    // they are persisted inside the existing learner settings envelope.
+    await page.locator('[data-smart-input="daily-minutes"]').fill("25");
+    await page.locator('[data-smart-input="daily-goal"]').fill("12");
+    await page.locator('[data-smart-input="preferred-direction"]').selectOption("ar-he");
+    await page.locator('[data-smart-input="reminder-frequency"]').selectOption("each_visit");
+    await page.locator('[data-smart-input="reminders-enabled"]').check();
+    await page.locator('[data-action="smart-save-profile"]').click();
+    const preferences = await page.evaluate(() => {
+      const saved = JSON.parse(localStorage.getItem("mila-yaelnet-studio-v3") || "null");
+      return saved?.settings?.smartLearning || null;
+    });
+    assert.equal(preferences?.dailyMinutes, 25);
+    assert.equal(preferences?.dailyGoal, 12);
+    assert.equal(preferences?.remindersEnabled, true);
+    assert.equal(preferences?.preferredDirection, "ar-he");
+    assert.equal(preferences?.reminderFrequency, "each_visit");
+    assert.equal(preferences?.onboardingComplete, true);
+    // Saving the reminder preference must update the visible dashboard without
+    // requiring a route change or full-page reload.
+    await page.locator('#appView [data-action="smart-dismiss-reminder"]').waitFor();
+    await page.locator('#appView [data-action="smart-dismiss-reminder"]').click();
+    assert.equal(await page.locator("#appView .smart-reminder-banner").count(), 0);
+    assert.equal(await page.locator("#appView .smart-reminder-empty").count(), 1);
+
+    // Exercise the real session bridge, not just the presence of dashboard
+    // buttons. The first deliberately incorrect answer seeds a genuine weak
+    // word/mistake so the corresponding adaptive queues have real source data.
+
+    const startSmartSession = async (action, expectedTimer = null) => {
+      await page.locator('#appView [data-action="' + action + '"]').click();
+      await page.locator("#appView .question-card").waitFor();
+      assert.match(await page.locator("#appView .question-kicker").innerText(), /ARABIC → HEBREW/);
+      if (expectedTimer === null) {
+        assert.equal(await page.locator("#sessionTimer").count(), 0);
+      } else {
+        await page.locator("#sessionTimer").waitFor();
+      }
+      await page.locator('#appView [data-action="exit-session"]').click();
+      await page.locator(".smart-learning-panel").waitFor();
+    };
+
+    await page.locator('#appView [data-action="smart-practice-new"]').click();
+    await page.locator("#appView .question-card").waitFor();
+    const wrongOptionId = await page.evaluate(() => {
+      const prompt = document.querySelector("#appView .question-prompt")?.textContent?.trim();
+      const words = new Map(window.YaelCatalog.officialWords().map(word => [word.id, word]));
+      const buttons = [...document.querySelectorAll("#appView .choice-button")];
+      return buttons.find(button => words.get(button.dataset.wordId)?.ar !== prompt)?.dataset.wordId || null;
+    });
+    assert.ok(wrongOptionId, "the reverse-direction question must expose a non-matching distractor");
+    await page.locator('#appView .choice-button[data-word-id="' + wrongOptionId + '"]').click();
+    await page.locator("#appView .choice-button.incorrect").waitFor();
+    await page.locator('#appView [data-action="exit-session"]').click();
+    await page.locator(".smart-learning-panel").waitFor();
+
+    await startSmartSession("smart-practice-weak");
+    await startSmartSession("smart-practice-mistakes");
+    await startSmartSession("smart-daily-quiz");
+    await startSmartSession("smart-diagnostic");
+    await startSmartSession("smart-timed-challenge", 60);
+    await startSmartSession("smart-exam-simulation", 900);
+    await startSmartSession("smart-accuracy-first");
+
+    // The smart dashboard itself must remain usable on narrow screens.
+    for (const viewport of [
+      { width: 375, height: 844 },
+      { width: 768, height: 900 },
+      { width: 1366, height: 900 }
+    ]) {
+      await page.setViewportSize(viewport);
+      const layout = await page.evaluate(() => ({
+        viewport: document.documentElement.clientWidth,
+        document: document.documentElement.scrollWidth,
+        body: document.body.scrollWidth,
+        panel: document.querySelector(".smart-learning-panel")?.getBoundingClientRect().width || 0
+      }));
+      assert.ok(layout.document <= layout.viewport + 1 && layout.body <= layout.viewport + 1,
+        "smart dashboard horizontal overflow: " + JSON.stringify({ ...layout, requested: viewport.width }));
+      assert.ok(layout.panel > 0, "smart dashboard panel must remain visible at " + viewport.width + "px");
+    }
+
+    // Search a real catalogue word, ask for its explanation, and verify a
+    // grounded local result is shown for a guest without calling the API.
+    const firstWord = await page.evaluate(() => window.YaelCatalog.officialWords()[0]);
+    await page.locator('[data-smart-input="search"]').fill(firstWord.ar);
+    await page.locator("#smart-search-results .smart-search-item").first().waitFor();
+    await page.locator('#smart-search-results [data-action="smart-ai-explain"]').first().click();
+    await page.locator("#smart-ai-output .smart-source-label").waitFor();
+    assert.match(await page.locator("#smart-ai-output .smart-source-label").innerText(), /المحرك المحلي/);
+    assert.deepEqual(unexpectedAIRequests, [], "guest local fallback must not call the Gemini endpoint");
+
+    // The command palette must open, filter, and route through the existing app.
+    await page.keyboard.press("Control+k");
+    await page.locator(".smart-command-dialog").waitFor();
+    await page.locator('[data-smart-input="command-search"]').fill("مكتبة الكلمات");
+    await page.locator('.smart-command-list [data-command="open-library"]').click();
+    await page.locator("#appView .page-title").filter({ hasText: "مكتبة الكلمات" }).waitFor();
+  }
+
   const firstPage = await openApp({ seedLegacy: true });
   assert.equal(await firstPage.evaluate(() => window.MilaFSRS.directionForMode("typed-ar-he", "he-ar")), "ar-he");
   const purgeState = await firstPage.evaluate(() => {
@@ -255,6 +366,7 @@ try {
   assert.equal(purgeState.extrasCount, 0);
   assert.equal(purgeState.mistakesCount, 0);
   assert.equal(purgeState.sessionsCount, 0);
+  await assertSmartLearningDashboard(firstPage);
   await assertDictionaryWorkspace(firstPage);
   await firstPage.close();
 
@@ -265,7 +377,6 @@ try {
   // Exercise the actual responsive layout at phone, tablet, laptop, and wide
   // desktop widths. Assert document-level overflow, not just the app container.
   const responsivePage = await openApp();
-  responsivePage.on("dialog", dialog => dialog.accept());
   await responsivePage.locator("#adaptiveNavButton").click();
   await responsivePage.locator("#appView .adaptive-page").waitFor();
   const adaptiveViewports = [
