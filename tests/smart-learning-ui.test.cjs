@@ -57,6 +57,7 @@ test("onboarding saves bounded preferences through the supplied persistence call
     "daily-minutes": { value: "45" },
     "daily-goal": { value: "18" },
     "level": { value: "advanced" },
+    "preferred-direction": { value: "ar-he" },
     "target-date": { value: "2027-10-01" },
     "reminders-enabled": { checked: true }
   });
@@ -69,6 +70,7 @@ test("onboarding saves bounded preferences through the supplied persistence call
   assert.equal(saved.dailyMinutes, 45);
   assert.equal(saved.dailyGoal, 18);
   assert.equal(saved.level, "advanced");
+  assert.equal(saved.preferredDirection, "ar-he");
   assert.equal(saved.onboardingComplete, true);
   assert.equal(saved.remindersEnabled, true);
 });
