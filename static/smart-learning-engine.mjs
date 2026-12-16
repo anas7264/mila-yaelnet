@@ -405,7 +405,7 @@ function buildCommandSuggestions(context = {}) {
 }
 function getResumeTarget(context = {}) {
   const target = record(context.lastLearningContext);
-  const views = new Set(["dashboard", "stages", "stage", "studio", "library", "review", "analytics", "expressions"]);
+  const views = new Set(["dashboard", "stages", "stage", "studio", "library", "reading-lab", "review", "analytics", "expressions"]);
   if (views.has(target.view)) return { view: target.view, ...(typeof target.stageId === "string" ? { stageId: target.stageId } : {}) };
   const latest = (Array.isArray(context.sessions) ? context.sessions : []).slice(-1)[0];
   if (latest?.settings?.stageId) return { view: "stage", stageId: latest.settings.stageId };
