@@ -128,7 +128,7 @@ function createSmartLearningUI(options = {}) {
       provider_http_error: "لم يقبل خادم الذكاء الاصطناعي الطلب. تحقق من الاتصال أو حاول لاحقًا.",
       invalid_json: "وصل رد لا يمكن قراءته من Gemini؛ لم نعرضه كإجابة تعليمية.",
       daily_ai_quota_exceeded: "اكتملت الحصة اليومية للمساعد الذكي. تابع المراجعة المحلية الآن.",
-      offline: "أنت دون اتصال. استخدمنا ما يمكن تنفيذه محليًا دون إرسال نصك.",
+      offline: "أنت دون اتصال؛ لم نرسل نصك إلى Gemini. يمكنك متابعة الأدوات المحلية.",
       timeout: "تأخر رد Gemini. لم نوقف دراستك؛ جرّب لاحقًا أو تابع بالأدوات المحلية.",
       ai_unavailable: "Gemini غير متاح حاليًا. لم نفقد إجابتك ويمكنك متابعة الدراسة المحلية.",
       quota_service_unavailable: "تعذر التحقق من حصة Gemini. أوقفنا الطلب لحماية حسابك، ويمكنك مواصلة الدراسة محليًا.",
@@ -143,7 +143,12 @@ function createSmartLearningUI(options = {}) {
   function renderAIResult(result = state.aiResult) {
     if (state.aiBusy) return '<p role="status" class="smart-ai-loading">جارٍ تجهيز المساعدة التعليمية… لا حاجة لإعادة الضغط.</p>';
     if (!result) return '<p class="smart-muted">تظهر هنا المساعدة بعد طلبها. لن تُغيّر النتيجة تقدمك الدراسي تلقائيًا.</p>';
-    if (!result.ok) return '<div class="smart-ai-result" role="status"><p>' + fallbackCopy(result.fallbackReason || result.error) + '</p></div>';
+    if (!result.ok) {
+      const message = result.error === "local_fallback_unavailable"
+        ? fallbackCopy(result.error) + (result.fallbackReason ? " " + fallbackCopy(result.fallbackReason) : "")
+        : fallbackCopy(result.fallbackReason || result.error);
+      return '<div class="smart-ai-result" role="status"><p>' + escapeHTML(message) + '</p></div>';
+    }
     const source = result.source === "gemini" ? "Gemini" : "المحرك المحلي · Mila";
     const data = result.data || {};
     let body = "";
