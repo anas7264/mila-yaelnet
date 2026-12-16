@@ -51,6 +51,7 @@
         <button class="nav-item" type="button" data-view="studio"><span class="nav-icon">✳</span><span>مختبر التدريب</span><span class="nav-chip">PRO</span></button>
         <p class="nav-caption nav-caption-spaced">المراجعة والمعرفة</p>
         <button class="nav-item" type="button" data-view="library"><span class="nav-icon">▦</span><span>مكتبة الكلمات</span><span id="libraryNavCount" class="nav-count">0</span></button>
+        <button class="nav-item" type="button" data-view="reading-lab"><span class="nav-icon">א↔ع</span><span>مختبر النصوص</span><span class="nav-chip">NEW</span></button>
         <button class="nav-item" type="button" data-view="expressions"><span class="nav-icon">✎</span><span>مكتبة التعابير</span></button>
         <button class="nav-item" type="button" data-view="review"><span class="nav-icon">↻</span><span>مركز المراجعة</span><span id="reviewNavCount" class="nav-count accent-count">0</span></button>
         <button class="nav-item" type="button" data-view="analytics"><span class="nav-icon">▥</span><span>التحليلات والأداء</span></button>
@@ -160,7 +161,16 @@
       showFailure();
     };
 
+    const readingLabReady = import("/static/reading-lab.mjs?v=1").then((module) => {
+      window.MilaReadingLab = module;
+      return module;
+    }).catch((error) => {
+      console.error("Mila contextual reading lab failed to load", error);
+      return null;
+    });
+
     window.MilaFSRSReady = (async () => {
+      await readingLabReady;
       await expressionModulesReady;
       await smartLearningModulesReady;
       const [engineModule, fsrsLibrary] = await Promise.all([
