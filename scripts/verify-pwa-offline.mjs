@@ -98,7 +98,7 @@ try {
         }, { once: true });
       });
     }
-    const cache = await caches.open("mila-yaelnet-v63");
+    const cache = await caches.open("mila-yaelnet-v64");
     return {
       active: ready.active?.state,
       controlled: Boolean(navigator.serviceWorker.controller),
@@ -106,7 +106,7 @@ try {
       adapter: Boolean(await cache.match("/static/fsrs-engine.mjs?v=4")),
       runtime: Boolean(await cache.match("https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm")),
       app: Boolean(await cache.match("/static/app.js")),
-      catalogue: Boolean(await cache.match("/static/catalog.js?v=2"))
+      catalogue: Boolean(await cache.match("/static/catalog.js?v=2")),\n      readingLab: Boolean(await cache.match("/static/reading-lab.mjs?v=1"))
     };
   });
 
@@ -116,7 +116,7 @@ try {
   assert.equal(registration.adapter, true, "pinned FSRS adapter must be cached");
   assert.equal(registration.runtime, true, "pinned FSRS CDN runtime must be cached");
   assert.equal(registration.app, true, "application entry point must be cached");
-  assert.equal(registration.catalogue, true, "the full 1,400-word catalogue must be cached");
+  assert.equal(registration.catalogue, true, "the full 1,400-word catalogue must be cached");\n  assert.equal(registration.readingLab, true, "contextual reading lab module must be cached for offline use");
 
   await context.setOffline(true);
   const offlinePage = await context.newPage();
