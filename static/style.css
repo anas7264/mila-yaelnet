@@ -675,19 +675,19 @@ body.focus-mode .app-view{max-width:980px;padding-top:42px}
 .smart-coach-dialog>header>div{display:grid;gap:4px}
 .smart-coach-dialog>header strong{font-size:19px}
 .smart-coach-dialog>header small,.smart-coach-dialog footer small{color:var(--muted);line-height:1.7}
-.smart-coach-dialog>header button{flex:0 0 38px;width:38px;height:38px;border:1px solid var(--line);border-radius:12px;background:var(--surface-soft);font-size:22px}
-.smart-coach-context{padding:10px 12px;border-radius:12px;background:var(--surface-soft);color:var(--muted);font-size:12px;line-height:1.8}
+.smart-coach-dialog>header button{flex:0 0 38px;width:38px;height:38px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2);font-size:22px}
+.smart-coach-context{padding:10px 12px;border-radius:12px;background:var(--surface-2);color:var(--muted);font-size:12px;line-height:1.8}
 .smart-coach-tabs,.smart-coach-suggestions{display:flex;flex-wrap:wrap;gap:8px}
-.smart-coach-tabs button,.smart-coach-suggestions button{border:1px solid var(--line);border-radius:999px;padding:8px 13px;background:var(--surface);color:var(--text);font:inherit;font-size:13px}
-.smart-coach-tabs button.active,.smart-coach-tabs button[aria-selected="true"]{border-color:var(--accent);background:var(--surface-soft);font-weight:800}
+.smart-coach-tabs button,.smart-coach-suggestions button{border:1px solid var(--line);border-radius:999px;padding:8px 13px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px}
+.smart-coach-tabs button.active,.smart-coach-tabs button[aria-selected="true"]{border-color:var(--gold);background:var(--surface-2);font-weight:800}
 .smart-coach-form{display:grid;gap:10px}
 .smart-coach-form label{font-weight:750;font-size:13px}
 .smart-coach-form textarea,.smart-coach-form input{width:100%;min-width:0}
 .smart-coach-essay{min-height:180px;line-height:2;font-family:"Noto Sans Hebrew","Heebo",sans-serif}
 .smart-essay-count{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:12px}
-.smart-essay-count strong{color:var(--text)}
+.smart-essay-count strong{color:var(--ink)}
 .smart-coach-output{min-width:0;display:grid;gap:10px}
-.smart-coach-output .smart-ai-result{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface-soft);line-height:1.8}
+.smart-coach-output .smart-ai-result{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface-2);line-height:1.8}
 .smart-coach-output .smart-ai-result p{margin:0}
 .smart-coach-output .smart-ai-result ol,.smart-coach-output .smart-ai-result ul{margin:0;padding-inline-start:24px}
 .smart-essay-criteria{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
