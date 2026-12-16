@@ -258,7 +258,7 @@ function estimateReadiness(context) {
   const coverage = covered / words.length;
   const accuracy = correct / attempts;
   const value = Math.round((coverage * 30 + accuracy * 55 + consistency * 15) * 100) / 100;
-  const confidence = attempts < 20 ? "low" : attempts < 80 ? "medium" : "high";
+  const confidence = attempts < 20 || covered < 5 ? "low" : attempts < 80 || covered < 20 ? "medium" : "high";
   return { value, confidence, sampleSize: attempts, coverage: Math.round(coverage * 100),
     accuracy: Math.round(accuracy * 100), consistency: Math.round(consistency * 100),
     disclaimer: "مؤشر تعلّم تقريبي مبني على بياناتك وعينة محدودة؛ لا يمثل تقديرًا رسميًا لعلامة ياعيلنت ولا ضمانًا لنتيجة الامتحان." };
