@@ -120,6 +120,8 @@ function createReadingLabUI(options = {}) {
         (checked ? " checked" : "") + (imported ? " disabled" : "") + '><span class="reading-lab-hebrew" lang="he" dir="rtl">' +
         escapeHTML(item.he) + '</span><small>تكررت ' + item.count + ' مرة</small></label>' +
         '<p class="reading-lab-context" dir="auto">' + escapeHTML(context) + '</p>' +
+        (context.includes(item.he) ? '<button type="button" class="reading-lab-ai-explain" data-action="smart-ai-explain-context" data-word-hebrew="' +
+          escapeAttr(item.he) + '" data-context-sentence="' + escapeAttr(context) + '">اشرح معنى الكلمة في هذا السياق ✦</button>' : '') +
         (imported ? '<span class="reading-lab-imported">أضيفت إلى مكتبتك</span>' :
           '<label class="reading-lab-meaning">المعنى العربي' +
           '<input class="control" maxlength="240" data-reading-meaning="' + escapeAttr(item.he) +
