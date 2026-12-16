@@ -117,6 +117,46 @@ test("partial imports never assign another word's returned ID by array position"
   assert.deepEqual(ui.getSnapshot().imported, ["קוואזימטריצה"]);
 });
 
+test("editing the source invalidates stale results before any import can happen", async () => {
+  const { createReadingLabUI } = await modulePromise;
+  const root = makeRoot();
+  let replacedWith = null;
+  const ownerDocument = {
+    createElement(tagName) {
+      return {
+        tagName,
+        className: "",
+        attributes: {},
+        setAttribute(name, value) { this.attributes[name] = value; },
+        textContent: ""
+      };
+    }
+  };
+  root.nodes.set(".reading-lab-results", {
+    ownerDocument,
+    replaceWith(node) { replacedWith = node; }
+  });
+
+  const ui = createReadingLabUI({ root, getWords: () => [] });
+  ui.handleInput({ dataset: { readingText: "" }, value: "המחקר המקורי חשוב." });
+  assert.equal(ui.handleAction("reading-lab-analyze").ok, true);
+  ui.handleInput({ dataset: { readingText: "" }, value: "המחקר המקורי חשוב." });
+  assert.equal(ui.getSnapshot().analysis.ok, true, "unchanged text must keep its analysis");
+
+  ui.handleChange({ dataset: { readingSelect: "המחקר" }, checked: true });
+  ui.handleInput({ dataset: { readingMeaning: "המחקר" }, value: "البحث" });
+  assert.deepEqual(ui.getSnapshot().selected, ["המחקר"]);
+
+  ui.handleInput({ dataset: { readingText: "" }, value: "نص عبري مختلف: תוצאות אחרות." });
+  assert.equal(ui.getSnapshot().analysis, null);
+  assert.deepEqual(ui.getSnapshot().selected, []);
+  assert.deepEqual(ui.getSnapshot().imported, []);
+  assert.equal(ui.handleAction("reading-lab-import").error, "nothing_selected");
+  assert.equal(replacedWith?.className, "reading-lab-stale");
+  assert.equal(replacedWith?.attributes?.role, "status");
+  assert.match(replacedWith?.textContent || "", /أعد تحليل النص/);
+});
+
 test("UI escapes pasted text and never renders it as markup", async () => {
   const { createReadingLabUI } = await modulePromise;
   const root = makeRoot();

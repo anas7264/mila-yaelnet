@@ -381,6 +381,12 @@ try {
   await readingPage.locator('#mainNav button[data-view="reading-lab"]').click();
   await readingPage.locator("#appView .reading-lab-source").fill("אינטרפרטביליות מסייעת להבין מודלים. אינטרפרטביליות חשובה למחקר.");
   await readingPage.locator('[data-action="reading-lab-analyze"]').click();
+  await readingPage.locator(".reading-lab-results").waitFor();
+  await readingPage.locator(".reading-lab-source").fill("הקטע החדש אינו הקטע שנותח קודם.");
+  await readingPage.locator(".reading-lab-stale").waitFor();
+  assert.equal(await readingPage.locator(".reading-lab-results").count(), 0, "editing the source must remove stale candidate results");
+  await readingPage.locator(".reading-lab-source").fill("אינטרפרטביליות מסייעת להבין מודלים. אינטרפרטביליות חשובה למחקר.");
+  await readingPage.locator('[data-action="reading-lab-analyze"]').click();
   const readingCandidate = readingPage.locator('input[data-reading-select="אינטרפרטביליות"]');
   await readingCandidate.waitFor();
   await readingCandidate.check();
