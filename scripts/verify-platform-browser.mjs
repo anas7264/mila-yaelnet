@@ -238,6 +238,7 @@ try {
     // they are persisted inside the existing learner settings envelope.
     await page.locator('[data-smart-input="daily-minutes"]').fill("25");
     await page.locator('[data-smart-input="daily-goal"]').fill("12");
+    await page.locator('[data-smart-input="preferred-direction"]').selectOption("ar-he");
     await page.locator('[data-smart-input="reminders-enabled"]').check();
     await page.locator('[data-action="smart-save-profile"]').click();
     const preferences = await page.evaluate(() => {
@@ -247,7 +248,50 @@ try {
     assert.equal(preferences?.dailyMinutes, 25);
     assert.equal(preferences?.dailyGoal, 12);
     assert.equal(preferences?.remindersEnabled, true);
+    assert.equal(preferences?.preferredDirection, "ar-he");
     assert.equal(preferences?.onboardingComplete, true);
+
+    // Exercise the real session bridge, not just the presence of dashboard
+    // buttons. The first deliberately incorrect answer seeds a genuine weak
+    // word/mistake so the corresponding adaptive queues have real source data.
+    page.on("dialog", dialog => dialog.accept());
+    const startSmartSession = async (action, expectedTimer = null) => {
+      await page.locator('#appView [data-action="' + action + '"]').click();
+      await page.locator("#appView .question-card").waitFor();
+      assert.match(await page.locator("#appView .question-kicker").innerText(), /ARABIC → HEBREW/);
+      if (expectedTimer === null) {
+        assert.equal(await page.locator("#sessionTimer").count(), 0);
+      } else {
+        await page.locator("#sessionTimer").waitFor();
+      }
+      await page.locator('#appView [data-action="exit-session"]').click();
+      await page.locator(".smart-learning-panel").waitFor();
+    };
+
+    await page.locator('#appView [data-action="smart-practice-new"]').click();
+    await page.locator("#appView .question-card").waitFor();
+    const wrongTargetId = await page.evaluate(() => {
+      const prompt = document.querySelector("#appView .question-prompt")?.textContent?.trim();
+      const words = window.YaelCatalog.officialWords();
+      return words.find(word => word.ar === prompt || word.he === prompt)?.id || null;
+    });
+    assert.ok(wrongTargetId, "the reverse-direction question must resolve to a catalogue word");
+    await page.locator("#appView .choice-button").evaluateAll((buttons, targetId) => {
+      const wrong = buttons.find(button => button.dataset.wordId !== targetId);
+      if (!wrong) throw new Error("no distractor available to seed a real mistake");
+      wrong.click();
+    }, wrongTargetId);
+    await page.locator("#appView .choice-button.incorrect").waitFor();
+    await page.locator('#appView [data-action="exit-session"]').click();
+    await page.locator(".smart-learning-panel").waitFor();
+
+    await startSmartSession("smart-practice-weak");
+    await startSmartSession("smart-practice-mistakes");
+    await startSmartSession("smart-daily-quiz");
+    await startSmartSession("smart-diagnostic");
+    await startSmartSession("smart-timed-challenge", 60);
+    await startSmartSession("smart-exam-simulation", 900);
+    await startSmartSession("smart-accuracy-first");
 
     // Search a real catalogue word, ask for its explanation, and verify a
     // grounded local result is shown for a guest without calling the API.
