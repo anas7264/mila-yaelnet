@@ -162,9 +162,22 @@ try {
   await offlinePage.locator('#mainNav button[data-view="reading-lab"]').click();
   await offlinePage.locator("#appView .reading-lab-source").fill("קוואזימטריצה מתארת מבנה מורכב. קוואזימטריצה דורשת בדיקה.");
   await offlinePage.locator('[data-action="reading-lab-analyze"]').click();
-  await offlinePage.locator('input[data-reading-select="קוואזימטריצה"]').waitFor();
+  const offlineCandidate = offlinePage.locator('input[data-reading-select="קוואזימטריצה"]');
+  await offlineCandidate.waitFor();
+  await offlineCandidate.check();
+  await offlinePage.locator('input[data-reading-meaning="קוואזימטריצה"]').fill("مصفوفة زائفة");
+  await offlinePage.locator('[data-action="reading-lab-import"]').click();
+  const offlineImported = await offlinePage.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem(window.YaelStorage.STATE_KEY));
+    return state.extras.find(word => word.he === "קוואזימטריצה") || null;
+  });
+  assert.ok(offlineImported, "selected reading word must persist locally while offline");
+  assert.equal(offlineImported.ar, "مصفوفة زائفة");
+  assert.match(offlineImported.notes, /קוואזימטריצה/);
+  await offlinePage.locator('[data-action="reading-lab-practice"]').click();
+  await offlinePage.locator("#appView .session-controls").first().waitFor();
 
-  assert.deepEqual(pageErrors, [], "offline boot and contextual reading must not throw uncaught JavaScript exceptions");
+  assert.deepEqual(pageErrors, [], "offline boot, reading import, and FSRS practice must not throw uncaught JavaScript exceptions");
 
   await context.close();
   console.log("PWA offline integration passed: service worker activation, shell/adapter/CDN cache verification, offline navigation, offline asset fetches, and FSRS initialization.");
