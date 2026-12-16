@@ -102,7 +102,7 @@ function createReadingLabUI(options = {}) {
     analysis: null,
     selected: new Set(),
     meanings: Object.create(null),
-    imported: new Set(),
+    imported: new Map(),
     status: ""
   };
 
@@ -141,7 +141,7 @@ function createReadingLabUI(options = {}) {
     if (!target) return;
     const analysis = state.analysis;
     const selectedCount = state.selected.size;
-    const importedIds = Array.from(state.imported);
+    const importedIds = Array.from(state.imported.keys());
     target.innerHTML =
       '<section class="reading-lab" dir="rtl">' +
       '<header class="reading-lab-hero"><div><span class="eyebrow">CONTEXTUAL READING ENGINE</span>' +
@@ -252,16 +252,21 @@ function createReadingLabUI(options = {}) {
         onToast(result?.error || "تعذر حفظ الكلمات. لم يتغير تقدمك.", "error");
         return { ok: false, error: "import_failed" };
       }
-      for (const item of selected) {
-        state.imported.add(item.he);
+      const returnedWordIds = new Map((Array.isArray(result.wordIds) ? result.wordIds : [])
+        .filter(item => item && typeof item.he === "string" && typeof item.id === "string")
+        .map(item => [item.he, item.id]));
+      const fallbackIds = Array.isArray(result.ids) ? result.ids : [];
+      selected.forEach((item, index) => {
+        const id = returnedWordIds.get(item.he) || fallbackIds[index];
+        if (typeof id === "string" && id) state.imported.set(item.he, id);
         state.selected.delete(item.he);
-      }
+      });
       state.status = "أُضيفت " + (Number(result.added) || selected.length) + " كلمة إلى مكتبتك، وحُفظ سياقها.";
       renderTo();
       return { ok: true, ids: Array.isArray(result.ids) ? result.ids : [] };
     }
     if (action === "reading-lab-practice") {
-      const ids = Array.from(state.imported);
+      const ids = Array.from(state.imported.values()).filter(id => typeof id === "string" && id);
       if (!ids.length) return { ok: false, error: "no_imported_words" };
       return onPractice(ids);
     }
@@ -287,7 +292,7 @@ function createReadingLabUI(options = {}) {
     textLength: state.text.length,
     analysis: state.analysis,
     selected: Array.from(state.selected),
-    imported: Array.from(state.imported)
+    imported: Array.from(state.imported.keys())
   }) };
 }
 
