@@ -257,8 +257,8 @@ function createSmartLearningUI(options = {}) {
     if (state.coachOpen) renderCoachDialog();
   }
   function countHebrewWords(value) {
-    const tokens = String(value || "").match(/[^\\s]+/gu) || [];
-    return tokens.filter(token => /[\\u05D0-\\u05EA]/u.test(token)).length;
+    const tokens = String(value || "").trim().split(/\s+/u).filter(Boolean);
+    return tokens.filter(token => /[א-ת]/u.test(token)).length;
   }
   function renderCoachDialog() {
     if (!root || typeof root.getElementById !== "function" || !root.body) return;
@@ -610,8 +610,8 @@ function createSmartLearningUI(options = {}) {
     if (name === "coach-essay") {
       state.coachEssay = String(target.value || "").slice(0, 2500);
       const count = countHebrewWords(state.coachEssay);
-      const target = root?.querySelector?.(".smart-essay-count");
-      if (target) target.innerHTML = '<strong>' + count + ' كلمة عبرية</strong><span>' +
+      const countNode = root?.querySelector?.(".smart-essay-count");
+      if (countNode) countNode.innerHTML = '<strong>' + count + ' كلمة عبرية</strong><span>' +
         (count < 100 ? 'أقل من مجال التدريب المقترح' : count > 130 ? 'أكثر من مجال التدريب المقترح' : 'ضمن مجال التدريب المقترح') +
         ' · الهدف التدريبي 100–130 كلمة</span>';
       const send = root?.querySelector?.('[data-action="smart-coach-review-essay"]');
