@@ -63,6 +63,29 @@ test("Gemini client never leaks request details or hangs on a timeout", async ()
 });
 
 
+test("Gemini client preserves provider throttling and configuration reasons for the UI", async () => {
+  const { createAIClient } = await import("../static/ai-client.mjs");
+  const cases = [
+    { status: 429, error: "daily_ai_quota_exceeded", expected: "daily_ai_quota_exceeded" },
+    { status: 429, error: "provider_rate_limited", expected: "provider_rate_limited" },
+    { status: 503, error: "ai_not_configured", expected: "ai_not_configured" },
+    { status: 502, error: "provider_timeout", expected: "provider_timeout" },
+    { status: 502, error: "provider_network_error", expected: "provider_network_error" }
+  ];
+  for (const item of cases) {
+    let observed = "";
+    const client = createAIClient({
+      fetchImpl: async () => ({ ok: false, status: item.status, json: async () => ({ error: item.error }) }),
+      getAccessToken: async () => "valid-token",
+      localFallback: async (_task, _input, reason) => { observed = reason; return null; }
+    });
+    const result = await client.run("review_essay", { topic: "", essayText: "אני לומד עברית." });
+    assert.equal(result.ok, false);
+    assert.equal(observed, item.expected);
+    assert.equal(result.fallbackReason, item.expected);
+  }
+});
+
 test("Gemini client validates study coach output and deduplicates concurrent requests", async () => {
   const { createAIClient } = await import("../static/ai-client.mjs");
   let providerCalls = 0;
