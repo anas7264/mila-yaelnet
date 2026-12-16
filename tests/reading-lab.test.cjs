@@ -92,6 +92,31 @@ test("UI requires translations, imports selected words once, and can launch prac
   assert.equal(toasts.length, 1);
 });
 
+test("partial imports never assign another word's returned ID by array position", async () => {
+  const { createReadingLabUI } = await modulePromise;
+  const root = makeRoot();
+  let practiced = null;
+  const ui = createReadingLabUI({
+    root,
+    getWords: () => [],
+    onImport: words => ({
+      ok: true, added: 1, ids: ["id-b"],
+      wordIds: [{ he: "קוואזימטריצה", id: "id-b" }]
+    }),
+    onPractice: ids => { practiced = ids; return true; }
+  });
+  ui.handleInput({ dataset: { readingText: "" }, value: "אינטרפרטביליות. קוואזימטריצה." });
+  ui.handleAction("reading-lab-analyze");
+  for (const word of ["אינטרפרטביליות", "קוואזימטריצה"]) {
+    ui.handleChange({ dataset: { readingSelect: word }, checked: true });
+    ui.handleInput({ dataset: { readingMeaning: word }, value: "معنى اختباري" });
+  }
+  assert.equal(ui.handleAction("reading-lab-import").ok, true);
+  ui.handleAction("reading-lab-practice");
+  assert.deepEqual(practiced, ["id-b"]);
+  assert.deepEqual(ui.getSnapshot().imported, ["קוואזימטריצה"]);
+});
+
 test("UI escapes pasted text and never renders it as markup", async () => {
   const { createReadingLabUI } = await modulePromise;
   const root = makeRoot();
