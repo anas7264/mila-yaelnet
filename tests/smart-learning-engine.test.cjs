@@ -81,6 +81,17 @@ test("readiness estimate is finite, sample-aware, and conservative with empty hi
   assert.ok(estimate.value >= 0 && estimate.value <= 100);
   assert.ok(estimate.sampleSize > 0);
   assert.ok(["low", "medium", "high"].includes(estimate.confidence));
+  const narrowWords = WORDS.slice(0, 2);
+  const narrow = estimateReadiness({
+    words: narrowWords,
+    progress: { a: { attempts: 50, correct: 35 }, b: { attempts: 50, correct: 35 } },
+    sessions: CONTEXT.sessions
+  });
+  assert.equal(narrow.confidence, "low", "many repeated attempts on two words are not broad evidence");
+  const broadWords = Array.from({ length: 20 }, (_, index) => ({ id: "w" + index, he: "מילה" + index, ar: "كلمة" + index }));
+  const broadProgress = Object.fromEntries(broadWords.map(word => [word.id, { attempts: 4, correct: 3 }]));
+  const broad = estimateReadiness({ words: broadWords, progress: broadProgress, sessions: CONTEXT.sessions });
+  assert.equal(broad.confidence, "high", "confidence also requires broad vocabulary coverage");
   assert.match(estimate.disclaimer, /تقدير|رسمي/);
 });
 
