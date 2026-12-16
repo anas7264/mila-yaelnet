@@ -186,6 +186,8 @@ test("smart-learning preferences survive state normalization, JSON backup, and r
     dailyGoal: 16,
     targetDate: "2027-10-01",
     remindersEnabled: true,
+    reminderFrequency: "each_visit",
+    lastReminderDismissedDate: "2026-12-15",
     remindersTime: "19:15",
     preferredDirection: "ar-he",
     onboardingComplete: true,
@@ -197,6 +199,8 @@ test("smart-learning preferences survive state normalization, JSON backup, and r
   assert.equal(clean.settings.smartLearning.dailyMinutes, 35);
   assert.equal(clean.settings.smartLearning.dailyGoal, 16);
   assert.equal(clean.settings.smartLearning.remindersEnabled, true);
+  assert.equal(clean.settings.smartLearning.reminderFrequency, "each_visit");
+  assert.equal(clean.settings.smartLearning.lastReminderDismissedDate, "2026-12-15");
   assert.deepEqual(clean.settings.smartLearning.lastLearningContext, { view: "stage", stageId: "stage-3" });
 
   const backup = STORE.exportBackup(clean);
@@ -209,6 +213,8 @@ test("smart-learning preferences survive state normalization, JSON backup, and r
   const persisted = STORE.loadState(storage, []);
   assert.equal(persisted.settings.smartLearning.remindersTime, "19:15");
   assert.equal(persisted.settings.smartLearning.preferredDirection, "ar-he");
+  assert.equal(persisted.settings.smartLearning.reminderFrequency, "each_visit");
+  assert.equal(persisted.settings.smartLearning.lastReminderDismissedDate, "2026-12-15");
 });
 
 test("smart-learning settings are bounded and malformed resume targets are discarded", () => {
@@ -219,6 +225,8 @@ test("smart-learning settings are bounded and malformed resume targets are disca
     dailyGoal: -10,
     targetDate: "not-a-date",
     remindersEnabled: "yes",
+    reminderFrequency: "unbounded",
+    lastReminderDismissedDate: "2026-99-99",
     remindersTime: "25:99",
     preferredDirection: "root-shell",
     onboardingComplete: 1,
@@ -230,6 +238,8 @@ test("smart-learning settings are bounded and malformed resume targets are disca
   assert.equal(clean.dailyGoal, 1);
   assert.equal(clean.targetDate, null);
   assert.equal(clean.remindersEnabled, false);
+  assert.equal(clean.reminderFrequency, "daily");
+  assert.equal(clean.lastReminderDismissedDate, null);
   assert.equal(clean.remindersTime, "18:00");
   assert.equal(clean.preferredDirection, "he-ar");
   assert.equal(clean.onboardingComplete, false);
