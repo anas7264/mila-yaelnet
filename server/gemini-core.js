@@ -3,7 +3,7 @@
 /**
  * Server-only Gemini boundary for Mila.
  *
- * The browser can request one of five fixed learning tasks; it cannot send a
+ * The browser can request one of seven fixed learning tasks; it cannot send a
  * free-form system prompt, choose a URL/model, or request arbitrary tools.
  * This module verifies the Supabase bearer token, atomically consumes the
  * authenticated user's daily quota, calls Gemini with the server secret, and
@@ -245,7 +245,7 @@ function createGeminiHandler(dependencies = {}) {
     if (quota?.allowed !== true) return jsonResponse(res, 429, { ok: false, error: "daily_ai_quota_exceeded" });
 
     const model = typeof env.GEMINI_MODEL === "string" && /^[a-zA-Z0-9.-]{3,80}$/.test(env.GEMINI_MODEL)
-      ? env.GEMINI_MODEL : "gemini-4-hydrogen";
+      ? env.GEMINI_MODEL : "gemini-3.8-flash";
     const controller = new AbortController();
     const timeoutMs = Math.max(3000, Math.min(15000, Number(dependencies.timeoutMs) || 10000));
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
