@@ -35,7 +35,7 @@ test("smart dashboard renders the onboarding, next action, plan, insights, and o
   const engine = await enginePromise;
   const ui = createSmartLearningUI({ engine, getContext: () => context });
   const html = ui.renderDashboardPanel();
-  for (const label of ["مسار تعلمك الذكي", "اختبار تشخيصي", "الكلمات الضعيفة", "خريطة الإتقان", "تقرير الأسبوع", "ابحث في مفرداتك", "Gemini", "تدريب دون مؤقت"]) {
+  for (const label of ["مسار تعلمك الذكي", "اختبار تشخيصي", "الكلمات الضعيفة", "خريطة الإتقان", "تقرير الأسبوع", "ابحث في مفرداتك", "Gemini", "إعادة ذكية دون مؤقت", "محاكاة اختبار مفردات · 15 دقيقة"]) {
     assert.ok(html.includes(label), "missing dashboard section: " + label);
   }
 });
@@ -110,4 +110,32 @@ test("practice sessions honor the learner's selected Arabic-to-Hebrew direction"
   await ui.handleAction("smart-practice-weak");
   assert.equal(started.mode, "ar-he");
   assert.equal(started.source, "weak");
+});
+
+test("smart quizzes use adaptive local selections and timed exam settings", async () => {
+  const { createSmartLearningUI } = await import("../static/smart-learning-ui.mjs");
+  const engine = await enginePromise;
+  const started = [];
+  const ui = createSmartLearningUI({
+    engine,
+    getContext: () => context,
+    getPreferences: () => ({ preferredDirection: "ar-he" }),
+    now: () => "2026-12-16T08:00:00.000Z",
+    onStartSession: config => { started.push(config); return true; }
+  });
+
+  await ui.handleAction("smart-daily-quiz");
+  assert.ok(started[0].targetWordIds.length > 0);
+  assert.equal(started[0].mode, "ar-he");
+
+  await ui.handleAction("smart-timed-challenge");
+  assert.equal(started[1].timerSeconds, 60);
+  assert.ok(started[1].targetWordIds.length > 0);
+
+  await ui.handleAction("smart-diagnostic");
+  assert.ok(started[2].targetWordIds.length > 0);
+
+  await ui.handleAction("smart-exam-simulation");
+  assert.equal(started[3].timerSeconds, 900);
+  assert.equal(started[3].count, started[3].targetWordIds.length);
 });
