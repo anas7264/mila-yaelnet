@@ -41,6 +41,7 @@ function createSmartLearningUI(options = {}) {
     coachQuestion: "",
     coachTopic: "",
     coachEssay: "",
+    coachReturnFocus: null,
     aiTask: ""
   };
 
@@ -308,6 +309,7 @@ function createSmartLearningUI(options = {}) {
   }
   function openCoachDialog(tab = "question") {
     if (state.paletteOpen) closePalette();
+    if (!state.coachOpen) state.coachReturnFocus = root?.activeElement || null;
     state.coachOpen = true;
     state.coachTab = tab === "essay" ? "essay" : "question";
     state.aiResult = null;
@@ -320,6 +322,9 @@ function createSmartLearningUI(options = {}) {
     state.coachOpen = false;
     state.coachFocus = false;
     renderCoachDialog();
+    const returnFocus = state.coachReturnFocus;
+    state.coachReturnFocus = null;
+    try { returnFocus?.focus?.(); } catch { /* a removed trigger must not block dialog closure */ }
     return true;
   }
   function buildCoachContext(question) {
@@ -738,6 +743,22 @@ function createSmartLearningUI(options = {}) {
       } else if (event.key === "Escape" && state.coachOpen) {
         event.preventDefault();
         closeCoachDialog();
+      } else if (event.key === "Tab" && state.coachOpen) {
+        const dialog = root?.getElementById?.("smart-coach-overlay-root")?.querySelector?.(".smart-coach-dialog");
+        const focusable = Array.from(dialog?.querySelectorAll?.(
+          'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        ) || []).filter(element => !element.hidden && element.getAttribute?.("aria-hidden") !== "true");
+        if (focusable.length) {
+          const first = focusable[0];
+          const last = focusable[focusable.length - 1];
+          if (event.shiftKey && (active === first || !dialog.contains?.(active))) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && (active === last || !dialog.contains?.(active))) {
+            event.preventDefault();
+            first.focus();
+          }
+        }
       } else if (event.key === "Escape" && state.paletteOpen) {
         event.preventDefault();
         closePalette();
