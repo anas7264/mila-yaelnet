@@ -105,7 +105,7 @@ test("partial imports never assign another word's returned ID by array position"
     }),
     onPractice: ids => { practiced = ids; return true; }
   });
-  ui.handleInput({ dataset: { readingText: "" }, value: "אינטרפרטביליות וקוואזימטריצה." });
+  ui.handleInput({ dataset: { readingText: "" }, value: "אינטרפרטביליות. קוואזימטריצה." });
   ui.handleAction("reading-lab-analyze");
   for (const word of ["אינטרפרטביליות", "קוואזימטריצה"]) {
     ui.handleChange({ dataset: { readingSelect: word }, checked: true });
