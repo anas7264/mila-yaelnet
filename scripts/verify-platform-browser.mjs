@@ -237,7 +237,7 @@ try {
     // Save onboarding preferences through the actual dashboard and verify
     // they are persisted inside the existing learner settings envelope.
     await page.locator('[data-smart-input="daily-minutes"]').fill("25");
-    await page.locator('[data-smart-input="daily-goal"]').fill("100");
+    await page.locator('[data-smart-input="daily-goal"]').fill("12");
     await page.locator('[data-smart-input="preferred-direction"]').selectOption("ar-he");
     await page.locator('[data-smart-input="reminder-frequency"]').selectOption("each_visit");
     await page.locator('[data-smart-input="reminders-enabled"]').check();
@@ -247,16 +247,17 @@ try {
       return saved?.settings?.smartLearning || null;
     });
     assert.equal(preferences?.dailyMinutes, 25);
-    assert.equal(preferences?.dailyGoal, 100);
+    assert.equal(preferences?.dailyGoal, 12);
     assert.equal(preferences?.remindersEnabled, true);
     assert.equal(preferences?.preferredDirection, "ar-he");
     assert.equal(preferences?.reminderFrequency, "each_visit");
     assert.equal(preferences?.onboardingComplete, true);
-    // Use a deliberately high goal so the reminder remains visible even
-    // after earlier test flows have completed today's study target.
+    // Saving the reminder preference must update the visible dashboard without
+    // requiring a route change or full-page reload.
     await page.locator('#appView [data-action="smart-dismiss-reminder"]').waitFor();
     await page.locator('#appView [data-action="smart-dismiss-reminder"]').click();
     assert.equal(await page.locator("#appView .smart-reminder-banner").count(), 0);
+    assert.equal(await page.locator("#appView .smart-reminder-empty").count(), 1);
 
     // Exercise the real session bridge, not just the presence of dashboard
     // buttons. The first deliberately incorrect answer seeds a genuine weak
