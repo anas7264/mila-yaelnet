@@ -35,10 +35,16 @@ function analyzeHebrewText(input, words = []) {
     if (key && !existing.has(key) && typeof word.id === "string") existing.set(key, word);
   }
 
-  const sentences = text.split(/[\n.!?׃]+/u).map(part => part.trim()).filter(Boolean);
+  const sentenceRanges = Array.from(text.matchAll(/[^.!?׃\n]+/gu), match => ({
+    start: match.index,
+    end: match.index + match[0].length,
+    text: match[0].trim()
+  })).filter(item => item.text);
   const stats = new Map();
   let totalTokens = 0;
+  let sentenceIndex = 0;
   for (const match of text.matchAll(HEBREW_TOKEN)) {
+    while (sentenceIndex < sentenceRanges.length && match.index >= sentenceRanges[sentenceIndex].end) sentenceIndex++;
     const display = match[0].normalize("NFC");
     const key = normalizeHebrew(display);
     if (!key || key.length < 2 || STOP_WORDS.has(key)) continue;
@@ -50,7 +56,7 @@ function analyzeHebrewText(input, words = []) {
     }
     item.count += 1;
     if (item.contexts.length < 2) {
-      const sentence = sentences.find(part => normalizeHebrew(part).includes(key));
+      const sentence = sentenceRanges[sentenceIndex]?.text || "";
       if (sentence && !item.contexts.includes(sentence)) item.contexts.push(sentence.slice(0, 220));
     }
   }
@@ -196,6 +202,9 @@ function createReadingLabUI(options = {}) {
         button.disabled = state.selected.size === 0;
         button.textContent = "أضف المحدد إلى مكتبتي (" + state.selected.size + ")";
       }
+      const candidatePanel = root?.querySelector?.(".reading-lab-candidates")?.closest?.(".panel-card");
+      const selectedBadge = candidatePanel?.querySelector?.(".badge");
+      if (selectedBadge) selectedBadge.textContent = state.selected.size + " محددة";
       return true;
     }
     return false;
