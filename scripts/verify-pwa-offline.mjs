@@ -126,6 +126,10 @@ try {
 
   await context.setOffline(true);
   const offlinePage = await context.newPage();
+  const offlineAIRequests = [];
+  offlinePage.on("request", request => {
+    if (new URL(request.url()).pathname === "/api/ai") offlineAIRequests.push(request.url());
+  });
   offlinePage.on("pageerror", error => pageErrors.push("offline: " + error.message));
   await offlinePage.goto(baseUrl + "/", { waitUntil: "domcontentloaded" });
   await offlinePage.waitForFunction(() =>
@@ -180,7 +184,7 @@ try {
     Object.keys(localStorage).some(key => (localStorage.getItem(key) || "").includes(essay)),
   offlineEssay);
   assert.equal(essayPersistence, false, "essay review must not persist learner text");
-  assert.deepEqual(unexpectedAIRequests, [], "offline essay review must never call Gemini");
+  assert.deepEqual(offlineAIRequests, [], "offline essay review must never call Gemini");
 
   // The new reading-lab module must be available and usable without network.
   await offlinePage.locator('#mainNav button[data-view="reading-lab"]').click();
