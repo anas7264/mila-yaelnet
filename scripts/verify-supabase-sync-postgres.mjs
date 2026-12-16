@@ -372,6 +372,10 @@ try {
     }
   }
 
+  const unauthenticatedReservation = await consumeGeminiQuota("");
+  assert.equal(unauthenticatedReservation.allowed, false);
+  assert.equal(unauthenticatedReservation.reason, "unauthenticated");
+
   const firstGeminiReservation = await consumeGeminiQuota(USER_A);
   assert.equal(firstGeminiReservation.allowed, true, "first authenticated Gemini reservation is allowed");
   assert.equal(firstGeminiReservation.remaining, 19);
@@ -396,9 +400,55 @@ try {
   assert.equal(overQuota.reason, "daily_limit");
   assert.equal(overQuota.remaining, 0);
 
-  // A different auth.uid() receives an independent allowance.
+  // A different auth.uid() receives an independent per-user allowance.
   const secondUserReservation = await consumeGeminiQuota(USER_B);
   assert.equal(secondUserReservation.allowed, true);
+
+  // The global ceiling is shared across accounts. Race two authenticated
+  // connections for the final project-wide slot; only one may reserve it.
+  await client.query(`
+    insert into private.gemini_ai_global_usage (usage_date, request_count)
+    values (pg_catalog.timezone('UTC', pg_catalog.now())::date, 99)
+    on conflict (usage_date) do update
+      set request_count = 99, updated_at = pg_catalog.now()
+  `);
+  await client.query(
+    "update private.gemini_ai_usage set request_count = 0, last_request_at = null where user_id in ($1, $2) and usage_date = pg_catalog.timezone('UTC', pg_catalog.now())::date",
+    [USER_A, USER_B]
+  );
+
+  async function reserveQuotaFromConnection(subject) {
+    const connection = new Client({ connectionString, connectionTimeoutMillis: 10000 });
+    await connection.connect();
+    try {
+      await connection.query("begin");
+      await connection.query("set local role authenticated");
+      await connection.query("select set_config('request.jwt.claim.sub', $1, true)", [subject]);
+      const { rows } = await connection.query("select public.consume_gemini_ai_quota() as result");
+      await connection.query("commit");
+      return rows[0].result;
+    } catch (error) {
+      await connection.query("rollback");
+      throw error;
+    } finally {
+      await connection.end();
+    }
+  }
+  const globalRace = await Promise.all([
+    reserveQuotaFromConnection(USER_A),
+    reserveQuotaFromConnection(USER_B)
+  ]);
+  assert.deepEqual(
+    globalRace.map(result => result.allowed ? "allowed" : result.reason).sort(),
+    ["allowed", "global_daily_limit"],
+    "the global project cap must be atomic across users"
+  );
+  const { rows: globalRows } = await client.query(
+    "select request_count from private.gemini_ai_global_usage where usage_date = pg_catalog.timezone('UTC', pg_catalog.now())::date"
+  );
+  assert.equal(globalRows[0].request_count, 100);
+  assert.equal(globalRace.find(result => result.allowed).globalRemaining, 0);
+
   await client.query("begin");
   await client.query("set local role authenticated");
   await setSubject(USER_A);
@@ -406,6 +456,11 @@ try {
     client.query("select * from private.gemini_ai_usage"),
     "42501",
     "authenticated users cannot read the private quota table"
+  );
+  await expectSqlState(
+    client.query("select * from private.gemini_ai_global_usage"),
+    "42501",
+    "authenticated users cannot read the global quota table"
   );
   await client.query("rollback");
 
@@ -420,8 +475,9 @@ try {
   await client.query("rollback");
 
   await client.query("delete from private.gemini_ai_usage where user_id in ($1, $2)", [USER_A, USER_B]);
+  await client.query("delete from private.gemini_ai_global_usage where usage_date = pg_catalog.timezone('UTC', pg_catalog.now())::date");
 
-  console.log("Supabase PostgreSQL integration passed: sync RPC/RLS/idempotency plus Gemini quota auth.uid ownership, private-table isolation, one-second cooldown, independent user counters, and 20-request UTC daily cap.");
+  console.log("Supabase PostgreSQL integration passed: sync RPC/RLS/idempotency plus Gemini quota auth.uid ownership, private-table isolation, one-second cooldown, per-user 20/day and atomic project-wide 100/day caps.");
 } finally {
   await client.end();
 }
