@@ -355,6 +355,30 @@ try {
     assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")),
       "افتح مساعد Mila الدراسي", "closing the coach must restore focus to its trigger");
 
+    // The dialog must fit a narrow mobile viewport without creating page-level
+    // horizontal scrolling or extending beyond the visible screen.
+    await page.setViewportSize({ width: 375, height: 844 });
+    await coachTrigger.click();
+    const mobileCoachLayout = await page.evaluate(() => {
+      const dialog = document.querySelector(".smart-coach-dialog");
+      const rect = dialog?.getBoundingClientRect();
+      return {
+        viewport: document.documentElement.clientWidth,
+        document: document.documentElement.scrollWidth,
+        body: document.body.scrollWidth,
+        width: rect?.width || 0,
+        height: rect?.height || 0,
+        maxHeight: window.innerHeight
+      };
+    });
+    assert.ok(mobileCoachLayout.document <= mobileCoachLayout.viewport + 1 &&
+      mobileCoachLayout.body <= mobileCoachLayout.viewport + 1 &&
+      mobileCoachLayout.width <= mobileCoachLayout.viewport &&
+      mobileCoachLayout.height <= mobileCoachLayout.maxHeight,
+    "mobile coach layout must fit: " + JSON.stringify(mobileCoachLayout));
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 1366, height: 900 });
+
     // The command palette must open, filter, and route through the existing app.
     await page.keyboard.press("Control+k");
     await page.locator(".smart-command-dialog").waitFor();
