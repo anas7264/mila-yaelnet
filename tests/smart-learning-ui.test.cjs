@@ -23,7 +23,8 @@ function makeRoot(values = {}) {
   for (const [key, value] of Object.entries(values)) nodes.set(key, value);
   return {
     querySelector(selector) {
-      const key = selector.match(/data-smart-input="([^"]+)"/)?.[1];
+      const key = selector.match(/data-smart-input="([^"]+)"/)?.[1] ||
+        (selector.startsWith("#") ? selector.slice(1) : null);
       return key ? nodes.get(key) || null : null;
     },
     getElementById(id) { return nodes.get(id) || null; }
@@ -143,9 +144,12 @@ test("smart quizzes use adaptive local selections and timed exam settings", asyn
 test("global search renders learning activities with direct actions", async () => {
   const { createSmartLearningUI } = await import("../static/smart-learning-ui.mjs");
   const engine = await enginePromise;
-  const ui = createSmartLearningUI({ engine, getContext: () => context });
+  const resultsNode = { innerHTML: "" };
+  const root = makeRoot({ "smart-search-results": resultsNode });
+  const ui = createSmartLearningUI({ engine, root, getContext: () => context });
   const html = ui.renderDashboardPanel();
   ui.handleInput({ dataset: { smartInput: "search" }, value: "مراجعة الكلمات المستحقة" });
   assert.ok(ui.getSnapshot().searchResults.some(item => item.type === "activity"));
+  assert.match(resultsNode.innerHTML, /data-action="smart-command-run"/);
   assert.ok(html.includes("ابحث في مفرداتك"));
 });
