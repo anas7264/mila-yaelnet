@@ -667,3 +667,36 @@ body.focus-mode .app-view{max-width:980px;padding-top:42px}
 .reading-lab-stale{margin:0;padding:12px 14px;border:1px dashed var(--line);border-radius:12px;background:var(--surface-soft);color:var(--muted);line-height:1.8}
 :root[data-theme="dark"] .reading-lab-word{background:var(--surface-soft)}
 @media(max-width:760px){.reading-lab-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.reading-lab-candidates{grid-template-columns:1fr}.reading-lab-hero{padding:19px}.reading-lab-hero-mark{flex-basis:62px;width:62px;height:62px;border-radius:18px;font-size:18px}.reading-lab-input-footer{align-items:stretch;flex-direction:column}.reading-lab-input-footer .button{width:100%}}
+
+
+/* Contextual AI coach: compact, accessible dialog that works on narrow screens. */
+.smart-coach-dialog{width:min(720px,calc(100vw - 28px));max-height:min(88vh,900px);overflow:auto;display:grid;gap:15px;padding:clamp(16px,3vw,24px)}
+.smart-coach-dialog>header{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.smart-coach-dialog>header>div{display:grid;gap:4px}
+.smart-coach-dialog>header strong{font-size:19px}
+.smart-coach-dialog>header small,.smart-coach-dialog footer small{color:var(--muted);line-height:1.7}
+.smart-coach-dialog>header button{flex:0 0 38px;width:38px;height:38px;border:1px solid var(--line);border-radius:12px;background:var(--surface-soft);font-size:22px}
+.smart-coach-context{padding:10px 12px;border-radius:12px;background:var(--surface-soft);color:var(--muted);font-size:12px;line-height:1.8}
+.smart-coach-tabs,.smart-coach-suggestions{display:flex;flex-wrap:wrap;gap:8px}
+.smart-coach-tabs button,.smart-coach-suggestions button{border:1px solid var(--line);border-radius:999px;padding:8px 13px;background:var(--surface);color:var(--text);font:inherit;font-size:13px}
+.smart-coach-tabs button.active,.smart-coach-tabs button[aria-selected="true"]{border-color:var(--accent);background:var(--surface-soft);font-weight:800}
+.smart-coach-form{display:grid;gap:10px}
+.smart-coach-form label{font-weight:750;font-size:13px}
+.smart-coach-form textarea,.smart-coach-form input{width:100%;min-width:0}
+.smart-coach-essay{min-height:180px;line-height:2;font-family:"Noto Sans Hebrew","Heebo",sans-serif}
+.smart-essay-count{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:12px}
+.smart-essay-count strong{color:var(--text)}
+.smart-coach-output{min-width:0;display:grid;gap:10px}
+.smart-coach-output .smart-ai-result{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface-soft);line-height:1.8}
+.smart-coach-output .smart-ai-result p{margin:0}
+.smart-coach-output .smart-ai-result ol,.smart-coach-output .smart-ai-result ul{margin:0;padding-inline-start:24px}
+.smart-essay-criteria{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.smart-essay-criteria article,.smart-essay-correction{display:grid;gap:5px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.smart-essay-criteria article small,.smart-essay-correction small{color:var(--muted);line-height:1.7}
+.smart-criterion-status{font-size:12px;font-weight:800}
+.smart-criterion-status.status-strong{color:var(--success,#32956c)}
+.smart-criterion-status.status-needs_work{color:var(--danger,#c65b54)}
+.smart-next-exercise{padding:10px;border-inline-start:3px solid var(--accent);background:var(--surface)}
+.smart-coach-dialog footer{border-top:1px solid var(--line);padding-top:10px}
+.smart-coach-dialog button:focus-visible,.smart-coach-dialog textarea:focus-visible,.smart-coach-dialog input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media(max-width:600px){.smart-coach-dialog{width:calc(100vw - 16px);max-height:92dvh;padding:14px}.smart-essay-criteria{grid-template-columns:1fr}.smart-essay-count{display:grid}.smart-coach-tabs button{flex:1}.smart-coach-suggestions button{flex:1 1 100%}}
