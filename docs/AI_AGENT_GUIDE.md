@@ -31,7 +31,7 @@ This guide is the maintenance entry point for future developers and coding agent
 
 1. Browser requests only \`POST /api/ai\` with a fixed task ID and bounded input.
 2. The API validates the bearer token against Supabase Auth. A client-supplied user ID is not an identity.
-3. The API calls \`public.consume_gemini_ai_quota()\`; quota is atomic and enforced in Postgres.
+3. The API calls \`public.consume_gemini_ai_quota()\`; quota is atomic and enforced in Postgres. The SQL function enforces 20 requests/user/day plus a 100-request project-wide daily ceiling and a one-second user cooldown.
 4. Gemini is called server-side with \`x-goog-api-key\` and the server-only \`GEMINI_API_KEY\`. Requests use the Interactions API with `store: false` and schema-constrained JSON output; do not regress to the legacy GenerateContent endpoint without an explicit migration decision.
 5. Only structured output that passes a task-specific validator is returned.
 6. Guests, offline users, missing-key deployments, quota errors, timeouts, and malformed responses use the local fallback when one exists.
