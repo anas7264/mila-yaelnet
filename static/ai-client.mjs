@@ -7,7 +7,7 @@
  * into a local fallback result. This module never holds or receives the
  * Gemini API key and never persists prompts or model responses.
  */
-const TASKS = new Set(["explain_word", "context_examples", "diagnose_answer", "generate_drill", "review_paragraph"]);
+const TASKS = new Set(["explain_word", "context_examples", "diagnose_answer", "generate_drill", "review_paragraph", "study_coach", "review_essay"]);
 const isRecord = value => value && typeof value === "object" && !Array.isArray(value);
 const text = (value, max = 1500) => typeof value === "string" && value.trim().length > 0 && value.length <= max;
 function validateAIResult(task, data) {
@@ -26,6 +26,23 @@ function validateAIResult(task, data) {
   if (task === "review_paragraph") return text(data.correctedText, 2500) && text(data.feedbackArabic, 1000) &&
     Array.isArray(data.corrections) && data.corrections.length <= 30 &&
     data.corrections.every(item => isRecord(item) && text(item.original, 300) && text(item.suggestion, 300) && text(item.reasonArabic, 500));
+  if (task === "study_coach") return text(data.answerArabic, 1200) &&
+    Array.isArray(data.steps) && data.steps.length <= 3 && data.steps.every(item => text(item, 180)) &&
+    ["practice_due", "practice_weak", "open_reading_lab", "open_library", "write_essay", "none"].includes(data.suggestedAction) &&
+    typeof data.suggestedWordHebrew === "string" && data.suggestedWordHebrew.length <= 120 &&
+    ["low", "medium", "high"].includes(data.confidence);
+  if (task === "review_essay") {
+    const allowed = ["content", "organization", "vocabulary", "grammar"];
+    const criteria = Array.isArray(data.criteria) ? data.criteria : [];
+    const names = criteria.map(item => item?.criterion);
+    return text(data.summaryArabic, 1000) && criteria.length === 4 &&
+      new Set(names).size === 4 && allowed.every(name => names.includes(name)) &&
+      criteria.every(item => isRecord(item) && ["strong", "developing", "needs_work"].includes(item.status) && text(item.feedbackArabic, 400)) &&
+      Array.isArray(data.strengths) && data.strengths.length <= 3 && data.strengths.every(item => text(item, 200)) &&
+      Array.isArray(data.corrections) && data.corrections.length <= 6 &&
+      data.corrections.every(item => isRecord(item) && text(item.original, 180) && text(item.suggestion, 180) && text(item.reasonArabic, 400)) &&
+      text(data.nextStep, 220);
+  }
   return false;
 }
 
@@ -36,6 +53,17 @@ function createAIClient(options = {}) {
   const endpoint = options.endpoint || "/api/ai";
   const timeoutMs = Math.max(1000, Math.min(30000, Number(options.timeoutMs) || 12000));
   const isOnline = options.isOnline || (() => globalThis.navigator?.onLine !== false);
+  // Successful Gemini replies are cached only in this page's memory for a short
+  // period. This avoids duplicate button presses and repeated paid calls without
+  // storing learner prompts or results in localStorage, IndexedDB, or the cloud.
+  const responseCache = new Map();
+  const inFlight = new Map();
+  const CACHE_TTL_MS = Math.max(30_000, Math.min(10 * 60_000, Number(options.cacheTtlMs) || 5 * 60_000));
+  const CACHE_LIMIT = 24;
+  const cloneResult = result => {
+    try { return JSON.parse(JSON.stringify(result)); }
+    catch { return result; }
+  };
 
   async function fallback(task, input, reason) {
     try {
@@ -52,8 +80,7 @@ function createAIClient(options = {}) {
    * Run one fixed educational task. No free-form system prompt is accepted.
    * Returns a source label so the UI can distinguish Gemini from local output.
    */
-  async function run(task, input) {
-    if (!TASKS.has(task)) return { ok: false, source: "local", error: "unsupported_task" };
+  async function execute(task, input) {
     if (!isOnline()) return fallback(task, input, "offline");
     let token = null;
     try { token = await getAccessToken(); } catch { /* unauthenticated state falls back locally */ }
@@ -80,24 +107,58 @@ function createAIClient(options = {}) {
             })
           ])
         : await request;
+      let payload = null;
+      try { payload = await response?.json?.(); } catch { /* handled below */ }
       if (!response?.ok) {
+        const providerReason = ["ai_not_configured", "quota_service_unavailable", "daily_ai_quota_exceeded",
+          "provider_rate_limited", "provider_timeout", "provider_network_error", "provider_unavailable"].includes(payload?.error)
+          ? payload.error : null;
         const reason = response?.status === 429 ? "quota_exceeded"
-          : response?.status === 503 ? "ai_unavailable"
+          : response?.status === 503 ? (providerReason || "ai_unavailable")
             : response?.status === 401 ? "session_expired" : "provider_http_error";
-        return await fallback(task, input, reason);
+        return fallback(task, input, reason);
       }
-      let payload;
-      try { payload = await response.json(); } catch { return await fallback(task, input, "invalid_json"); }
       if (!isRecord(payload) || payload.ok !== true || payload.source !== "gemini" ||
-          !validateAIResult(task, payload.data)) return await fallback(task, input, "invalid_ai_output");
-      return { ok: true, source: "gemini", data: payload.data };
+          !validateAIResult(task, payload.data)) return fallback(task, input, "invalid_ai_output");
+      return {
+        ok: true, source: "gemini", data: payload.data,
+        ...(Number.isFinite(payload.quota?.remaining) ? { quota: { remaining: payload.quota.remaining } } : {})
+      };
     } catch (error) {
       const reason = error?.name === "AbortError" || /timed out|aborted/i.test(error?.message || "")
         ? "timeout" : "network_or_provider_error";
-      return await fallback(task, input, reason);
+      return fallback(task, input, reason);
     } finally {
       if (timeout !== null) clearTimeout(timeout);
     }
+  }
+
+  async function run(task, input) {
+    if (!TASKS.has(task)) return { ok: false, source: "local", error: "unsupported_task" };
+    if (!isRecord(input)) return { ok: false, source: "local", error: "invalid_input" };
+
+    let key;
+    try { key = task + ":" + JSON.stringify(input); }
+    catch { return fallback(task, input, "invalid_input"); }
+    const now = Date.now();
+    const cached = responseCache.get(key);
+    if (cached && cached.expiresAt > now) {
+      responseCache.delete(key);
+      responseCache.set(key, cached);
+      return cloneResult(cached.result);
+    }
+    if (cached) responseCache.delete(key);
+    if (inFlight.has(key)) return cloneResult(await inFlight.get(key));
+
+    const promise = execute(task, input).then(result => {
+      if (result?.ok === true && result.source === "gemini") {
+        responseCache.set(key, { result: cloneResult(result), expiresAt: Date.now() + CACHE_TTL_MS });
+        while (responseCache.size > CACHE_LIMIT) responseCache.delete(responseCache.keys().next().value);
+      }
+      return result;
+    }).finally(() => inFlight.delete(key));
+    inFlight.set(key, promise);
+    return cloneResult(await promise);
   }
 
   return Object.freeze({ run, validateAIResult });
