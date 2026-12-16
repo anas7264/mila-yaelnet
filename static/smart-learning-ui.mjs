@@ -502,11 +502,9 @@ function createSmartLearningUI(options = {}) {
         options.onToast?.("تعذر التحقق من سياق الكلمة. أعد تحليل النص ثم حاول مجددًا.");
         return { ok: false, error: "invalid_word_context" };
       }
-      state.coachOpen = true;
-      state.coachTab = "question";
+      openCoachDialog("question");
       state.coachQuestion = "اشرح لي معنى الكلمة العبرية «" + wordHebrew + "» في الجملة التي وجدتها فيها.";
       state.coachFocus = false;
-      state.aiResult = null;
       renderCoachDialog();
       return runAI("explain_word", { wordHebrew, contextSentence });
     }
