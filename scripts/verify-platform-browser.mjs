@@ -239,6 +239,7 @@ try {
     await page.locator('[data-smart-input="daily-minutes"]').fill("25");
     await page.locator('[data-smart-input="daily-goal"]').fill("12");
     await page.locator('[data-smart-input="preferred-direction"]').selectOption("ar-he");
+    await page.locator('[data-smart-input="reminder-frequency"]').selectOption("each_visit");
     await page.locator('[data-smart-input="reminders-enabled"]').check();
     await page.locator('[data-action="smart-save-profile"]').click();
     const preferences = await page.evaluate(() => {
@@ -249,7 +250,10 @@ try {
     assert.equal(preferences?.dailyGoal, 12);
     assert.equal(preferences?.remindersEnabled, true);
     assert.equal(preferences?.preferredDirection, "ar-he");
+    assert.equal(preferences?.reminderFrequency, "each_visit");
     assert.equal(preferences?.onboardingComplete, true);
+    await page.locator('#appView [data-action="smart-dismiss-reminder"]').click();
+    assert.equal(await page.locator("#appView .smart-reminder-banner").count(), 0);
 
     // Exercise the real session bridge, not just the presence of dashboard
     // buttons. The first deliberately incorrect answer seeds a genuine weak
