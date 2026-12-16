@@ -460,20 +460,20 @@ function createLocalAIResult(task, input, context = {}) {
     const firstWeak = weak[0] || null;
     if (dueCount > 0) {
       return {
-        answerArabic: "أقترح أن تبدأ بالمراجعات المستحقة؛ فهي أفضل خطوة قصيرة قبل إضافة كلمات جديدة. لديك " + dueCount + " مراجعة حان وقتها.",
+        answerArabic: "لا أستطيع تحليل السؤال التفصيلي دون Gemini، لكن بياناتك تُظهر مراجعات مستحقة؛ ابدأ بها كخطوة قصيرة قبل إضافة كلمات جديدة. لديك " + dueCount + " مراجعة حان وقتها.",
         steps: ["ابدأ بخمس كلمات فقط.", "حاول استرجاع المعنى قبل كشفه.", "أعد الكلمات التي أخطأت فيها دون مؤقت."],
         suggestedAction: "practice_due", suggestedWordHebrew: "", confidence: "high"
       };
     }
     if (firstWeak) {
       return {
-        answerArabic: "لن نراجع كل شيء دفعة واحدة. لنبدأ بكلمة واحدة تحتاج إلى تقوية: " + firstWeak.he + " — " + firstWeak.ar + ".",
+        answerArabic: "لا أستطيع تحليل السؤال التفصيلي دون Gemini، لكن بياناتك تُظهر كلمة تحتاج إلى تقوية. لنبدأ بها بدل مراجعة كل شيء دفعة واحدة: " + firstWeak.he + " — " + firstWeak.ar + ".",
         steps: ["راجع معنى الكلمة وسياقها.", "اختبر نفسك دون مؤقت.", "أعدها لاحقًا حتى يصبح استرجاعها أسهل."],
         suggestedAction: "practice_weak", suggestedWordHebrew: firstWeak.he, confidence: "medium"
       };
     }
     return {
-      answerArabic: "لا تظهر في بيانات التعلم الحالية مراجعات مستحقة أو كلمات ضعيفة محددة. يمكنك البدء بمقطع قصير في مختبر النصوص أو مراجعة كلمات المرحلة الحالية.",
+      answerArabic: "لا أستطيع تحليل السؤال التفصيلي دون Gemini. ووفق بيانات التعلم المتاحة، لا تظهر مراجعات مستحقة أو كلمات ضعيفة محددة؛ يمكنك بدء مقطع قصير في مختبر النصوص.",
       steps: ["اختر فقرة عبرية قصيرة.", "استخرج كلمتين أو ثلاثًا تحتاج إلى تعلم.", "أضف معانيها بعد التأكد من السياق."],
       suggestedAction: input?.area === "reading-lab" ? "open_library" : "open_reading_lab",
       suggestedWordHebrew: "", confidence: "low"
