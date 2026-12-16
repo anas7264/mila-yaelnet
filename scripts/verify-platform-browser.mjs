@@ -274,17 +274,14 @@ try {
 
     await page.locator('#appView [data-action="smart-practice-new"]').click();
     await page.locator("#appView .question-card").waitFor();
-    const wrongTargetId = await page.evaluate(() => {
+    const wrongOptionId = await page.evaluate(() => {
       const prompt = document.querySelector("#appView .question-prompt")?.textContent?.trim();
-      const words = window.YaelCatalog.officialWords();
-      return words.find(word => word.ar === prompt || word.he === prompt)?.id || null;
+      const words = new Map(window.YaelCatalog.officialWords().map(word => [word.id, word]));
+      const buttons = [...document.querySelectorAll("#appView .choice-button")];
+      return buttons.find(button => words.get(button.dataset.wordId)?.ar !== prompt)?.dataset.wordId || null;
     });
-    assert.ok(wrongTargetId, "the reverse-direction question must resolve to a catalogue word");
-    await page.locator("#appView .choice-button").evaluateAll((buttons, targetId) => {
-      const wrong = buttons.find(button => button.dataset.wordId !== targetId);
-      if (!wrong) throw new Error("no distractor available to seed a real mistake");
-      wrong.click();
-    }, wrongTargetId);
+    assert.ok(wrongOptionId, "the reverse-direction question must expose a non-matching distractor");
+    await page.locator('#appView .choice-button[data-word-id="' + wrongOptionId + '"]').click();
     await page.locator("#appView .choice-button.incorrect").waitFor();
     await page.locator('#appView [data-action="exit-session"]').click();
     await page.locator(".smart-learning-panel").waitFor();
