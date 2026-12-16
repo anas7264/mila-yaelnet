@@ -168,6 +168,20 @@ try {
   await offlinePage.keyboard.press("Escape");
   assert.equal(await offlinePage.locator(".smart-coach-dialog").count(), 0, "study coach must open and close offline");
 
+  // Essay review remains honest offline: it must not invent AI corrections,
+  // persist the submitted essay, or attempt a provider request.
+  await offlinePage.getByRole("button", { name: "افتح مساعد Mila الدراسي" }).click();
+  await offlinePage.locator('[data-action="smart-coach-tab"][data-tab="essay"]').click();
+  const offlineEssay = "أنا أحب تعلم اللغة العبرية لأنها تساعدني على فهم المجتمع.";
+  await offlinePage.locator("#smartCoachEssay").fill(offlineEssay);
+  await offlinePage.locator('[data-action="smart-coach-review-essay"]').click();
+  await offlinePage.locator(".smart-coach-output").getByText(/لا تتوفر الآن إجابة محلية موثوقة/).waitFor();
+  const essayPersistence = await offlinePage.evaluate(essay =>
+    Object.keys(localStorage).some(key => (localStorage.getItem(key) || "").includes(essay)),
+  offlineEssay);
+  assert.equal(essayPersistence, false, "essay review must not persist learner text");
+  assert.deepEqual(unexpectedAIRequests, [], "offline essay review must never call Gemini");
+
   // The new reading-lab module must be available and usable without network.
   await offlinePage.locator('#mainNav button[data-view="reading-lab"]').click();
   await offlinePage.locator("#appView .reading-lab-source").fill("קוואזימטריצה מתארת מבנה מורכב. קוואזימטריצה דורשת בדיקה.");
