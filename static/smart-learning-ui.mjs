@@ -95,6 +95,11 @@ function createSmartLearningUI(options = {}) {
           '</strong><small>' + escapeHTML(item.subtitle) + '</small></div><button type="button" data-action="smart-open-expression" data-expression-id="' +
           escapeHTML(item.id) + '">فتح</button></article>';
       }
+      if (item.type === "activity") {
+        return '<article class="smart-search-item"><div><strong>' + escapeHTML(item.title) +
+          '</strong><small>' + escapeHTML(item.subtitle) + '</small></div><button type="button" data-action="smart-command-run" data-command="' +
+          escapeHTML(item.action) + '">ابدأ</button></article>';
+      }
       return '<article class="smart-search-item"><div dir="auto"><strong>' + escapeHTML(item.title) +
         '</strong><small>' + escapeHTML(item.subtitle) + '</small></div><div class="smart-search-actions">' +
         '<button type="button" data-action="smart-ai-explain" data-word-id="' + escapeHTML(item.id) +
