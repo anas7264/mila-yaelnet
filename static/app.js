@@ -72,6 +72,16 @@
   });
   const allWords = () => wordIndex.getWords();
   const wordMap = () => wordIndex.getMap();
+  const readingLabUI = window.MilaReadingLab?.createReadingLabUI?.({
+    root: $("appView"),
+    getWords: allWords,
+    onImport: addReadingLabWords,
+    onPractice: (ids) => {
+      startStudioSession({ ...ui.studioDraft, source: "all", targetWordIds: ids, count: "all", mode: "he-ar", noRepeat: true });
+      return ui.view === "session";
+    },
+    onToast: (message, kind) => toast(message, kind)
+  }) || null;
 
   function invalidateWordIndex() {
     wordIndex.invalidate();
@@ -284,7 +294,7 @@
     const names = {
       dashboard: "الرئيسية", stages: "المراحل التعليمية", studio: "مختبر التدريب",
       library: "مكتبة الكلمات", review: "مركز المراجعة", analytics: "التحليلات والأداء",
-      expressions: "مكتبة التعابير", settings: "الإعدادات والنسخ", stage: stageById(ui.stageId)?.title || "المرحلة"
+      expressions: "مكتبة التعابير", "reading-lab": "مختبر النصوص", settings: "الإعدادات والنسخ", stage: stageById(ui.stageId)?.title || "المرحلة"
     };
     $("breadcrumbTitle").textContent = names[ui.view] || names.stage;
     $("stageNavCount").textContent = String(CATALOG.stages.length);
@@ -844,6 +854,10 @@
     else if (ui.view === "studio") renderStudio();
     else if (ui.view === "library") renderLibrary();
     else if (ui.view === "review") renderReview();
+    else if (ui.view === "reading-lab") {
+      if (readingLabUI) readingLabUI.renderTo($("appView"));
+      else $("appView").innerHTML = '<section class="panel-card" role="alert"><h1>تعذر تحميل مختبر النصوص</h1><p>حدّث الصفحة ثم حاول مرة أخرى. لم تتأثر بيانات مكتبتك.</p></section>';
+    }
     else if (ui.view === "analytics") renderAnalytics();
     else if (ui.view === "settings") renderSettings();
     else if (ui.view === "expressions") {
@@ -878,7 +892,7 @@
     if (pageContextChanged) ui.wordListPage = 1;
     // Store only the last page/context, never an active answer or open question.
     // This metadata stays in settings and follows Mila's existing backup/sync path.
-    if (smartLearningUI && ["dashboard", "stages", "stage", "studio", "library", "review", "analytics", "expressions"].includes(view)) {
+    if (smartLearningUI && ["dashboard", "stages", "stage", "studio", "library", "reading-lab", "review", "analytics", "expressions"].includes(view)) {
       const previous = state.settings.smartLearning || {};
       const target = { view, ...(view === "stage" ? { stageId: params.stageId || ui.stageId } : {}) };
       if (JSON.stringify(previous.lastLearningContext || null) !== JSON.stringify(target)) {
@@ -1727,6 +1741,49 @@
     $("extraHebrew")?.focus();
   }
 
+  /**
+   * Import words selected in the contextual reading lab as one atomic local
+   * state update. Only the selected source sentence is retained as a plain-text
+   * note; the full pasted passage is never persisted.
+   */
+  function addReadingLabWords(items) {
+    if (!Array.isArray(items) || items.length < 1 || items.length > 30) {
+      return { ok: false, error: "حدد من كلمة واحدة إلى 30 كلمة." };
+    }
+    if (state.extras.length + items.length > 5000) {
+      return { ok: false, error: "وصلت مكتبتك الشخصية إلى الحد الأقصى البالغ 5000 مفردة." };
+    }
+    const known = new Set(allWords().map(word => ENGINE.normalizeText(word.he)));
+    const additions = [];
+    for (const item of items) {
+      const he = String(item?.he || "").normalize("NFC").trim();
+      const ar = String(item?.ar || "").normalize("NFC").trim();
+      if (!he || !ar || he.length > 100 || ar.length > 240 || /[<>]/.test(he + ar) ||
+          !/[\u05D0-\u05EA]/u.test(he)) {
+        return { ok: false, error: "توجد كلمة أو ترجمة غير صالحة؛ لم يتم حفظ أي كلمة." };
+      }
+      const key = ENGINE.normalizeText(he);
+      if (known.has(key)) continue;
+      known.add(key);
+      const context = String(item.context || "").replace(/[<>]/g, "").slice(0, 430);
+      additions.push({
+        id: uid(), he, ar, source: "extra", tags: ["مختبر النصوص"],
+        notes: context ? "سياق من النص: " + context : "أضيفت من مختبر النصوص",
+        createdAt: Date.now()
+      });
+    }
+    if (!additions.length) return { ok: false, error: "كل الكلمات المحددة موجودة بالفعل في مكتبتك." };
+    const previousLength = state.extras.length;
+    state.extras.push(...additions);
+    if (!persist()) {
+      state.extras.splice(previousLength);
+      return { ok: false, error: "تعذر حفظ الكلمات محليًا؛ لم نغيّر المكتبة." };
+    }
+    invalidateWordIndex();
+    toast("أُضيفت " + additions.length + " كلمة من النص إلى مكتبتك.");
+    return { ok: true, added: additions.length, ids: additions.map(item => item.id) };
+  }
+
   function addExtra(event) {
     event.preventDefault();
     const form = event.target;
@@ -1959,6 +2016,22 @@
   }
 
   function handleAction(action, target) {
+    if (action.startsWith("reading-lab-")) {
+      if (!readingLabUI) { toast("مختبر النصوص غير متاح الآن. حدّث الصفحة ثم حاول مجددًا.", "error"); return; }
+      try {
+        const result = readingLabUI.handleAction(action, target);
+        if (result && typeof result.then === "function") result.catch(error => {
+          console.error("Mila reading-lab action failed:", action, error);
+          window.MilaErrorMonitor?.captureException?.(error, { area: "reading-lab", action });
+          toast("تعذر إكمال العملية. لم يتغير تقدمك الدراسي.", "error");
+        });
+      } catch (error) {
+        console.error("Mila reading-lab action failed:", action, error);
+        window.MilaErrorMonitor?.captureException?.(error, { area: "reading-lab", action });
+        toast("تعذر إكمال العملية. لم يتغير تقدمك الدراسي.", "error");
+      }
+      return;
+    }
     if (action.startsWith("smart-")) {
       if (!smartLearningUI) { toast("تعذر تحميل مسار التعلم الذكي. يمكنك متابعة الأدوات المعتادة.", "error"); return; }
       Promise.resolve(smartLearningUI.handleAction(action, target)).catch((error) => {
