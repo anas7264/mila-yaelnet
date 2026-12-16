@@ -120,9 +120,10 @@ function createAIClient(options = {}) {
         const providerReason = ["ai_not_configured", "quota_service_unavailable", "daily_ai_quota_exceeded",
           "provider_rate_limited", "provider_timeout", "provider_network_error", "provider_unavailable"].includes(payload?.error)
           ? payload.error : null;
-        const reason = response?.status === 429 ? "quota_exceeded"
-          : response?.status === 503 ? (providerReason || "ai_unavailable")
-            : response?.status === 401 ? "session_expired" : "provider_http_error";
+        const reason = providerReason ||
+          (response?.status === 429 ? "quota_exceeded"
+            : response?.status === 503 ? "ai_unavailable"
+              : response?.status === 401 ? "session_expired" : "provider_http_error");
         return fallback(task, input, reason);
       }
       if (!isRecord(payload) || payload.ok !== true || payload.source !== "gemini" ||
