@@ -107,6 +107,9 @@ test("AI request validator bounds contextual coaching and essay review inputs", 
     topic: "", essayText: "אני אוהב ללמוד"
   } }).ok, true);
   assert.equal(validateAIRequest({ task: "review_essay", input: {
+    topic: "", essayText: "هذا نص عربي وليس تعبيرًا عبريًا"
+  } }).ok, false);
+  assert.equal(validateAIRequest({ task: "review_essay", input: {
     topic: "", essayText: "x".repeat(2501)
   } }).ok, false);
 });
