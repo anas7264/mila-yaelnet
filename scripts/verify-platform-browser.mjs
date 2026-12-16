@@ -336,6 +336,12 @@ try {
     await coachTrigger.click();
     const coachDialog = page.locator(".smart-coach-dialog");
     await coachDialog.waitFor();
+    await coachDialog.locator('[data-action="smart-coach-tab"][data-tab="essay"]').click();
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "smartCoachEssay",
+      "switching to essay review must focus its text field");
+    await coachDialog.locator('[data-action="smart-coach-tab"][data-tab="question"]').click();
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "smartCoachQuestion",
+      "switching to the question tab must focus its text field");
     const closeCoach = coachDialog.locator('header button[data-action="smart-close-coach"]');
     const askCoach = coachDialog.locator('button[data-action="smart-coach-ask"]');
     await closeCoach.focus();
