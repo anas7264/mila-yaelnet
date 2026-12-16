@@ -36,7 +36,7 @@ test("smart dashboard renders the onboarding, next action, plan, insights, and o
   const engine = await enginePromise;
   const ui = createSmartLearningUI({ engine, getContext: () => context });
   const html = ui.renderDashboardPanel();
-  for (const label of ["مسار تعلمك الذكي", "اختبار تشخيصي", "الكلمات الضعيفة", "خريطة الإتقان", "تقرير الأسبوع", "ابحث في مفرداتك", "Gemini", "Google Gemini API", "إعادة ذكية دون مؤقت", "محاكاة اختبار مفردات · 15 دقيقة"]) {
+  for (const label of ["مسار تعلمك الذكي", "اختبار تشخيصي", "الكلمات الضعيفة", "خريطة الإتقان", "تقرير الأسبوع", "المصادر: تغطية", "ثقة منخفضة", "ابحث في مفرداتك", "Gemini", "Google Gemini API", "إعادة ذكية دون مؤقت", "محاكاة اختبار مفردات · 15 دقيقة"]) {
     assert.ok(html.includes(label), "missing dashboard section: " + label);
   }
 });
