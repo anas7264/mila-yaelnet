@@ -186,6 +186,9 @@ try {
   offlineEssay);
   assert.equal(essayPersistence, false, "essay review must not persist learner text");
   assert.deepEqual(offlineAIRequests, [], "offline essay review must never call Gemini");
+  await offlinePage.keyboard.press("Escape");
+  assert.equal(await offlinePage.locator(".smart-coach-dialog").count(), 0,
+    "essay-review dialog must close before navigating to another learning area");
 
   // The new reading-lab module must be available and usable without network.
   await offlinePage.locator('#mainNav button[data-view="reading-lab"]').click();
