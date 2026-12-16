@@ -149,6 +149,7 @@ function createSmartLearningUI(options = {}) {
     const confusions = engine.findConfusableWords(ctx.words, ctx.mistakes);
     const heatmap = engine.buildSkillHeatmap(ctx);
     const readiness = engine.estimateReadiness(ctx);
+    const readinessConfidence = ({ low: "منخفضة", medium: "متوسطة", high: "مرتفعة" })[readiness.confidence] || "غير محددة";
     const report = engine.buildWeeklyReport(ctx, now);
     const reminder = engine.getReminderState(ctx, prefs, now);
     const goalSuggestion = engine.suggestDailyGoal(ctx, prefs.dailyGoal);
@@ -174,7 +175,9 @@ function createSmartLearningUI(options = {}) {
       escapeHTML(recommendation.action) + '">ابدأ الآن</button></div>' +
       '<div class="smart-metrics-grid"><article><small>الاستعداد التعليمي</small><strong>' +
       (readiness.value === null ? "غير كافٍ" : escapeHTML(readiness.value) + "%") +
-      '</strong><span>' + escapeHTML(readiness.confidence) + ' · عينة ' + escapeHTML(readiness.sampleSize) + '</span></article>' +
+      '</strong><span>ثقة ' + readinessConfidence + ' · عينة ' + escapeHTML(readiness.sampleSize) + '</span>' +
+      '<small class="smart-readiness-sources">المصادر: تغطية ' + escapeHTML(readiness.coverage ?? 0) + '% · دقة ' +
+      escapeHTML(readiness.accuracy ?? 0) + '% · انتظام ' + escapeHTML(readiness.consistency ?? 0) + '%</small></article>' +
       '<article><small>الكلمات الضعيفة</small><strong>' + weak.length + '</strong><span>حسب المحاولات والأخطاء</span></article>' +
       '<article><small>المراجعات المستحقة</small><strong>' + escapeHTML(plan.dueCount) + '</strong><span>وفق مواعيد المراجعة</span></article>' +
       '<article><small>هدف اليوم</small><strong>' + escapeHTML(prefs.dailyGoal) + '</strong><span>كلمة جديدة أو مراجعة</span></article></div>' +
