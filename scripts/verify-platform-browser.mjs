@@ -374,6 +374,30 @@ try {
   await assertDictionaryWorkspace(secondPage);
   await secondPage.close();
 
+  // Exercise the contextual reading lab end-to-end: parse a real Hebrew
+  // passage, select a new term, persist its Arabic meaning and source context,
+  // then launch the normal FSRS-backed practice session from that word.
+  const readingPage = await openApp();
+  await readingPage.locator('#mainNav button[data-view="reading-lab"]').click();
+  await readingPage.locator("#appView .reading-lab-source").fill("אינטרפרטביליות מסייעת להבין מודלים. אינטרפרטביליות חשובה למחקר.");
+  await readingPage.locator('[data-action="reading-lab-analyze"]').click();
+  const readingCandidate = readingPage.locator('input[data-reading-select="אינטרפרטביליות"]');
+  await readingCandidate.waitFor();
+  await readingCandidate.check();
+  await readingPage.locator('input[data-reading-meaning="אינטרפרטביליות"]').fill("قابلية التفسير");
+  await readingPage.locator('[data-action="reading-lab-import"]').click();
+  const importedReadingWord = await readingPage.evaluate(() => {
+    const state = JSON.parse(localStorage.getItem(window.YaelStorage.STATE_KEY));
+    return state.extras.find(word => word.he === "אינטרפרטביליות") || null;
+  });
+  assert.ok(importedReadingWord, "selected reading vocabulary must persist");
+  assert.equal(importedReadingWord.ar, "قابلية التفسير");
+  assert.match(importedReadingWord.notes, /אינטרפרטביליות/);
+  await readingPage.locator('[data-action="reading-lab-practice"]').click();
+  await readingPage.locator("#appView .session-controls").waitFor();
+  await readingPage.locator('[data-action="exit-session"]').click();
+  await readingPage.close();
+
   // Exercise the actual responsive layout at phone, tablet, laptop, and wide
   // desktop widths. Assert document-level overflow, not just the app container.
   const responsivePage = await openApp();
