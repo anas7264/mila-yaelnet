@@ -158,6 +158,7 @@ function createSmartLearningUI(options = {}) {
         '<div class="smart-onboarding-grid"><label>المستوى<select class="control" data-smart-input="level"><option value="beginner"' + (prefs.level === "beginner" ? " selected" : "") + '>مبتدئ</option><option value="intermediate"' + (prefs.level === "intermediate" ? " selected" : "") + '>متوسط</option><option value="advanced"' + (prefs.level === "advanced" ? " selected" : "") + '>متقدم</option></select></label>' +
         '<label>دقائق الدراسة يوميًا<input class="control" type="number" min="5" max="120" value="' + escapeHTML(prefs.dailyMinutes) + '" data-smart-input="daily-minutes"></label>' +
         '<label>هدف الكلمات يوميًا<input class="control" type="number" min="1" max="100" value="' + escapeHTML(prefs.dailyGoal) + '" data-smart-input="daily-goal"></label>' +
+        '<label>اتجاه التدريب<select class="control" data-smart-input="preferred-direction"><option value="he-ar"' + (prefs.preferredDirection === "he-ar" ? " selected" : "") + '>عبري ← عربي</option><option value="ar-he"' + (prefs.preferredDirection === "ar-he" ? " selected" : "") + '>عربي ← عبري</option></select></label>' +
         '<label>موعد الامتحان (اختياري)<input class="control" type="date" value="' + escapeHTML(prefs.targetDate || "") + '" data-smart-input="target-date"></label></div>' +
         '<label class="smart-reminder-toggle"><input type="checkbox" data-smart-input="reminders-enabled" ' + (prefs.remindersEnabled ? "checked" : "") + '> تنبيه داخل الموقع عند وجود مراجعات مستحقة أو هدف غير مكتمل</label>' +
         '<button type="button" class="button button-primary button-small" data-action="smart-save-profile">حفظ الخطة</button></details>' : "") +
@@ -231,7 +232,7 @@ function createSmartLearningUI(options = {}) {
   }
   function dispatchPractice(kind) {
     const contextSnapshot = context();
-    const config = { source: "all", count: "all", mode: "he-ar" };
+    const config = { source: "all", count: "all", mode: state.preferences.preferredDirection === "ar-he" ? "ar-he" : "he-ar" };
     if (kind === "due") config.source = "due";
     if (kind === "weak") config.source = "weak";
     if (kind === "new") config.source = "new";
@@ -257,6 +258,7 @@ function createSmartLearningUI(options = {}) {
         dailyMinutes: safeNumber(readValue(root, "daily-minutes"), state.preferences.dailyMinutes),
         dailyGoal: safeNumber(readValue(root, "daily-goal"), state.preferences.dailyGoal),
         targetDate: readValue(root, "target-date") || null,
+        preferredDirection: readValue(root, "preferred-direction"),
         remindersEnabled: readChecked(root, "reminders-enabled"),
         onboardingComplete: true
       };
