@@ -96,3 +96,18 @@ test("practice actions dispatch into the existing platform session engine", asyn
   assert.equal(dispatched[0][0], "practice-source");
   assert.equal(dispatched[0][1].source, "weak");
 });
+
+test("practice sessions honor the learner's selected Arabic-to-Hebrew direction", async () => {
+  const { createSmartLearningUI } = await import("../static/smart-learning-ui.mjs");
+  const engine = await enginePromise;
+  let started = null;
+  const ui = createSmartLearningUI({
+    engine,
+    getContext: () => context,
+    getPreferences: () => ({ preferredDirection: "ar-he" }),
+    onStartSession: config => { started = config; return true; }
+  });
+  await ui.handleAction("smart-practice-weak");
+  assert.equal(started.mode, "ar-he");
+  assert.equal(started.source, "weak");
+});
