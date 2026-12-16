@@ -375,7 +375,7 @@ function createSmartLearningUI(options = {}) {
       practice_weak: () => dispatchPractice("weak"),
       open_reading_lab: () => options.onNavigate?.({ view: "reading-lab" }),
       open_library: () => options.onNavigate?.({ view: "library" }),
-      write_essay: () => { state.coachTab = "essay"; renderCoachDialog(); return true; },
+      write_essay: () => { state.coachTab = "essay"; state.coachFocus = true; renderCoachDialog(); return true; },
       none: () => false
     };
     return map[action]?.() || false;
@@ -483,12 +483,12 @@ function createSmartLearningUI(options = {}) {
     if (action === "smart-coach-tab") {
       state.coachTab = dataset.tab === "essay" ? "essay" : "question";
       state.aiResult = null;
+      state.coachFocus = true;
       renderCoachDialog();
       return true;
     }
     if (action === "smart-coach-prompt") {
       state.coachQuestion = String(dataset.prompt || "").slice(0, 700);
-      renderCoachDialog();
       state.coachFocus = true;
       renderCoachDialog();
       return true;
