@@ -329,6 +329,26 @@ try {
     assert.match(await page.locator(".smart-coach-dialog .smart-source-label").innerText(), /المحرك المحلي/);
     assert.deepEqual(unexpectedAIRequests, [], "guest local fallback must not call the Gemini endpoint");
 
+    // The global coach is keyboard-accessible: focus stays inside the modal
+    // and returns to the invoking control after dismissal.
+    await page.keyboard.press("Escape");
+    const coachTrigger = page.getByRole("button", { name: "افتح مساعد Mila الدراسي" });
+    await coachTrigger.click();
+    const coachDialog = page.locator(".smart-coach-dialog");
+    await coachDialog.waitFor();
+    const closeCoach = coachDialog.locator('header button[data-action="smart-close-coach"]');
+    const askCoach = coachDialog.locator('button[data-action="smart-coach-ask"]');
+    await closeCoach.focus();
+    await page.keyboard.press("Shift+Tab");
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset?.action), "smart-coach-ask",
+      "Shift+Tab from the first control must wrap to the last control");
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset?.action), "smart-close-coach",
+      "Tab from the last control must wrap to the first control");
+    await page.keyboard.press("Escape");
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")),
+      "افتح مساعد Mila الدراسي", "closing the coach must restore focus to its trigger");
+
     // The command palette must open, filter, and route through the existing app.
     await page.keyboard.press("Control+k");
     await page.locator(".smart-command-dialog").waitFor();
