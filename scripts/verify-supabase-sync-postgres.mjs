@@ -457,6 +457,11 @@ try {
     "42501",
     "authenticated users cannot read the private quota table"
   );
+  await client.query("rollback");
+
+  await client.query("begin");
+  await client.query("set local role authenticated");
+  await setSubject(USER_A);
   await expectSqlState(
     client.query("select * from private.gemini_ai_global_usage"),
     "42501",
