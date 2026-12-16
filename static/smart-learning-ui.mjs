@@ -234,6 +234,7 @@ function createSmartLearningUI(options = {}) {
   }
   function savePreferences(next) {
     state.preferences = engine.normalizeSmartPreferences(next, state.preferences);
+    state.reminderDismissed = false;
     const saved = options.onSavePreferences ? options.onSavePreferences(state.preferences) : false;
     if (saved === false) return { ok: false, error: "save_failed" };
     options.onToast?.("تم حفظ خطة التعلم الشخصية.");
