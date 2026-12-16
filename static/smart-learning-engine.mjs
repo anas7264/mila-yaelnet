@@ -412,13 +412,24 @@ function getResumeTarget(context = {}) {
   return null;
 }
 function getReminderState(context, preferences, now = new Date().toISOString()) {
-  const enabled = normalizeSmartPreferences(preferences).remindersEnabled;
+  const prefs = normalizeSmartPreferences(preferences);
   const dueCount = getDueCount(context, now);
-  const goal = normalizeSmartPreferences(preferences).dailyGoal;
   const daily = record(context.daily);
-  const completed = String(daily.lastDate || "") === String(now).slice(0, 10) ? Math.max(0, Number(daily.completed) || 0) : 0;
-  return { visible: enabled && (dueCount > 0 || completed < goal), dueCount, remainingGoal: Math.max(0, goal - completed),
-    message: dueCount > 0 ? "لديك مراجعات مستحقة" : completed < goal ? "أكمل جزءًا من هدفك اليومي" : "" };
+  const date = new Date(now);
+  const today = Number.isFinite(date.getTime())
+    ? date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0")
+    : String(now).slice(0, 10);
+  const completed = String(daily.lastDate || "") === today ? Math.max(0, Number(daily.completed) || 0) : 0;
+  const dismissedToday = prefs.reminderFrequency === "daily" && prefs.lastReminderDismissedDate === today;
+  const remainingGoal = Math.max(0, prefs.dailyGoal - completed);
+  const hasReminder = dueCount > 0 || remainingGoal > 0;
+  return {
+    visible: prefs.remindersEnabled && hasReminder && !dismissedToday,
+    dueCount,
+    remainingGoal,
+    frequency: prefs.reminderFrequency,
+    message: dueCount > 0 ? "لديك مراجعات مستحقة" : remainingGoal > 0 ? "أكمل جزءًا من هدفك اليومي" : ""
+  };
 }
 function suggestDailyGoal(context, currentGoal = 10) {
   const recent = (Array.isArray(context.sessions) ? context.sessions : []).slice(-7)
