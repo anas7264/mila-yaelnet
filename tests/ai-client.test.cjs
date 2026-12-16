@@ -61,3 +61,53 @@ test("Gemini client never leaks request details or hangs on a timeout", async ()
   assert.equal(result.source, "local");
   assert.ok(result.fallbackReason);
 });
+
+
+test("Gemini client validates study coach output and deduplicates concurrent requests", async () => {
+  const { createAIClient } = await import("../static/ai-client.mjs");
+  let providerCalls = 0;
+  let release;
+  const payload = {
+    answerArabic: "ابدأ بالمراجعات المستحقة.",
+    steps: ["راجع خمس كلمات."],
+    suggestedAction: "practice_due",
+    suggestedWordHebrew: "",
+    confidence: "high"
+  };
+  const client = createAIClient({
+    fetchImpl: async () => {
+      providerCalls += 1;
+      await new Promise(resolve => { release = resolve; });
+      return { ok: true, status: 200, json: async () => ({ ok: true, source: "gemini", data: payload }) };
+    },
+    getAccessToken: async () => "valid-token"
+  });
+  const input = { question: "ماذا أدرس؟", area: "dashboard", level: "beginner", dailyMinutes: 15, dueCount: 2, weakWords: [] };
+  const first = client.run("study_coach", input);
+  const second = client.run("study_coach", input);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(providerCalls, 1, "identical in-flight requests must share one provider call");
+  release();
+  const [a, b] = await Promise.all([first, second]);
+  assert.deepEqual(a.data, payload);
+  assert.deepEqual(b.data, payload);
+  await client.run("study_coach", input);
+  assert.equal(providerCalls, 1, "successful Gemini response should be served from short-lived memory cache");
+});
+
+test("Gemini client rejects malformed essay feedback before rendering", async () => {
+  const { createAIClient } = await import("../static/ai-client.mjs");
+  let fallbackReason = "";
+  const client = createAIClient({
+    fetchImpl: async () => ({
+      ok: true, status: 200,
+      json: async () => ({ ok: true, source: "gemini", data: { summaryArabic: "تقييم", criteria: [], strengths: [], corrections: [], nextStep: "تابع" } })
+    }),
+    getAccessToken: async () => "valid-token",
+    localFallback: async (_task, _input, reason) => { fallbackReason = reason; return null; }
+  });
+  const result = await client.run("review_essay", { topic: "", essayText: "אני אוהב ללמוד" });
+  assert.equal(result.ok, false);
+  assert.equal(result.error, "local_fallback_unavailable");
+  assert.equal(fallbackReason, "invalid_ai_output");
+});
