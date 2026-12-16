@@ -270,7 +270,6 @@ function createSmartLearningUI(options = {}) {
       if (kind === "timed") config.timerSeconds = quiz.durationSeconds;
       if (kind === "accuracy") {
         config.timerSeconds = quiz.timerSeconds;
-        config.feedback = quiz.feedbackTiming;
       }
     }
     if (kind === "diagnostic" || kind === "exam") {
