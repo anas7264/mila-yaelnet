@@ -326,6 +326,10 @@ try {
     "select has_function_privilege('anon', 'public.consume_gemini_ai_quota()', 'EXECUTE') as anon_public_execute, " +
     "has_function_privilege('authenticated', 'public.consume_gemini_ai_quota()', 'EXECUTE') as auth_public_execute, " +
     "has_table_privilege('authenticated', 'private.gemini_ai_usage', 'SELECT') as auth_table_read, " +
+    "has_table_privilege('authenticated', 'private.gemini_ai_global_usage', 'SELECT') as auth_global_table_read, " +
+    "has_table_privilege('service_role', 'private.gemini_ai_global_usage', 'SELECT') as service_global_table_read, " +
+    "(select relrowsecurity from pg_class where oid = 'private.gemini_ai_usage'::regclass) as user_table_rls, " +
+    "(select relrowsecurity from pg_class where oid = 'private.gemini_ai_global_usage'::regclass) as global_table_rls, " +
     "(select prosecdef from pg_proc where oid = 'private.consume_gemini_ai_quota_internal()'::regprocedure) as internal_is_definer, " +
     "(select prosecdef from pg_proc where oid = 'public.consume_gemini_ai_quota()'::regprocedure) as public_is_definer, " +
     "(select proconfig from pg_proc where oid = 'private.consume_gemini_ai_quota_internal()'::regprocedure) as internal_config"
@@ -334,6 +338,10 @@ try {
     anon_public_execute: quotaAclRows[0].anon_public_execute,
     auth_public_execute: quotaAclRows[0].auth_public_execute,
     auth_table_read: quotaAclRows[0].auth_table_read,
+    auth_global_table_read: quotaAclRows[0].auth_global_table_read,
+    service_global_table_read: quotaAclRows[0].service_global_table_read,
+    user_table_rls: quotaAclRows[0].user_table_rls,
+    global_table_rls: quotaAclRows[0].global_table_rls,
     internal_is_definer: quotaAclRows[0].internal_is_definer,
     public_is_definer: quotaAclRows[0].public_is_definer,
     internal_config: quotaAclRows[0].internal_config
@@ -341,6 +349,10 @@ try {
     anon_public_execute: false,
     auth_public_execute: true,
     auth_table_read: false,
+    auth_global_table_read: false,
+    service_global_table_read: false,
+    user_table_rls: true,
+    global_table_rls: true,
     internal_is_definer: true,
     public_is_definer: false,
     internal_config: ["search_path=\"\""]
