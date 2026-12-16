@@ -134,6 +134,12 @@
       dailyGoal: clampInteger(input.dailyGoal, 1, 100, 10),
       targetDate,
       remindersEnabled: input.remindersEnabled === true,
+      reminderFrequency: input.reminderFrequency === "each_visit" ? "each_visit" : "daily",
+      lastReminderDismissedDate: typeof input.lastReminderDismissedDate === "string" &&
+        /^\d{4}-\d{2}-\d{2}$/.test(input.lastReminderDismissedDate) &&
+        Number.isFinite(Date.parse(input.lastReminderDismissedDate + "T00:00:00.000Z")) &&
+        new Date(input.lastReminderDismissedDate + "T00:00:00.000Z").toISOString().slice(0, 10) === input.lastReminderDismissedDate
+        ? input.lastReminderDismissedDate : null,
       remindersTime: typeof input.remindersTime === "string" &&
         /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(input.remindersTime) ? input.remindersTime : "18:00",
       preferredDirection: input.preferredDirection === "ar-he" ? "ar-he" : "he-ar",
