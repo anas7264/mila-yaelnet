@@ -713,3 +713,9 @@ body.focus-mode .app-view{max-width:980px;padding-top:42px}
   .topbar-actions{gap:7px}
   .topbar-streak small{display:none}
 }
+
+@media(max-width:680px){
+  .topbar-quick:not(.topbar-ai-quick){display:none}
+  .word-actions{gap:3px;flex-wrap:wrap}
+  .word-actions .icon-action{width:28px;height:28px}
+}
