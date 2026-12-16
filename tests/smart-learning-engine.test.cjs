@@ -152,3 +152,19 @@ test("study plan, daily quiz, and command palette prioritize recorded missed wor
   assert.ok(daily.questions.some(question => question.wordId === "c"));
   assert.ok(buildCommandSuggestions(CONTEXT).some(command => command.action === "practice-mistakes"));
 });
+
+test("reminder frequency suppresses a dismissed daily reminder but repeats each visit", async () => {
+  const { getReminderState } = await engine;
+  const daily = getReminderState(
+    { ...CONTEXT, dueCount: 2 },
+    { remindersEnabled: true, reminderFrequency: "daily", lastReminderDismissedDate: "2026-12-15" },
+    NOW
+  );
+  const eachVisit = getReminderState(
+    { ...CONTEXT, dueCount: 2 },
+    { remindersEnabled: true, reminderFrequency: "each_visit", lastReminderDismissedDate: "2026-12-15" },
+    NOW
+  );
+  assert.equal(daily.visible, false);
+  assert.equal(eachVisit.visible, true);
+});
