@@ -172,7 +172,7 @@ function createSmartLearningUI(options = {}) {
       '<article><small>المراجعات المستحقة</small><strong>' + escapeHTML(plan.dueCount) + '</strong><span>وفق مواعيد المراجعة</span></article>' +
       '<article><small>هدف اليوم</small><strong>' + escapeHTML(prefs.dailyGoal) + '</strong><span>كلمة جديدة أو مراجعة</span></article></div>' +
       '<p class="smart-disclaimer">' + escapeHTML(readiness.disclaimer) + '</p>' +
-      '<div class="smart-practice-actions"><button type="button" data-action="smart-practice-due">مستحق للمراجعة</button><button type="button" data-action="smart-practice-weak">الكلمات الضعيفة</button><button type="button" data-action="smart-practice-new">كلمات جديدة</button><button type="button" data-action="smart-practice-mistakes">إعادة الأخطاء</button><button type="button" data-action="smart-daily-quiz">اختبار اليوم</button><button type="button" data-action="smart-diagnostic">اختبار تشخيصي</button><button type="button" data-action="smart-timed-challenge">تحدي 60 ثانية</button><button type="button" data-action="smart-accuracy-first">تدريب دون مؤقت</button></div>' +
+      '<div class="smart-practice-actions"><button type="button" data-action="smart-practice-due">مستحق للمراجعة</button><button type="button" data-action="smart-practice-weak">الكلمات الضعيفة</button><button type="button" data-action="smart-practice-new">كلمات جديدة</button><button type="button" data-action="smart-practice-mistakes">إعادة الأخطاء</button><button type="button" data-action="smart-daily-quiz">اختبار اليوم</button><button type="button" data-action="smart-diagnostic">اختبار تشخيصي</button><button type="button" data-action="smart-timed-challenge">تحدي 60 ثانية</button><button type="button" data-action="smart-exam-simulation">محاكاة اختبار مفردات · 15 دقيقة</button><button type="button" data-action="smart-accuracy-first">إعادة ذكية دون مؤقت</button></div>' +
       '<div class="smart-two-column"><section class="smart-subpanel"><h3>خطة اليوم · ' + prefs.dailyMinutes + ' دقيقة</h3><ol class="smart-plan-list">' + renderPlan(plan) + '</ol></section>' +
       '<section class="smart-subpanel"><h3>الكلمات التي تحتاج إلى تقوية</h3><ul class="smart-weak-list">' + renderWeakList(weak) + '</ul></section></div>' +
       '<div class="smart-two-column"><section class="smart-subpanel"><h3>كلمات تختلط عليك</h3><ul class="smart-confusion-list">' + renderConfusions(confusions) + '</ul></section>' +
@@ -232,20 +232,49 @@ function createSmartLearningUI(options = {}) {
   }
   function dispatchPractice(kind) {
     const contextSnapshot = context();
-    const config = { source: "all", count: "all", mode: state.preferences.preferredDirection === "ar-he" ? "ar-he" : "he-ar" };
+    const now = options.now?.() || new Date().toISOString();
+    const config = {
+      source: "all",
+      count: "all",
+      mode: state.preferences.preferredDirection === "ar-he" ? "ar-he" : "he-ar"
+    };
     if (kind === "due") config.source = "due";
     if (kind === "weak") config.source = "weak";
     if (kind === "new") config.source = "new";
     if (kind === "mistakes") config.source = "mistakes";
-    if (kind === "daily") { config.source = "all"; config.count = 10; }
-    if (kind === "diagnostic") { config.source = "all"; config.count = Math.min(20, (contextSnapshot.words || []).length); }
-    if (kind === "timed") { config.source = "all"; config.count = 10; config.timerSeconds = 60; }
-    if (kind === "accuracy") { config.source = "all"; config.count = "all"; config.timerSeconds = 0; config.feedbackTiming = "instant"; }
+
+    // Use the tested local selectors instead of asking the generic session
+    // builder to shuffle the entire catalogue for every smart quiz.
+    if (kind === "daily" || kind === "timed" || kind === "accuracy") {
+      const quiz = kind === "accuracy"
+        ? engine.buildAccuracyFirstPractice(contextSnapshot, { count: 10, now })
+        : kind === "timed"
+          ? engine.createTimedChallenge(contextSnapshot, { count: 10, now })
+          : engine.createDailyQuiz(contextSnapshot, { count: 10, now });
+      config.targetWordIds = quiz.questions.map(question => question.wordId);
+      config.count = config.targetWordIds.length;
+      if (kind === "timed") config.timerSeconds = quiz.durationSeconds;
+      if (kind === "accuracy") {
+        config.timerSeconds = quiz.timerSeconds;
+        config.feedback = quiz.feedbackTiming;
+      }
+    }
+    if (kind === "diagnostic" || kind === "exam") {
+      const quiz = engine.createDiagnosticQuiz(contextSnapshot.words, contextSnapshot.progress, {
+        count: kind === "exam" ? 30 : 20
+      });
+      config.targetWordIds = quiz.questions.map(question => question.wordId);
+      config.count = config.targetWordIds.length;
+      if (kind === "exam") config.timerSeconds = 900;
+    }
     if (typeof options.onStartSession === "function") {
       return options.onStartSession(config);
     }
     if (typeof options.onDispatch === "function") {
-      return options.onDispatch("practice-source", { source: config.source, count: config.count, timerSeconds: config.timerSeconds });
+      return options.onDispatch("practice-source", {
+        source: config.source, count: config.count, timerSeconds: config.timerSeconds,
+        targetWordIds: config.targetWordIds, mode: config.mode
+      });
     }
     return false;
   }
@@ -271,6 +300,7 @@ function createSmartLearningUI(options = {}) {
     if (action === "smart-daily-quiz") return dispatchPractice("daily");
     if (action === "smart-diagnostic") return dispatchPractice("diagnostic");
     if (action === "smart-timed-challenge") return dispatchPractice("timed");
+    if (action === "smart-exam-simulation") return dispatchPractice("exam");
     if (action === "smart-accuracy-first") return dispatchPractice("accuracy");
     if (action === "smart-next-action") {
       const actionMap = {
