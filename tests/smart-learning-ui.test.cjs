@@ -152,6 +152,32 @@ test("essay review validates Hebrew input, sends no learning history, and render
   assert.ok(toasts.some(message => message.includes("باللغة العبرية")));
 });
 
+test("word-help action opens the shared coach from any vocabulary workspace", async () => {
+  const { createSmartLearningUI } = await import("../static/smart-learning-ui.mjs");
+  const engine = await enginePromise;
+  const root = makeCoachRoot();
+  let requested = null;
+  const ui = createSmartLearningUI({
+    engine, root, getContext: () => ({ ...context, activeArea: "library" }),
+    aiClient: { run: async (task, input) => {
+      requested = { task, input };
+      return { ok: true, source: "gemini", data: {
+        meaningArabic: "مرحبا", nuanceArabic: "تحية عند اللقاء",
+        examples: [{ hebrew: "שלום לך.", arabic: "مرحبًا بك." }]
+      } };
+    } }
+  });
+  const result = await ui.handleAction("smart-ai-explain", { dataset: { wordId: "a" } });
+  assert.equal(result.ok, true);
+  assert.equal(requested.task, "explain_word");
+  assert.equal(requested.input.wordHebrew, "שלום");
+  assert.equal(ui.getSnapshot().coachOpen, true);
+  const html = root.getElementById("smart-coach-overlay-root").innerHTML;
+  assert.match(html, /مرحبا/);
+  assert.match(html, /تحية عند اللقاء/);
+  assert.match(html, /مرحبًا بك/);
+});
+
 test("reading-lab contextual explain action is bound to the exact source sentence", async () => {
   const { createSmartLearningUI } = await import("../static/smart-learning-ui.mjs");
   const engine = await enginePromise;
