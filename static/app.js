@@ -1781,7 +1781,7 @@
     }
     invalidateWordIndex();
     toast("أُضيفت " + additions.length + " كلمة من النص إلى مكتبتك.");
-    return { ok: true, added: additions.length, ids: additions.map(item => item.id) };
+    return { ok: true, added: additions.length, ids: additions.map(item => item.id), wordIds: additions.map(item => ({ he: item.he, id: item.id })) };
   }
 
   function addExtra(event) {
