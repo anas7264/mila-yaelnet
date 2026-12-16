@@ -700,3 +700,16 @@ body.focus-mode .app-view{max-width:980px;padding-top:42px}
 .smart-coach-dialog footer{border-top:1px solid var(--line);padding-top:10px}
 .smart-coach-dialog button:focus-visible,.smart-coach-dialog textarea:focus-visible,.smart-coach-dialog input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 @media(max-width:600px){.smart-coach-dialog{width:calc(100vw - 16px);max-height:92dvh;padding:14px}.smart-essay-criteria{grid-template-columns:1fr}.smart-essay-count{display:grid}.smart-coach-tabs button{flex:1}.smart-coach-suggestions button{flex:1 1 100%}}
+
+
+/* Fast, page-independent AI entry point and passage-level help. */
+.topbar-ai-quick{background:var(--gold);color:#fff;border-color:transparent}
+.topbar-ai-quick:hover{background:#ad7a34}
+.reading-lab-ai-explain{justify-self:start;border:1px solid var(--line);border-radius:9px;padding:7px 10px;background:var(--surface);color:var(--ink-2);font-size:11px;font-weight:750}
+.reading-lab-ai-explain:hover{border-color:var(--gold);background:var(--gold-soft);color:var(--ink)}
+.reading-lab-ai-explain:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media(max-width:760px){
+  .topbar-ai-quick{padding:8px 10px;font-size:11px}
+  .topbar-actions{gap:7px}
+  .topbar-streak small{display:none}
+}
