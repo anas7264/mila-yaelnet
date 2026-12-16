@@ -149,6 +149,8 @@ grant execute on function public.consume_gemini_ai_quota() to authenticated;
 
 comment on table private.gemini_ai_usage is
   'Daily per-user Gemini request counters only; no prompts, model responses, or access tokens are stored.';
+comment on table private.gemini_ai_global_usage is
+  'Daily project-wide Gemini request counter; no prompts, model responses, or user identifiers are stored.';
 comment on function private.consume_gemini_ai_quota_internal() is
   'Atomically reserves one of 20 daily Gemini requests per user and 100 per project, with a one-second per-user cooldown.';
 comment on function public.consume_gemini_ai_quota() is
