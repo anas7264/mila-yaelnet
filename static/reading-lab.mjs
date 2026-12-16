@@ -148,7 +148,7 @@ function createReadingLabUI(options = {}) {
       '<h1>مختبر النصوص</h1><p>حوّل نصًا عبريًا حقيقيًا إلى مفردات شخصية قابلة للمراجعة، مع الاحتفاظ بالجملة التي ظهرت فيها كل كلمة.</p></div>' +
       '<div class="reading-lab-hero-mark" aria-hidden="true">א↔ع</div></header>' +
       '<section class="reading-lab-input panel-card"><div class="panel-heading"><div><h2>1. أدخل النص العبري</h2>' +
-      '<p>مقال، فقرة من كتاب، أو نص تدريبي. لا يُرسل النص إلى أي خدمة خارجية.</p></div><span class="badge badge-neutral">محلي وخصوصي</span></div>' +
+      '<p>مقال، فقرة من كتاب، أو نص تدريبي. التحليل محلي ولا يرفع النص الكامل. عند استيراد كلمة، يُحفظ سياق جملتها ضمن مكتبتك وقد تتم مزامنته مع حسابك عبر مزامنة Mila المعتادة.</p></div><span class="badge badge-neutral">تحليل محلي</span></div>' +
       '<textarea class="control reading-lab-source" data-reading-text maxlength="' + MAX_TEXT_CHARS +
       '" placeholder="الصق هنا فقرة باللغة العبرية…" dir="rtl">' + escapeHTML(state.text) + '</textarea>' +
       '<div class="reading-lab-input-footer"><small>' + state.text.length + ' / ' + MAX_TEXT_CHARS + ' حرف</small>' +
@@ -177,9 +177,36 @@ function createReadingLabUI(options = {}) {
       '</section>';
   }
 
+  function invalidateAnalysisAfterSourceEdit() {
+    state.analysis = null;
+    state.selected.clear();
+    state.meanings = Object.create(null);
+    state.imported.clear();
+    state.status = "";
+
+    // Results belong to the exact source passage that produced them. Remove
+    // them immediately without re-rendering the textarea or interrupting typing.
+    const results = root?.querySelector?.(".reading-lab-results");
+    if (!results) return;
+    const ownerDocument = results.ownerDocument || root?.ownerDocument ||
+      (typeof document !== "undefined" ? document : null);
+    const notice = ownerDocument?.createElement?.("p");
+    if (!notice) {
+      results.remove?.();
+      return;
+    }
+    notice.className = "reading-lab-stale";
+    notice.setAttribute?.("role", "status");
+    notice.textContent = "تغيّر النص بعد التحليل. أعد تحليل النص لتحديث الكلمات والسياقات قبل الاستيراد.";
+    if (typeof results.replaceWith === "function") results.replaceWith(notice);
+    else results.remove?.();
+  }
+
   function handleInput(target) {
     if (target?.dataset?.readingText !== undefined) {
-      state.text = String(target.value || "").slice(0, MAX_TEXT_CHARS);
+      const nextText = String(target.value || "").slice(0, MAX_TEXT_CHARS);
+      if (nextText !== state.text && state.analysis) invalidateAnalysisAfterSourceEdit();
+      state.text = nextText;
       const counter = target.parentElement?.querySelector?.(".reading-lab-input-footer small");
       if (counter) counter.textContent = state.text.length + " / " + MAX_TEXT_CHARS + " حرف";
       return true;
