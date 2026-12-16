@@ -179,3 +179,37 @@ test("reminder frequency suppresses a dismissed daily reminder but repeats each 
   assert.equal(daily.visible, false);
   assert.equal(eachVisit.visible, true);
 });
+
+test("local AI fallback supports all allowlisted tasks without inventing examples", async () => {
+  const { createLocalAIResult } = await engine;
+  const localContext = {
+    ...CONTEXT,
+    words: WORDS.map(word => word.id === "a"
+      ? { ...word, examples: [{ hebrew: "שלום לך", arabic: "مرحبًا بك" }] }
+      : word)
+  };
+
+  const explanation = createLocalAIResult("explain_word", { wordHebrew: "שלום" }, localContext);
+  assert.equal(explanation.meaningArabic, "مرحبا");
+  assert.equal(explanation.examples[0].arabic, "مرحبًا بك");
+
+  const examples = createLocalAIResult("context_examples", { wordHebrew: "שלום" }, localContext);
+  assert.equal(examples.examples.length, 1);
+
+  const diagnosis = createLocalAIResult("diagnose_answer", {
+    targetHebrew: "שלום עולם", learnerAnswer: "שלום"
+  }, localContext);
+  assert.ok(Array.isArray(diagnosis.errors));
+
+  const drill = createLocalAIResult("generate_drill", { words: ["שלום"] }, localContext);
+  assert.equal(drill.items.length, 1);
+  assert.equal(drill.items[0].answer, "مرحبا");
+
+  const paragraph = createLocalAIResult("review_paragraph", {
+    targetText: "שלום עולם", learnerText: "שלום"
+  }, localContext);
+  assert.equal(paragraph.correctedText, "שלום עולם");
+  assert.match(paragraph.feedbackArabic, /حرفية/);
+
+  assert.equal(createLocalAIResult("context_examples", { wordHebrew: "מילה לא מוכרת" }, localContext), null);
+});
