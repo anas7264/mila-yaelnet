@@ -59,6 +59,7 @@ test("onboarding saves bounded preferences through the supplied persistence call
     "daily-goal": { value: "18" },
     "level": { value: "advanced" },
     "preferred-direction": { value: "ar-he" },
+    "reminder-frequency": { value: "each_visit" },
     "target-date": { value: "2027-10-01" },
     "reminders-enabled": { checked: true }
   });
@@ -72,6 +73,7 @@ test("onboarding saves bounded preferences through the supplied persistence call
   assert.equal(saved.dailyGoal, 18);
   assert.equal(saved.level, "advanced");
   assert.equal(saved.preferredDirection, "ar-he");
+  assert.equal(saved.reminderFrequency, "each_visit");
   assert.equal(saved.onboardingComplete, true);
   assert.equal(saved.remindersEnabled, true);
 });
@@ -152,4 +154,30 @@ test("global search renders learning activities with direct actions", async () =
   assert.ok(ui.getSnapshot().searchResults.some(item => item.type === "activity"));
   assert.match(resultsNode.innerHTML, /data-action="smart-command-run"/);
   assert.ok(html.includes("ابحث في مفرداتك"));
+});
+
+test("reminder dismissal persists once-per-day and stays session-local for each-visit mode", async () => {
+  const { createSmartLearningUI } = await import("../static/smart-learning-ui.mjs");
+  const engine = await enginePromise;
+  const dailySaved = [];
+  const dailyUI = createSmartLearningUI({
+    engine,
+    getContext: () => context,
+    getPreferences: () => ({ remindersEnabled: true, reminderFrequency: "daily" }),
+    onSavePreferences: value => { dailySaved.push(value); return true; },
+    now: () => "2026-12-15T12:00:00.000Z"
+  });
+  assert.match(dailyUI.renderDashboardPanel(), /smart-reminder-banner/);
+  await dailyUI.handleAction("smart-dismiss-reminder");
+  assert.equal(dailySaved[0].lastReminderDismissedDate, "2026-12-15");
+
+  const visitUI = createSmartLearningUI({
+    engine,
+    getContext: () => context,
+    getPreferences: () => ({ remindersEnabled: true, reminderFrequency: "each_visit" }),
+    now: () => "2026-12-15T12:00:00.000Z"
+  });
+  assert.match(visitUI.renderDashboardPanel(), /smart-reminder-banner/);
+  await visitUI.handleAction("smart-dismiss-reminder");
+  assert.doesNotMatch(visitUI.renderDashboardPanel(), /smart-reminder-banner/);
 });
