@@ -98,7 +98,7 @@ try {
         }, { once: true });
       });
     }
-    const cache = await caches.open("mila-yaelnet-v64");
+    const cache = await caches.open("mila-yaelnet-v65");
     return {
       active: ready.active?.state,
       controlled: Boolean(navigator.serviceWorker.controller),
@@ -107,7 +107,7 @@ try {
       runtime: Boolean(await cache.match("https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm")),
       app: Boolean(await cache.match("/static/app.js")),
       catalogue: Boolean(await cache.match("/static/catalog.js?v=2")),
-      readingLab: Boolean(await cache.match("/static/reading-lab.mjs?v=1"))
+      readingLab: Boolean(await cache.match("/static/reading-lab.mjs?v=2"))
     };
   });
 
