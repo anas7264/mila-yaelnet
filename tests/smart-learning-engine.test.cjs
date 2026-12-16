@@ -123,6 +123,8 @@ test("search finds Hebrew terms, Arabic meanings, and expression titles safely",
   const results = searchLearningContent("مساواة", { ...CONTEXT, expressions: [{ id: "x", title: "أهمية المساواة", paragraphs: [] }] });
   assert.ok(results.some(item => item.id === "b"));
   assert.ok(results.some(item => item.id === "x"));
+  const activities = searchLearningContent("مراجعة الكلمات المستحقة", CONTEXT);
+  assert.ok(activities.some(item => item.type === "activity" && item.action === "practice-due"));
 });
 
 test("command palette and continue-learning target are useful with sparse state", async () => {
