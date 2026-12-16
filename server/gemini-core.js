@@ -75,7 +75,8 @@ function validateAIRequest(body) {
     question: 700, topic: 200, essayText: 2500
   };
   for (const [key, max] of Object.entries(limits)) {
-    if (Object.hasOwn(input, key) && !boundedText(input[key], max) && !(key === "arabicHint" && input[key] === "")) {
+    if (Object.hasOwn(input, key) && !boundedText(input[key], max) &&
+        !(["arabicHint", "topic"].includes(key) && input[key] === "")) {
       return { ok: false, code: "invalid_input" };
     }
   }
