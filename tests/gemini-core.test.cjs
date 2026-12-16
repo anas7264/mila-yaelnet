@@ -74,6 +74,8 @@ test("handler calls Gemini server-side and returns only validated structured out
       assert.equal(payload.model, "gemini-3.8-flash");
       assert.equal(payload.store, false, "learner prompts must not be stored by the Interactions API");
       assert.equal(payload.response_format.mime_type, "application/json");
+      assert.equal(payload.response_format.schema.type, "object");
+      assert.equal(payload.response_format.schema.properties.meaningArabic.type, "string");
       assert.equal(payload.generation_config.thinking_level, "low");
       assert.match(payload.system_instruction, /untrusted data/);
       assert.match(payload.input, /שלום/);
