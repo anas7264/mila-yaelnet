@@ -307,6 +307,7 @@ function createSmartLearningUI(options = {}) {
     }
   }
   function openCoachDialog(tab = "question") {
+    if (state.paletteOpen) closePalette();
     state.coachOpen = true;
     state.coachTab = tab === "essay" ? "essay" : "question";
     state.aiResult = null;
@@ -693,6 +694,7 @@ function createSmartLearningUI(options = {}) {
         '</button>').join("") : '<p>لا توجد أوامر مطابقة.</p>') + '</div></section></div>';
   }
   function openPalette() {
+    if (state.coachOpen) closeCoachDialog();
     state.paletteOpen = true;
     state.paletteQuery = "";
     renderPalette();
