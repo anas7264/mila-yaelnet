@@ -34,7 +34,8 @@ function createSmartLearningUI(options = {}) {
     aiBusy: false,
     paletteOpen: false,
     paletteQuery: "",
-    initialized: false
+    initialized: false,
+    reminderDismissed: false
   };
 
   function context() {
@@ -159,14 +160,15 @@ function createSmartLearningUI(options = {}) {
       '<button type="button" class="button button-secondary button-small" data-action="smart-open-palette">لوحة الأوامر · Ctrl K</button>' +
       (resume ? '<button type="button" class="button button-quiet button-small" data-action="smart-resume">متابعة آخر دراسة</button>' : "") +
       '</div></header>' +
-      (!prefs.onboardingComplete ? '<details class="smart-onboarding" open><summary>إعداد خطة تعلمك الشخصية</summary><p>اختر مستوى تقريبيًا والوقت الذي تستطيع تخصيصه يوميًا.</p>' +
+      '<details class="smart-onboarding"' + (prefs.onboardingComplete ? "" : " open") + '><summary>' + (prefs.onboardingComplete ? "تعديل خطة التعلم" : "إعداد خطة تعلمك الشخصية") + '</summary><p>اختر مستوى تقريبيًا والوقت الذي تستطيع تخصيصه يوميًا.</p>' +
         '<div class="smart-onboarding-grid"><label>المستوى<select class="control" data-smart-input="level"><option value="beginner"' + (prefs.level === "beginner" ? " selected" : "") + '>مبتدئ</option><option value="intermediate"' + (prefs.level === "intermediate" ? " selected" : "") + '>متوسط</option><option value="advanced"' + (prefs.level === "advanced" ? " selected" : "") + '>متقدم</option></select></label>' +
         '<label>دقائق الدراسة يوميًا<input class="control" type="number" min="5" max="120" value="' + escapeHTML(prefs.dailyMinutes) + '" data-smart-input="daily-minutes"></label>' +
         '<label>هدف الكلمات يوميًا<input class="control" type="number" min="1" max="100" value="' + escapeHTML(prefs.dailyGoal) + '" data-smart-input="daily-goal"></label>' +
         '<label>اتجاه التدريب<select class="control" data-smart-input="preferred-direction"><option value="he-ar"' + (prefs.preferredDirection === "he-ar" ? " selected" : "") + '>عبري ← عربي</option><option value="ar-he"' + (prefs.preferredDirection === "ar-he" ? " selected" : "") + '>عربي ← عبري</option></select></label>' +
         '<label>موعد الامتحان (اختياري)<input class="control" type="date" value="' + escapeHTML(prefs.targetDate || "") + '" data-smart-input="target-date"></label></div>' +
         '<label class="smart-reminder-toggle"><input type="checkbox" data-smart-input="reminders-enabled" ' + (prefs.remindersEnabled ? "checked" : "") + '> تنبيه داخل الموقع عند وجود مراجعات مستحقة أو هدف غير مكتمل</label>' +
-        '<button type="button" class="button button-primary button-small" data-action="smart-save-profile">حفظ الخطة</button></details>' : "") +
+        '<label>تكرار التنبيه<select class="control" data-smart-input="reminder-frequency"><option value="daily"' + (prefs.reminderFrequency === "daily" ? " selected" : "") + '>مرة واحدة يوميًا (يمكن إخفاؤه لبقية اليوم)</option><option value="each_visit"' + (prefs.reminderFrequency === "each_visit" ? " selected" : "") + '>في كل زيارة للموقع</option></select></label>' +
+        '<button type="button" class="button button-primary button-small" data-action="smart-save-profile">حفظ الخطة</button></details>' +
       '<div class="smart-next-action"><div><span class="smart-eyebrow">أفضل خطوة تالية</span><h3>' + escapeHTML(recommendation.title) +
       '</h3><p>' + escapeHTML(recommendation.reason) + '</p></div><button type="button" class="button button-primary" data-action="smart-next-action" data-next="' +
       escapeHTML(recommendation.action) + '">ابدأ الآن</button></div>' +
@@ -191,7 +193,9 @@ function createSmartLearningUI(options = {}) {
       '<label>موضوع تدريب إضافي<input class="control" data-smart-input="drill-focus" placeholder="مثال: كلمات عن التعليم والمجتمع"></label><button type="button" class="button button-secondary button-small" data-action="smart-ai-drill">أنشئ تدريبًا موجّهًا</button></div>' +
       '<div id="smart-ai-output" class="smart-ai-output" aria-live="polite">' + renderAIResult() + '</div></section>' +
       '<div class="smart-footer-actions"><button type="button" class="button button-quiet button-small" data-action="smart-goal-suggestion">اقترح هدفًا يوميًا</button>' +
-      '<span>' + (reminder.visible ? escapeHTML(reminder.message) + (reminder.dueCount ? ' · ' + reminder.dueCount + ' مراجعة' : '') : "لا توجد تنبيهات دراسية حاليًا") + '</span></div>' +
+      (reminder.visible && !state.reminderDismissed
+        ? '<div class="smart-reminder-banner" role="status"><span>' + escapeHTML(reminder.message) + (reminder.dueCount ? ' · ' + reminder.dueCount + ' مراجعة' : '') + '</span><button type="button" class="button button-quiet button-small" data-action="smart-dismiss-reminder">إخفاء</button></div>'
+        : '<span>لا توجد تنبيهات دراسية حاليًا</span>') + '</div>' +
       '<details class="smart-help"><summary>كيف أستخدم هذا المسار؟</summary><p>' + escapeHTML(help) +
       '</p><p>المراجعة المحلية والاختبارات تعمل دون Gemini. الشرح والتوليد الذكي يعرضان مصدر النتيجة، ولا يغيران تقدمك أو مواعيد المراجعة.</p></details>' +
       '</section>';
@@ -294,6 +298,7 @@ function createSmartLearningUI(options = {}) {
         targetDate: readValue(root, "target-date") || null,
         preferredDirection: readValue(root, "preferred-direction"),
         remindersEnabled: readChecked(root, "reminders-enabled"),
+        reminderFrequency: readValue(root, "reminder-frequency"),
         onboardingComplete: true
       };
       return savePreferences(next);
@@ -355,6 +360,18 @@ function createSmartLearningUI(options = {}) {
       const weak = engine.rankWeakWords(context().words, context().progress, context().adaptiveState, null)
         .slice(0, 8).map(word => word.he);
       return runAI("generate_drill", { level: state.preferences.level, focus, words: weak });
+    }
+    if (action === "smart-dismiss-reminder") {
+      if (state.preferences.reminderFrequency === "daily") {
+        const date = new Date(options.now?.() || new Date().toISOString());
+        const today = date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
+        const saved = savePreferences({ ...state.preferences, lastReminderDismissedDate: today });
+        if (!saved.ok) return saved;
+      } else {
+        state.reminderDismissed = true;
+      }
+      root?.querySelector?.(".smart-reminder-banner")?.remove?.();
+      return { ok: true };
     }
     if (action === "smart-goal-suggestion") {
       const suggestion = engine.suggestDailyGoal(context(), state.preferences.dailyGoal);
