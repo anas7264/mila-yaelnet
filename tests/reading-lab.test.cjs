@@ -27,7 +27,7 @@ test("analysis ranks unknown vocabulary and preserves the sentence context", asy
 
 test("common Hebrew stop words are excluded and exact known words are matched", async () => {
   const { analyzeHebrewText } = await modulePromise;
-  const result = analyzeHebrewText("הוא אמר כי המחקר חשוב וגם התוצאות ברורות.", [
+  const result = analyzeHebrewText("הוא אמר כי המחקר חשוב וגם תוצאות ברורות.", [
     { id: "w1", he: "מחקר", ar: "بحث" },
     { id: "w2", he: "תוצאות", ar: "نتائج" }
   ]);
