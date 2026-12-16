@@ -95,6 +95,56 @@ test("Gemini client validates study coach output and deduplicates concurrent req
   assert.equal(providerCalls, 1, "successful Gemini response should be served from short-lived memory cache");
 });
 
+test("Gemini client rejects essay corrections that do not point into the learner's text", async () => {
+  const { createAIClient } = await import("../static/ai-client.mjs");
+  let fallbackReason = "";
+  const data = {
+    summaryArabic: "مراجعة تدريبية.",
+    criteria: [
+      { criterion: "content", status: "strong", feedbackArabic: "المحتوى واضح." },
+      { criterion: "organization", status: "developing", feedbackArabic: "حسّن الربط." },
+      { criterion: "vocabulary", status: "developing", feedbackArabic: "أضف مفردات دقيقة." },
+      { criterion: "grammar", status: "needs_work", feedbackArabic: "راجع المطابقة." }
+    ],
+    strengths: ["الفكرة مفهومة."],
+    corrections: [{ original: "كلمة غير موجودة", suggestion: "بديل", reasonArabic: "تصحيح." }],
+    nextStep: "اكتب جملة واحدة جديدة."
+  };
+  const client = createAIClient({
+    fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ ok: true, source: "gemini", data }) }),
+    getAccessToken: async () => "valid-token",
+    localFallback: async (_task, _input, reason) => { fallbackReason = reason; return null; }
+  });
+  const result = await client.run("review_essay", { topic: "", essayText: "אני אוהב ללמוד" });
+  assert.equal(result.ok, false);
+  assert.equal(fallbackReason, "invalid_ai_output");
+});
+
+test("Gemini client does not accept a coach-recommended word outside the supplied weak-word context", async () => {
+  const { createAIClient } = await import("../static/ai-client.mjs");
+  let fallbackReason = "";
+  const client = createAIClient({
+    fetchImpl: async () => ({
+      ok: true, status: 200,
+      json: async () => ({ ok: true, source: "gemini", data: {
+        answerArabic: "راجع هذه الكلمة.",
+        steps: ["راجع المعنى."],
+        suggestedAction: "practice_weak",
+        suggestedWordHebrew: "מילה-שלא-נמסרה",
+        confidence: "high"
+      } })
+    }),
+    getAccessToken: async () => "valid-token",
+    localFallback: async (_task, _input, reason) => { fallbackReason = reason; return null; }
+  });
+  const result = await client.run("study_coach", {
+    question: "ماذا أدرس؟", area: "dashboard", level: "beginner",
+    dailyMinutes: 20, dueCount: 0, weakWords: [{ he: "שלום", ar: "مرحبا", accuracy: 50 }]
+  });
+  assert.equal(result.ok, false);
+  assert.equal(fallbackReason, "invalid_ai_output");
+});
+
 test("Gemini client rejects malformed essay feedback before rendering", async () => {
   const { createAIClient } = await import("../static/ai-client.mjs");
   let fallbackReason = "";
