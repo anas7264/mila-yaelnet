@@ -179,7 +179,8 @@ try {
   const offlineEssay = "أنا أحب تعلم اللغة العبرية لأنها تساعدني على فهم المجتمع.";
   await offlinePage.locator("#smartCoachEssay").fill(offlineEssay);
   await offlinePage.locator('[data-action="smart-coach-review-essay"]').click();
-  await offlinePage.locator(".smart-coach-output").getByText(/لا تتوفر الآن إجابة محلية موثوقة/).waitFor();
+  await offlinePage.locator(".smart-coach-output").getByText(/هذه المهمة تحتاج إلى Gemini/).waitFor();
+  await offlinePage.locator(".smart-coach-output").getByText(/أنت دون اتصال؛ لم نرسل نصك/).waitFor();
   const essayPersistence = await offlinePage.evaluate(essay =>
     Object.keys(localStorage).some(key => (localStorage.getItem(key) || "").includes(essay)),
   offlineEssay);
