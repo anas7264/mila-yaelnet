@@ -663,6 +663,7 @@ body.focus-mode .app-view{max-width:980px;padding-top:42px}
 .reading-lab-empty,.reading-lab-notice{padding:12px;border-radius:10px;background:var(--surface-soft);color:var(--muted);line-height:1.8}
 .reading-lab-how ol{padding-inline-start:22px;line-height:2.1;color:var(--muted)}
 .reading-lab-footnote{margin:0;font-size:12px;line-height:1.9}
-.reading-lab-status{padding:10px 12px;border-radius:10px;background:var(--surface-soft);font-weight:700}\n.reading-lab-stale{margin:0;padding:12px 14px;border:1px dashed var(--line);border-radius:12px;background:var(--surface-soft);color:var(--muted);line-height:1.8}
+.reading-lab-status{padding:10px 12px;border-radius:10px;background:var(--surface-soft);font-weight:700}
+.reading-lab-stale{margin:0;padding:12px 14px;border:1px dashed var(--line);border-radius:12px;background:var(--surface-soft);color:var(--muted);line-height:1.8}
 :root[data-theme="dark"] .reading-lab-word{background:var(--surface-soft)}
 @media(max-width:760px){.reading-lab-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.reading-lab-candidates{grid-template-columns:1fr}.reading-lab-hero{padding:19px}.reading-lab-hero-mark{flex-basis:62px;width:62px;height:62px;border-radius:18px;font-size:18px}.reading-lab-input-footer{align-items:stretch;flex-direction:column}.reading-lab-input-footer .button{width:100%}}
