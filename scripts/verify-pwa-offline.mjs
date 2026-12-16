@@ -98,7 +98,7 @@ try {
         }, { once: true });
       });
     }
-    const cache = await caches.open("mila-yaelnet-v66");
+    const cache = await caches.open("mila-yaelnet-v67");
     return {
       active: ready.active?.state,
       controlled: Boolean(navigator.serviceWorker.controller),
@@ -107,7 +107,9 @@ try {
       runtime: Boolean(await cache.match("https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm")),
       app: Boolean(await cache.match("/static/app.js")),
       catalogue: Boolean(await cache.match("/static/catalog.js?v=2")),
-      readingLab: Boolean(await cache.match("/static/reading-lab.mjs?v=2"))
+      readingLab: Boolean(await cache.match("/static/reading-lab.mjs?v=2")),
+      smartCoach: Boolean(await cache.match("/static/smart-learning-ui.mjs?v=1")),
+      aiClient: Boolean(await cache.match("/static/ai-client.mjs?v=1"))
     };
   });
 
@@ -119,6 +121,8 @@ try {
   assert.equal(registration.app, true, "application entry point must be cached");
   assert.equal(registration.catalogue, true, "the full 1,400-word catalogue must be cached");
   assert.equal(registration.readingLab, true, "contextual reading lab module must be cached for offline use");
+  assert.equal(registration.smartCoach, true, "study coach must be cached as part of the offline shell");
+  assert.equal(registration.aiClient, true, "AI client fallback dispatcher must be cached offline");
 
   await context.setOffline(true);
   const offlinePage = await context.newPage();
@@ -157,6 +161,12 @@ try {
   assert.equal(offlineChecks.runtimeStatus, 200);
   assert.ok(offlineChecks.heading.length > 0, "application UI must render offline");
   assert.equal(offlineChecks.hasFSRS, true, "FSRS engine must initialize offline from its pinned cache");
+  assert.equal(await offlinePage.locator(".smart-coach-dialog").count(), 0);
+  await offlinePage.locator('[data-action="smart-open-coach"]').click();
+  await offlinePage.locator(".smart-coach-dialog").waitFor();
+  assert.match(await offlinePage.locator(".smart-coach-dialog").innerText(), /مساعد Mila الدراسي/);
+  await offlinePage.keyboard.press("Escape");
+  assert.equal(await offlinePage.locator(".smart-coach-dialog").count(), 0, "study coach must open and close offline");
 
   // The new reading-lab module must be available and usable without network.
   await offlinePage.locator('#mainNav button[data-view="reading-lab"]').click();
