@@ -200,6 +200,8 @@ function createSmartLearningUI(options = {}) {
     return '<section class="smart-learning-panel" dir="rtl" aria-labelledby="smart-learning-title">' +
       '<header class="smart-panel-head"><div><p class="smart-eyebrow">تعلم موجه بالبيانات</p><h2 id="smart-learning-title">مسار تعلمك الذكي</h2>' +
       '<p>Gemini عند توفره، ومحرك Mila المحلي بديل دائم عند انقطاع الخدمة.</p></div><div class="smart-panel-head-actions">' +
+      '<button type="button" class="button button-primary button-small" data-action="smart-open-coach">اسأل مساعد Mila</button>' +
+      '<button type="button" class="button button-secondary button-small" data-action="smart-open-essay-review">راجع تعبيري</button>' +
       '<button type="button" class="button button-secondary button-small" data-action="smart-open-palette">لوحة الأوامر · Ctrl K</button>' +
       (resume ? '<button type="button" class="button button-quiet button-small" data-action="smart-resume">متابعة آخر دراسة</button>' : "") +
       '</div></header>' +
