@@ -136,7 +136,7 @@ function createSmartLearningUI(options = {}) {
     if (state.aiBusy) return '<p role="status" class="smart-ai-loading">جارٍ تجهيز المساعدة التعليمية… لا حاجة لإعادة الضغط.</p>';
     if (!result) return '<p class="smart-muted">تظهر هنا المساعدة بعد طلبها. لن تُغيّر النتيجة تقدمك الدراسي تلقائيًا.</p>';
     if (!result.ok) return '<div class="smart-ai-result" role="status"><p>' + fallbackCopy(result.fallbackReason || result.error) + '</p></div>';
-    const source = result.source === "gemini" ? "Gemini" : "إرشاد Mila المحلي";
+    const source = result.source === "gemini" ? "Gemini" : "المحرك المحلي · Mila";
     const data = result.data || {};
     let body = "";
     if (Array.isArray(data.criteria)) {
