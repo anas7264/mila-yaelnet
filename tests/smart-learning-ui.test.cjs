@@ -47,6 +47,21 @@ function makeCoachRoot() {
   };
 }
 
+test("study coach and command palette never leave stacked modal dialogs", async () => {
+  const { createSmartLearningUI } = await import("../static/smart-learning-ui.mjs");
+  const engine = await enginePromise;
+  const root = makeCoachRoot();
+  const ui = createSmartLearningUI({ engine, root, getContext: () => context });
+  await ui.handleAction("smart-open-coach");
+  assert.equal(ui.getSnapshot().coachOpen, true);
+  ui.openPalette();
+  assert.equal(ui.getSnapshot().coachOpen, false);
+  assert.equal(ui.getSnapshot().paletteOpen, true);
+  ui.openCoachDialog();
+  assert.equal(ui.getSnapshot().paletteOpen, false);
+  assert.equal(ui.getSnapshot().coachOpen, true);
+});
+
 test("global study coach uses bounded current-page context and turns advice into actions", async () => {
   const { createSmartLearningUI } = await import("../static/smart-learning-ui.mjs");
   const engine = await enginePromise;
