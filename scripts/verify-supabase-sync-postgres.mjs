@@ -317,7 +317,7 @@ try {
   // database. The migration is additive and all synthetic usage rows are
   // deleted after exercising actual roles and auth.uid().
   const geminiQuotaMigration = await readFile(
-    new URL("../supabase/migrations/20261215170000_create_gemini_ai_quota.sql", import.meta.url),
+    new URL("../supabase/migrations/20261216082559_create_gemini_ai_quota.sql", import.meta.url),
     "utf8"
   );
   await client.query(geminiQuotaMigration);
