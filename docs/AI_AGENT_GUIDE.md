@@ -36,6 +36,7 @@ This guide is the maintenance entry point for future developers and coding agent
 5. Only structured output that passes a task-specific validator is returned.
 6. Guests, offline users, missing-key deployments, quota errors, timeouts, and malformed responses use the local fallback when one exists.
 7. AI output must never mutate mastery, FSRS cards, saved answers, or expression text automatically.
+8. The UI must disclose that user-entered text sent through Gemini is transmitted to Google's Gemini API for processing. Do not claim that Google's handling is governed by Mila's local-storage policy.
 
 Never put an API key, access token, service-role key, prompt history, or generated response in source control, browser storage, logs, analytics, or test fixtures. Do not expand the API into a generic chat/proxy endpoint.
 
