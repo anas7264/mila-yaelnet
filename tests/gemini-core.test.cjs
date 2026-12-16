@@ -93,6 +93,24 @@ test("handler calls Gemini server-side and returns only validated structured out
   assert.equal(res.body.data.meaningArabic, "سلام");
 });
 
+test("AI request validator bounds contextual coaching and essay review inputs", () => {
+  const coach = validateAIRequest({ task: "study_coach", input: {
+    question: "ماذا أدرس؟", area: "dashboard", level: "beginner",
+    dailyMinutes: 20, dueCount: 2, weakWords: [{ he: "שלום", ar: "مرحبا", accuracy: 50 }]
+  } });
+  assert.equal(coach.ok, true);
+  assert.equal(validateAIRequest({ task: "study_coach", input: {
+    question: "سؤال", area: "unknown", level: "beginner",
+    dailyMinutes: 20, dueCount: 2, weakWords: []
+  } }).ok, false);
+  assert.equal(validateAIRequest({ task: "review_essay", input: {
+    topic: "", essayText: "אני אוהב ללמוד"
+  } }).ok, true);
+  assert.equal(validateAIRequest({ task: "review_essay", input: {
+    topic: "", essayText: "x".repeat(2501)
+  } }).ok, false);
+});
+
 test("handler rejects malformed model JSON and never returns raw provider output", async () => {
   const handler = createGeminiHandler({
     env: { GEMINI_API_KEY: "secret" },
