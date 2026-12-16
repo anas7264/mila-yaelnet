@@ -71,7 +71,7 @@ test("UI requires translations, imports selected words once, and can launch prac
   const ui = createReadingLabUI({
     root,
     getWords: () => [],
-    onImport: words => { imported.push(...words); return { ok: true, added: words.length, ids: ["id-1"] }; },
+    onImport: words => { imported.push(...words); return { ok: true, added: words.length, ids: ["id-1"], wordIds: [{ he: words[0].he, id: "id-1" }] }; },
     onPractice: ids => { practiced = ids; return true; },
     onToast: (message, kind) => toasts.push({ message, kind })
   });
@@ -88,7 +88,7 @@ test("UI requires translations, imports selected words once, and can launch prac
   assert.equal(imported.length, 1);
   assert.equal(imported[0].context.includes("המחקר"), true);
   assert.equal(ui.handleAction("reading-lab-practice"), true);
-  assert.deepEqual(practiced, ["המחקר"]);
+  assert.deepEqual(practiced, ["id-1"]);
   assert.equal(toasts.length, 1);
 });
 
