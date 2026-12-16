@@ -57,6 +57,11 @@ function normalizeSmartPreferences(value, defaults = {}) {
     dailyGoal: Math.round(clamp(input.dailyGoal ?? 10, 1, 100)),
     targetDate,
     remindersEnabled: input.remindersEnabled === true,
+    reminderFrequency: input.reminderFrequency === "each_visit" ? "each_visit" : "daily",
+    lastReminderDismissedDate: typeof input.lastReminderDismissedDate === "string" &&
+      /^\d{4}-\d{2}-\d{2}$/.test(input.lastReminderDismissedDate) &&
+      Number.isFinite(Date.parse(input.lastReminderDismissedDate + "T00:00:00Z"))
+      ? input.lastReminderDismissedDate : null,
     remindersTime: typeof input.remindersTime === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(input.remindersTime)
       ? input.remindersTime : "18:00",
     preferredDirection: DIRECTIONS.includes(input.preferredDirection) ? input.preferredDirection : "he-ar",
