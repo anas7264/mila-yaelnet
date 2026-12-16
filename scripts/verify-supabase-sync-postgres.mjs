@@ -34,6 +34,11 @@ async function expectSqlState(promise, code, message) {
   });
 }
 
+async function callQuota(connection = client) {
+  const { rows } = await connection.query("select public.consume_gemini_ai_quota() as result");
+  return rows[0].result;
+}
+
 try {
   await client.connect();
 
@@ -142,6 +147,132 @@ try {
   assert.equal(acl.public_security_definer, false);
   assert.equal(acl.internal_security_definer, true);
   assert.equal(acl.internal_empty_search_path, true);
+
+  // Gemini quota security and metering are tested against this disposable
+  // PostgreSQL database, never against the connected production Supabase DB.
+  const { rows: quotaAclRows } = await client.query(`
+    select
+      has_function_privilege('authenticated', 'public.consume_gemini_ai_quota()', 'EXECUTE') as auth_public_execute,
+      has_function_privilege('anon', 'public.consume_gemini_ai_quota()', 'EXECUTE') as anon_public_execute,
+      has_function_privilege('authenticated', 'private.consume_gemini_ai_quota_internal()', 'EXECUTE') as auth_internal_execute,
+      has_table_privilege('authenticated', 'private.gemini_ai_usage', 'SELECT') as auth_user_table_read,
+      has_table_privilege('authenticated', 'private.gemini_ai_global_usage', 'SELECT') as auth_global_table_read,
+      has_table_privilege('service_role', 'private.gemini_ai_global_usage', 'SELECT') as service_global_table_read,
+      (select relrowsecurity from pg_class where oid = 'private.gemini_ai_usage'::regclass) as user_table_rls,
+      (select relrowsecurity from pg_class where oid = 'private.gemini_ai_global_usage'::regclass) as global_table_rls,
+      (select prosecdef from pg_proc where oid = 'public.consume_gemini_ai_quota()'::regprocedure) as public_security_definer,
+      (select prosecdef from pg_proc where oid = 'private.consume_gemini_ai_quota_internal()'::regprocedure) as internal_security_definer,
+      (select proconfig @> array['search_path=""'] from pg_proc where oid = 'private.consume_gemini_ai_quota_internal()'::regprocedure) as internal_empty_search_path
+  `);
+  assert.deepEqual(quotaAclRows[0], {
+    auth_public_execute: true,
+    anon_public_execute: false,
+    auth_internal_execute: true,
+    auth_user_table_read: false,
+    auth_global_table_read: false,
+    service_global_table_read: false,
+    user_table_rls: true,
+    global_table_rls: true,
+    public_security_definer: false,
+    internal_security_definer: true,
+    internal_empty_search_path: true
+  });
+
+  await client.query("begin");
+  await client.query("set local role authenticated");
+  await setSubject("");
+  const unauthenticatedQuota = await callQuota();
+  assert.equal(unauthenticatedQuota.allowed, false);
+  assert.equal(unauthenticatedQuota.reason, "unauthenticated");
+  await client.query("rollback");
+
+  // One request is reserved; an immediate second request is blocked by the
+  // per-user cooldown without incrementing either counter.
+  await client.query("begin");
+  await client.query("set local role authenticated");
+  await setSubject(USER_A);
+  const firstQuota = await callQuota();
+  const cooldownQuota = await callQuota();
+  assert.equal(firstQuota.allowed, true);
+  assert.equal(firstQuota.remaining, 19);
+  assert.equal(cooldownQuota.allowed, false);
+  assert.equal(cooldownQuota.reason, "cooldown");
+  await client.query("rollback");
+
+  // A user's 20th reservation is allowed; the next request is denied even
+  // after the cooldown window has elapsed.
+  await client.query(`
+    insert into private.gemini_ai_usage (user_id, usage_date, request_count, last_request_at)
+    values ($1, (pg_catalog.timezone('UTC', pg_catalog.now()))::date, 19, pg_catalog.now() - interval '2 seconds')
+    on conflict (user_id, usage_date) do update
+      set request_count = 19, last_request_at = pg_catalog.now() - interval '2 seconds'
+  `, [USER_A]);
+  await client.query("begin");
+  await client.query("set local role authenticated");
+  await setSubject(USER_A);
+  const twentiethQuota = await callQuota();
+  assert.equal(twentiethQuota.allowed, true);
+  assert.equal(twentiethQuota.remaining, 0);
+  await client.query("commit");
+  await client.query(`
+    update private.gemini_ai_usage
+       set last_request_at = pg_catalog.now() - interval '2 seconds'
+     where user_id = $1 and usage_date = (pg_catalog.timezone('UTC', pg_catalog.now()))::date
+  `, [USER_A]);
+  await client.query("begin");
+  await client.query("set local role authenticated");
+  await setSubject(USER_A);
+  const userLimitQuota = await callQuota();
+  assert.equal(userLimitQuota.allowed, false);
+  assert.equal(userLimitQuota.reason, "daily_limit");
+  await client.query("commit");
+
+  // The project ceiling is global across accounts. Race two authenticated
+  // users against the final slot: exactly one may reserve it.
+  await client.query(`
+    insert into private.gemini_ai_global_usage (usage_date, request_count)
+    values ((pg_catalog.timezone('UTC', pg_catalog.now()))::date, 99)
+    on conflict (usage_date) do update set request_count = 99, updated_at = pg_catalog.now()
+  `);
+  await client.query(`
+    insert into private.gemini_ai_usage (user_id, usage_date, request_count, last_request_at)
+    values
+      ($1, (pg_catalog.timezone('UTC', pg_catalog.now()))::date, 0, null),
+      ($2, (pg_catalog.timezone('UTC', pg_catalog.now()))::date, 0, null)
+    on conflict (user_id, usage_date) do update set request_count = 0, last_request_at = null
+  `, [USER_A, USER_B]);
+
+  async function reserveQuotaConcurrently(userId) {
+    const connection = new Client({ connectionString, connectionTimeoutMillis: 10000 });
+    await connection.connect();
+    try {
+      await connection.query("begin");
+      await connection.query("set local role authenticated");
+      await connection.query("select set_config('request.jwt.claim.sub', $1, true)", [userId]);
+      const result = await callQuota(connection);
+      await connection.query("commit");
+      return result;
+    } catch (error) {
+      await connection.query("rollback");
+      throw error;
+    } finally {
+      await connection.end();
+    }
+  }
+  const globalRace = await Promise.all([
+    reserveQuotaConcurrently(USER_A),
+    reserveQuotaConcurrently(USER_B)
+  ]);
+  assert.deepEqual(
+    globalRace.map(result => result.allowed ? "allowed" : result.reason).sort(),
+    ["allowed", "global_daily_limit"],
+    "the project-wide ceiling must be atomic across different users"
+  );
+  const { rows: globalUsageRows } = await client.query(`
+    select request_count from private.gemini_ai_global_usage
+     where usage_date = (pg_catalog.timezone('UTC', pg_catalog.now()))::date
+  `);
+  assert.equal(globalUsageRows[0].request_count, 100);
 
   await client.query("begin");
   await client.query("set local role authenticated");
