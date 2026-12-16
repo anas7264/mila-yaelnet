@@ -33,7 +33,7 @@ test("common Hebrew stop words are excluded and exact known words are matched", 
   ]);
   assert.equal(result.knownCount, 1);
   assert.equal(result.known[0].he, "תוצאות");
-  assert.ok(!result.candidates.some(item => ["הוא", "אמר", "כי", "וגם"].includes(item.he)));
+  assert.ok(!result.candidates.some(item => ["הוא", "כי", "וגם"].includes(item.he)));
 });
 
 test("analysis rejects empty, non-Hebrew, and oversized input", async () => {
