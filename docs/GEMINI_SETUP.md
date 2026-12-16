@@ -1,6 +1,6 @@
 # Gemini API setup
 
-Mila's Gemini integration is intentionally disabled until the owner supplies a key. The site remains fully usable through local vocabulary, review, diagnostics, planning, and search features in the meantime.
+Mila's Gemini integration is intentionally disabled until the owner supplies a key. The site remains fully usable through local vocabulary, review, diagnostics, planning, and search features in the meantime. The server uses Google's Interactions API (`/v1beta/interactions`) with structured JSON output; it does not use the legacy GenerateContent API.
 
 ## Vercel environment
 
@@ -23,7 +23,7 @@ After changing environment variables, trigger a new Vercel deployment; existing 
 - The browser client does not retry repeatedly.
 - Each supported tool runs its deterministic local fallback, or clearly states when the local catalogue lacks the information required.
 - Guest and offline learning functionality remains available.
-- No prompts or model responses are saved to the learner's synced progress.
+- Requests set `store: false`; no prompts or model responses are saved to Mila's learner progress or synced state. Google still processes the submitted text under the Google API terms and policies; the UI discloses this before use.
 
 ## Quota
 
