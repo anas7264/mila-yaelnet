@@ -543,6 +543,14 @@ function createSmartLearningUI(options = {}) {
     if (action === "smart-ai-explain" || action === "smart-ai-examples") {
       const word = getWord(dataset.wordId);
       if (!word) return { ok: false, error: "word_not_found" };
+      state.coachOpen = true;
+      state.coachTab = "question";
+      state.coachQuestion = action === "smart-ai-explain"
+        ? "اشرح لي معنى الكلمة العبرية «" + word.he + "» والفارق الدلالي في استعمالها."
+        : "أعطني أمثلة سياقية على الكلمة العبرية «" + word.he + "».";
+      state.coachFocus = false;
+      state.aiResult = null;
+      renderCoachDialog();
       return runAI(action === "smart-ai-explain" ? "explain_word" : "context_examples",
         { wordHebrew: word.he, meaningArabic: word.ar, arabicHint: word.ar, count: 3 });
     }
