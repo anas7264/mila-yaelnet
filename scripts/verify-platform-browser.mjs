@@ -325,8 +325,8 @@ try {
     await page.locator('[data-smart-input="search"]').fill(firstWord.ar);
     await page.locator("#smart-search-results .smart-search-item").first().waitFor();
     await page.locator('#smart-search-results [data-action="smart-ai-explain"]').first().click();
-    await page.locator("#smart-ai-output .smart-source-label").waitFor();
-    assert.match(await page.locator("#smart-ai-output .smart-source-label").innerText(), /المحرك المحلي/);
+    await page.locator(".smart-coach-dialog .smart-source-label").waitFor();
+    assert.match(await page.locator(".smart-coach-dialog .smart-source-label").innerText(), /المحرك المحلي/);
     assert.deepEqual(unexpectedAIRequests, [], "guest local fallback must not call the Gemini endpoint");
 
     // The command palette must open, filter, and route through the existing app.
