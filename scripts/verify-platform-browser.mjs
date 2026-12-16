@@ -80,6 +80,9 @@ try {
 
   async function openApp({ seedLegacy = false } = {}) {
     const page = await context.newPage();
+    // Register one dialog handler per page so confirms are accepted exactly once
+    // across all dashboard, adaptive, and dictionary flows.
+    page.on("dialog", dialog => dialog.accept());
     if (seedLegacy) {
       await page.addInitScript(() => {
         localStorage.setItem("__mila_learning_reset_v3", "1");
@@ -181,7 +184,7 @@ try {
 
     // Exercise an actual four-option question and its FSRS self-rating in both
     // language directions, rather than asserting that the launch cards exist.
-    page.on("dialog", dialog => dialog.accept());
+
     for (const [direction, expectedLanguage] of [["he-ar", "he"], ["ar-he", "ar"]]) {
       await page.locator(`#appView [data-adaptive-mode="multiple-choice"][data-adaptive-start="${direction}"]`).click();
       await page.locator("#appView .adaptive-choice").nth(0).waitFor();
