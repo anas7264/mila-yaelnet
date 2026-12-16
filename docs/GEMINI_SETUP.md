@@ -27,7 +27,7 @@ After changing environment variables, trigger a new Vercel deployment; existing 
 
 ## Quota
 
-The database migration enforces up to 20 successful Gemini reservations per authenticated user per UTC day and a one-second per-user cooldown. Provider/transport failures may consume a reservation because the server must reserve quota before sending a paid request. No prompts, completions, email addresses, or tokens are stored in the quota table.
+The database migration enforces up to 20 Gemini reservations per authenticated user per UTC day, a project-wide ceiling of 100 reservations per UTC day, and a one-second per-user cooldown. Provider/transport failures may consume a reservation because the server must reserve quota before sending a paid request. No prompts, completions, email addresses, or tokens are stored in the quota table.
 
 ## Security response
 
