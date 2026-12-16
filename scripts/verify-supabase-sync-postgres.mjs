@@ -110,6 +110,12 @@ try {
   await client.query(defaultPrivilegesMigration);
   await client.query(closePublicExecuteMigration);
 
+  const geminiQuotaMigration = await readFile(
+    new URL("../supabase/migrations/20261215170000_create_gemini_ai_quota.sql", import.meta.url),
+    "utf8"
+  );
+  await client.query(geminiQuotaMigration);
+
   const { rows: aclRows } = await client.query(`
     select
       has_function_privilege('authenticated', 'public.sync_learning_state(jsonb,bigint,uuid,uuid,integer)', 'EXECUTE') as authenticated_public_rpc,
