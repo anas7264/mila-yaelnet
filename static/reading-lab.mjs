@@ -255,9 +255,10 @@ function createReadingLabUI(options = {}) {
       const returnedWordIds = new Map((Array.isArray(result.wordIds) ? result.wordIds : [])
         .filter(item => item && typeof item.he === "string" && typeof item.id === "string")
         .map(item => [item.he, item.id]));
+      const hasWordIdMap = Array.isArray(result.wordIds);
       const fallbackIds = Array.isArray(result.ids) ? result.ids : [];
       selected.forEach((item, index) => {
-        const id = returnedWordIds.get(item.he) || fallbackIds[index];
+        const id = hasWordIdMap ? returnedWordIds.get(item.he) : fallbackIds[index];
         if (typeof id === "string" && id) state.imported.set(item.he, id);
         state.selected.delete(item.he);
       });
