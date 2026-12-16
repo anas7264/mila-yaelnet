@@ -157,8 +157,10 @@ function createSmartLearningUI(options = {}) {
         (data.suggestedAction && data.suggestedAction !== "none" ? '<button type="button" class="button button-primary button-small" data-action="smart-coach-follow-action" data-next="' + escapeHTML(data.suggestedAction) + '">نفّذ الخطوة المقترحة</button>' : "") +
         (data.confidence === "low" ? '<small class="smart-muted">هذه مساعدة أولية؛ لم تتوفر بيانات كافية لتوصية أدق.</small>' : "");
     } else if (Array.isArray(data.examples)) {
-      body = data.examples.map(item => '<p dir="auto"><strong>' + escapeHTML(item.hebrew) +
-        '</strong><small>' + escapeHTML(item.arabic) + '</small></p>').join("");
+      body = (data.meaningArabic ? '<p><strong>' + escapeHTML(data.meaningArabic) + '</strong></p>' : "") +
+        (data.nuanceArabic ? '<p>' + escapeHTML(data.nuanceArabic) + '</p>' : "") +
+        data.examples.map(item => '<p dir="auto"><strong>' + escapeHTML(item.hebrew) +
+          '</strong><small>' + escapeHTML(item.arabic) + '</small></p>').join("");
     } else if (Array.isArray(data.items)) {
       body = data.items.map(item => '<article><strong>' + escapeHTML(item.question) +
         '</strong><p dir="auto">' + escapeHTML(item.answer) + '</p><small>' +
@@ -289,7 +291,7 @@ function createSmartLearningUI(options = {}) {
         : '<div class="smart-coach-form"><label for="smartCoachTopic">موضوع التعبير (اختياري)</label><input id="smartCoachTopic" class="control" maxlength="200" data-smart-input="coach-topic" value="' + escapeHTML(state.coachTopic) + '" placeholder="اكتب عنوان الموضوع بكلمات قليلة"><label for="smartCoachEssay">التعبير العبري</label><textarea id="smartCoachEssay" class="control smart-coach-essay" rows="8" maxlength="2500" data-smart-input="coach-essay" placeholder="الصق أو اكتب تعبيرك بالعبرية…">' + escapeHTML(state.coachEssay) + '</textarea><div class="smart-essay-count" aria-live="polite"><strong>' + count + ' كلمة عبرية</strong><span>' + (count < 100 ? 'أقل من مجال التدريب المقترح' : count > 130 ? 'أكثر من مجال التدريب المقترح' : 'ضمن مجال التدريب المقترح') + ' · الهدف التدريبي 100–130 كلمة</span></div><p class="smart-muted">التقييم تدريبي وليس علامة رسمية. سيعرض نقاط القوة وتعديلات قليلة تحافظ على فكرتك، ولا يعيد كتابة التعبير بدلًا منك.</p><button type="button" class="button button-primary" data-action="smart-coach-review-essay" ' + (state.aiBusy || !state.coachEssay.trim() ? "disabled" : "") + '>راجع التعبير</button></div>'
       ) +
       '<div id="smart-coach-output" class="smart-coach-output" aria-live="polite">' + renderAIResult() + '</div>' +
-      '<footer><small>لا نحفظ السؤال أو التعبير في سجل التعلم. عند استخدام Gemini يُرسل النص المطلوب فقط إلى Google لمعالجته.</small></footer>' +
+      '<footer><small>لا نحفظ السؤال أو التعبير في سجل التعلم. عند سؤال المساعد، يُرسل السؤال مع مؤشرات تعلم محدودة (المراجعات المستحقة وما يصل إلى خمس كلمات تحتاج إلى تقوية). عند مراجعة التعبير، يُرسل الموضوع الاختياري ونص التعبير إلى Google Gemini لمعالجتهما.</small></footer>' +
       '</section></div>';
     const area = host.querySelector(tab === "essay" ? "#smartCoachEssay" : "#smartCoachQuestion");
     if (state.coachFocus) {
