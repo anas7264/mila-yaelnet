@@ -1301,6 +1301,12 @@
   function startStudioSession(config = ui.studioDraft) {
     const source = config.source || "all";
     let targets = selectWordsForSource(source, config.stageId);
+    // Smart quizzes may supply a deterministic, locally selected subset. Keep
+    // ownership of vocabulary and session construction in the main app.
+    if (Array.isArray(config.targetWordIds)) {
+      const selectedIds = new Set(config.targetWordIds.filter(id => typeof id === "string").slice(0, 100));
+      targets = targets.filter(word => selectedIds.has(word.id));
+    }
     if (source === "due") {
       const direction = window.MilaFSRS.directionForMode(
         config.mode,
