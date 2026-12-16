@@ -199,7 +199,7 @@ function createSmartLearningUI(options = {}) {
       '<div class="smart-footer-actions"><button type="button" class="button button-quiet button-small" data-action="smart-goal-suggestion">اقترح هدفًا يوميًا</button>' +
       (reminder.visible && !state.reminderDismissed
         ? '<div class="smart-reminder-banner" role="status"><span>' + escapeHTML(reminder.message) + (reminder.dueCount ? ' · ' + reminder.dueCount + ' مراجعة' : '') + '</span><button type="button" class="button button-quiet button-small" data-action="smart-dismiss-reminder">إخفاء</button></div>'
-        : '<span>لا توجد تنبيهات دراسية حاليًا</span>') + '</div>' +
+        : '<span class="smart-reminder-empty">لا توجد تنبيهات دراسية حاليًا</span>') + '</div>' +
       '<details class="smart-help"><summary>كيف أستخدم هذا المسار؟</summary><p>' + escapeHTML(help) +
       '</p><p>المراجعة المحلية والاختبارات تعمل دون Gemini. الشرح والتوليد الذكي يعرضان مصدر النتيجة، ولا يغيران تقدمك أو مواعيد المراجعة.</p></details>' +
       '</section>';
@@ -241,8 +241,24 @@ function createSmartLearningUI(options = {}) {
     state.reminderDismissed = false;
     const saved = options.onSavePreferences ? options.onSavePreferences(state.preferences) : false;
     if (saved === false) return { ok: false, error: "save_failed" };
+    // Refresh the reminder in place: the dashboard is not re-rendered after a
+    // settings save, so otherwise enabling reminders would appear to do nothing
+    // until the learner navigates away and returns.
+    refreshReminderDisplay();
     options.onToast?.("تم حفظ خطة التعلم الشخصية.");
     return { ok: true, preferences: state.preferences };
+  }
+  function refreshReminderDisplay() {
+    const container = root?.querySelector?.(".smart-footer-actions");
+    const current = container?.querySelector?.(".smart-reminder-banner, .smart-reminder-empty");
+    if (!current) return;
+    const reminder = engine.getReminderState(context(), state.preferences, options.now?.() || new Date().toISOString());
+    const visible = reminder.visible && !state.reminderDismissed;
+    current.outerHTML = visible
+      ? '<div class="smart-reminder-banner" role="status"><span>' + escapeHTML(reminder.message) +
+        (reminder.dueCount ? ' · ' + reminder.dueCount + ' مراجعة' : '') +
+        '</span><button type="button" class="button button-quiet button-small" data-action="smart-dismiss-reminder">إخفاء</button></div>'
+      : '<span class="smart-reminder-empty">لا توجد تنبيهات دراسية حاليًا</span>';
   }
   function dispatchPractice(kind) {
     const contextSnapshot = context();
@@ -374,7 +390,7 @@ function createSmartLearningUI(options = {}) {
       } else {
         state.reminderDismissed = true;
       }
-      root?.querySelector?.(".smart-reminder-banner")?.remove?.();
+      refreshReminderDisplay();
       return { ok: true };
     }
     if (action === "smart-goal-suggestion") {
