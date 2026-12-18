@@ -59,9 +59,76 @@
     }
   };
   let expressionScope = null;
-  const expressionUI = typeof window.MilaExpressionUI?.createExpressionUI === "function"
-    ? window.MilaExpressionUI.createExpressionUI({ confirm: (message) => window.confirm(message), isActive: () => ui.view === "expressions" })
-    : null;
+  let expressionIdentityDetail = null;
+  let expressionUI = null;
+  let expressionModulesPromise = null;
+  let readingLabUI = null;
+  let readingLabModulesPromise = null;
+
+  async function ensureExpressionUI() {
+    if (expressionUI) return expressionUI;
+    if (!expressionModulesPromise) {
+      expressionModulesPromise = Promise.all([
+        import("/static/expression-storage.js?v=1"),
+        import("/static/expression-library.js?v=1"),
+        import("/static/expression-session.js?v=1"),
+        import("/static/expression-memory.mjs?v=1"),
+        import("/static/expression-ui.js?v=3")
+      ]).then(([, , sessionModule, , uiModule]) => {
+        window.MilaExpressionSession = sessionModule;
+        expressionUI = uiModule.createExpressionUI({
+          confirm: message => window.confirm(message),
+          isActive: () => ui.view === "expressions"
+        });
+        if (expressionIdentityDetail) applyExpressionIdentity(expressionIdentityDetail);
+        else expressionUI.setIdentityPending();
+        return expressionUI;
+      }).catch(error => {
+        expressionModulesPromise = null;
+        throw error;
+      });
+    }
+    return expressionModulesPromise;
+  }
+
+  async function ensureReadingLabUI() {
+    if (readingLabUI) return readingLabUI;
+    if (!readingLabModulesPromise) {
+      readingLabModulesPromise = import("/static/reading-lab.mjs?v=3").then(module => {
+        window.MilaReadingLab = module;
+        readingLabUI = module.createReadingLabUI({
+          root: $("appView"),
+          getWords: allWords,
+          onImport: addReadingLabWords,
+          onPractice: ids => {
+            startStudioSession({
+              ...ui.studioDraft, source: "all", targetWordIds: ids,
+              count: "all", mode: "he-ar", noRepeat: true
+            });
+            return ui.view === "session";
+          },
+          onAI: sourceText => smartLearningUI?.handleAction(
+            "smart-ai-reading-quiz", { dataset: { sourceText } }
+          ) || false,
+          onToast: (message, kind) => toast(message, kind)
+        });
+        return readingLabUI;
+      }).catch(error => {
+        readingLabModulesPromise = null;
+        throw error;
+      });
+    }
+    return readingLabModulesPromise;
+  }
+
+  function showLazyModuleError(message) {
+    const view = $("appView");
+    if (view) {
+      view.innerHTML = '<section class="panel-card" role="alert"><h2>' +
+        esc(message) + '</h2><p>لم تتأثر بيانات التعلم المحفوظة. تحقق من الاتصال ثم أعد المحاولة.</p>' +
+        '<button class="button button-secondary" data-action="retry-view-module">إعادة المحاولة</button></section>';
+    }
+  }
 
   const wordIndex = window.YaelWordIndex.create({
     officialWords: OFFICIAL,
@@ -106,17 +173,6 @@
     statsCache = null;
     statsCacheUntil = 0;
   }
-  const readingLabUI = window.MilaReadingLab?.createReadingLabUI?.({
-    root: $("appView"),
-    getWords: allWords,
-    onImport: addReadingLabWords,
-    onPractice: (ids) => {
-      startStudioSession({ ...ui.studioDraft, source: "all", targetWordIds: ids, count: "all", mode: "he-ar", noRepeat: true });
-      return ui.view === "session";
-    },
-    onAI: (sourceText) => smartLearningUI?.handleAction("smart-ai-reading-quiz", { dataset: { sourceText } }) || false,
-    onToast: (message, kind) => toast(message, kind)
-  }) || null;
 
   function invalidateWordIndex() {
     wordIndex.invalidate();
