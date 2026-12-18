@@ -184,3 +184,128 @@ test("Gemini client rejects malformed essay feedback before rendering", async ()
   assert.equal(result.error, "local_fallback_unavailable");
   assert.equal(fallbackReason, "invalid_ai_output");
 });
+
+
+test("Gemini response cache is isolated across logout and account switches", async () => {
+  const { createAIClient } = await import("../static/ai-client.mjs");
+  let token = "user-one-token";
+  let providerCalls = 0;
+  let fallbackCalls = 0;
+  const payload = {
+    answerArabic: "إجابة المستخدم الأول.",
+    steps: ["راجع كلمة واحدة."],
+    suggestedAction: "none",
+    suggestedWordHebrew: "",
+    confidence: "high"
+  };
+  const client = createAIClient({
+    getAccessToken: async () => token,
+    fetchImpl: async () => {
+      providerCalls += 1;
+      return { ok: true, status: 200, json: async () => ({ ok: true, source: "gemini", data: payload }) };
+    },
+    localFallback: async () => {
+      fallbackCalls += 1;
+      return { answerArabic: "إرشاد محلي.", steps: [], suggestedAction: "none", suggestedWordHebrew: "", confidence: "low" };
+    }
+  });
+  const input = { question: "ماذا أدرس؟", area: "dashboard", level: "beginner", dailyMinutes: 15, dueCount: 0, weakWords: [] };
+
+  const first = await client.run("study_coach", input);
+  assert.equal(first.source, "gemini");
+  assert.equal(providerCalls, 1);
+
+  token = null;
+  const signedOut = await client.run("study_coach", input);
+  assert.equal(signedOut.source, "local", "a signed-out user must never receive a previous session's cached Gemini reply");
+  assert.equal(signedOut.data.answerArabic, "إرشاد محلي.");
+  assert.equal(providerCalls, 1);
+
+  token = "user-two-token";
+  const second = await client.run("study_coach", input);
+  assert.equal(second.source, "gemini");
+  assert.equal(providerCalls, 2, "a different authenticated session must make its own request");
+  assert.equal(fallbackCalls, 1);
+});
+
+test("an older in-flight Gemini request cannot populate a newer session cache", async () => {
+  const { createAIClient } = await import("../static/ai-client.mjs");
+  let token = "user-one-token";
+  let releaseFirst;
+  let calls = 0;
+  const client = createAIClient({
+    getAccessToken: async () => token,
+    fetchImpl: async () => {
+      calls += 1;
+      if (calls === 1) await new Promise(resolve => { releaseFirst = resolve; });
+      return { ok: true, status: 200, json: async () => ({ ok: true, source: "gemini", data: {
+        answerArabic: "رد خاص بالجلسة الحالية.",
+        steps: [],
+        suggestedAction: "none",
+        suggestedWordHebrew: "",
+        confidence: "high"
+      } }) };
+    },
+    localFallback: async () => ({ answerArabic: "محلي.", steps: [], suggestedAction: "none", suggestedWordHebrew: "", confidence: "low" })
+  });
+  const input = { question: "ماذا أدرس؟", area: "dashboard", level: "beginner", dailyMinutes: 15, dueCount: 0, weakWords: [] };
+  const firstRequest = client.run("study_coach", input);
+  await new Promise(resolve => setImmediate(resolve));
+  token = "user-two-token";
+  const second = await client.run("study_coach", input);
+  assert.equal(second.source, "gemini");
+  releaseFirst();
+  const first = await firstRequest;
+  assert.equal(first.error, "session_changed");
+  await client.run("study_coach", input);
+  assert.equal(calls, 2, "the old session's result must not be cached for the new session");
+});
+
+
+test("browser client rejects examples, drills, and paragraph corrections not grounded in supplied text", async () => {
+  const { validateAIResult } = await import("../static/ai-client.mjs");
+  const example = { meaningArabic: "بحث", nuanceArabic: "المعنى في السياق", examples: [
+    { hebrew: "תוצאה חשובה", arabic: "نتيجة مهمة" }
+  ] };
+  assert.equal(validateAIResult("explain_word", example, { wordHebrew: "מחקר" }), false);
+  assert.equal(validateAIResult("context_examples", { examples: example.examples }, { wordHebrew: "מחקר" }), false);
+  assert.equal(validateAIResult("generate_drill", {
+    items: [{ question: "ما معنى الكلمة؟", answer: "תוצאה", explanationArabic: "تدرب." }]
+  }, { words: ["מחקר"] }), false);
+  assert.equal(validateAIResult("review_paragraph", {
+    correctedText: "אני לומד עברית.",
+    feedbackArabic: "تحسين.",
+    corrections: [{ original: "טקסט לא קיים", suggestion: "מילים נכונות", reasonArabic: "تصحيح." }]
+  }, { learnerText: "אני לומד עברית." }), false);
+});
+
+
+test("an in-flight Gemini response is discarded after logout even without another AI request", async () => {
+  const { createAIClient } = await import("../static/ai-client.mjs");
+  let token = "user-one-token";
+  let release;
+  const client = createAIClient({
+    getAccessToken: async () => token,
+    fetchImpl: async () => {
+      await new Promise(resolve => { release = resolve; });
+      return { ok: true, status: 200, json: async () => ({ ok: true, source: "gemini", data: {
+        answerArabic: "رد قديم.",
+        steps: [],
+        suggestedAction: "none",
+        suggestedWordHebrew: "",
+        confidence: "high"
+      } }) };
+    },
+    localFallback: async () => ({ answerArabic: "محلي.", steps: [], suggestedAction: "none", suggestedWordHebrew: "", confidence: "low" })
+  });
+  const pending = client.run("study_coach", {
+    question: "ماذا أدرس؟", area: "dashboard", level: "beginner",
+    dailyMinutes: 15, dueCount: 0, weakWords: []
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  token = null;
+  release();
+  const result = await pending;
+  assert.equal(result.error, "session_changed");
+  assert.equal(result.source, "local");
+});

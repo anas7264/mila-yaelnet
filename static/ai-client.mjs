@@ -14,18 +14,28 @@ function validateAIResult(task, data, input = {}) {
   if (!isRecord(data)) return false;
   if (task === "explain_word") return text(data.meaningArabic, 500) && text(data.nuanceArabic, 500) &&
     Array.isArray(data.examples) && data.examples.length <= 4 &&
-    data.examples.every(item => isRecord(item) && text(item.hebrew, 300) && text(item.arabic, 400));
+    data.examples.every(item => isRecord(item) && text(item.hebrew, 300) &&
+      item.hebrew.includes(input.wordHebrew) && text(item.arabic, 400));
   if (task === "context_examples") return Array.isArray(data.examples) && data.examples.length > 0 &&
-    data.examples.length <= 4 && data.examples.every(item => isRecord(item) && text(item.hebrew, 300) && text(item.arabic, 400));
+    data.examples.length <= 4 && data.examples.every(item => isRecord(item) && text(item.hebrew, 300) &&
+      item.hebrew.includes(input.wordHebrew) && text(item.arabic, 400));
   if (task === "diagnose_answer") return text(data.summaryArabic, 800) && Array.isArray(data.errors) &&
     data.errors.length <= 20 && text(data.correctedText, 2000) &&
     data.errors.every(item => isRecord(item) && ["missing", "extra", "substitution", "order", "grammar", "spelling"].includes(item.type) &&
       text(item.explanationArabic, 500));
-  if (task === "generate_drill") return Array.isArray(data.items) && data.items.length > 0 && data.items.length <= 8 &&
-    data.items.every(item => isRecord(item) && text(item.question, 500) && text(item.answer, 300) && text(item.explanationArabic, 500));
-  if (task === "review_paragraph") return text(data.correctedText, 2500) && text(data.feedbackArabic, 1000) &&
-    Array.isArray(data.corrections) && data.corrections.length <= 30 &&
-    data.corrections.every(item => isRecord(item) && text(item.original, 300) && text(item.suggestion, 300) && text(item.reasonArabic, 500));
+  if (task === "generate_drill") {
+    const suppliedWords = Array.isArray(input.words) ? input.words.filter(word => typeof word === "string" && word.trim()) : [];
+    return Array.isArray(data.items) && data.items.length > 0 && data.items.length <= 8 &&
+      data.items.every(item => isRecord(item) && text(item.question, 500) && text(item.answer, 300) &&
+        (!suppliedWords.length || suppliedWords.some(word => item.answer.includes(word))) && text(item.explanationArabic, 500));
+  }
+  if (task === "review_paragraph") {
+    const learnerText = typeof input.learnerText === "string" ? input.learnerText : "";
+    return text(data.correctedText, 2500) && text(data.feedbackArabic, 1000) &&
+      Array.isArray(data.corrections) && data.corrections.length <= 30 &&
+      data.corrections.every(item => isRecord(item) && text(item.original, 300) &&
+        learnerText.includes(item.original) && text(item.suggestion, 300) && text(item.reasonArabic, 500));
+  }
   if (task === "study_coach") {
     const allowedActions = ["practice_due", "practice_weak", "open_reading_lab", "open_library", "write_essay", "none"];
     const weakWords = new Set((Array.isArray(input.weakWords) ? input.weakWords : []).map(item => item?.he));
@@ -65,6 +75,10 @@ function createAIClient(options = {}) {
   // storing learner prompts or results in localStorage, IndexedDB, or the cloud.
   const responseCache = new Map();
   const inFlight = new Map();
+  // Cache entries and pending requests belong to one authenticated browser
+  // session. A logout, account switch, or unavailable session invalidates both.
+  let activeSessionToken = null;
+  let sessionGeneration = 0;
   const CACHE_TTL_MS = Math.max(30_000, Math.min(10 * 60_000, Number(options.cacheTtlMs) || 5 * 60_000));
   const CACHE_LIMIT = 24;
   const cloneResult = result => {
@@ -87,10 +101,8 @@ function createAIClient(options = {}) {
    * Run one fixed educational task. No free-form system prompt is accepted.
    * Returns a source label so the UI can distinguish Gemini from local output.
    */
-  async function execute(task, input) {
+  async function execute(task, input, token) {
     if (!isOnline()) return fallback(task, input, "offline");
-    let token = null;
-    try { token = await getAccessToken(); } catch { /* unauthenticated state falls back locally */ }
     if (typeof token !== "string" || !token.trim()) return fallback(task, input, "guest_or_unauthenticated");
     if (typeof fetchImpl !== "function") return fallback(task, input, "fetch_unavailable");
 
@@ -145,6 +157,18 @@ function createAIClient(options = {}) {
     if (!TASKS.has(task)) return { ok: false, source: "local", error: "unsupported_task" };
     if (!isRecord(input)) return { ok: false, source: "local", error: "invalid_input" };
 
+    let token = null;
+    try { token = await getAccessToken(); } catch { /* treat token lookup failure as signed out */ }
+    token = typeof token === "string" && token.trim() ? token : null;
+
+    if (token !== activeSessionToken) {
+      activeSessionToken = token;
+      sessionGeneration += 1;
+      responseCache.clear();
+      inFlight.clear();
+    }
+    if (!token) return fallback(task, input, isOnline() ? "guest_or_unauthenticated" : "offline");
+
     let key;
     try { key = task + ":" + JSON.stringify(input); }
     catch { return fallback(task, input, "invalid_input"); }
@@ -158,13 +182,31 @@ function createAIClient(options = {}) {
     if (cached) responseCache.delete(key);
     if (inFlight.has(key)) return cloneResult(await inFlight.get(key));
 
-    const promise = execute(task, input).then(result => {
+    const generation = sessionGeneration;
+    let promise;
+    promise = execute(task, input, token).then(async result => {
+      // Re-read the active session after the network round-trip. This catches a
+      // logout/account switch even when no second AI request has started yet.
+      let latestToken = null;
+      try { latestToken = await getAccessToken(); } catch { /* fail closed below */ }
+      latestToken = typeof latestToken === "string" && latestToken.trim() ? latestToken : null;
+      if (generation !== sessionGeneration || latestToken !== token) {
+        if (latestToken !== activeSessionToken) {
+          activeSessionToken = latestToken;
+          sessionGeneration += 1;
+          responseCache.clear();
+          inFlight.clear();
+        }
+        return { ok: false, source: "local", error: "session_changed", fallbackReason: "session_changed" };
+      }
       if (result?.ok === true && result.source === "gemini") {
         responseCache.set(key, { result: cloneResult(result), expiresAt: Date.now() + CACHE_TTL_MS });
         while (responseCache.size > CACHE_LIMIT) responseCache.delete(responseCache.keys().next().value);
       }
       return result;
-    }).finally(() => inFlight.delete(key));
+    }).finally(() => {
+      if (inFlight.get(key) === promise) inFlight.delete(key);
+    });
     inFlight.set(key, promise);
     return cloneResult(await promise);
   }

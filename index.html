@@ -115,8 +115,8 @@
     // existing vocabulary, expression, and FSRS experiences from booting.
     const smartLearningModulesReady = Promise.allSettled([
       import("/static/smart-learning-engine.mjs?v=2"),
-      import("/static/ai-client.mjs?v=2"),
-      import("/static/smart-learning-ui.mjs?v=2")
+      import("/static/ai-client.mjs?v=3"),
+      import("/static/smart-learning-ui.mjs?v=3")
     ]).then((results) => {
       const failed = results.find(result => result.status === "rejected");
       if (failed) {

@@ -168,3 +168,25 @@ test("handler rejects malformed model JSON and never returns raw provider output
   assert.equal(res.statusCode, 502);
   assert.equal(JSON.stringify(res.body).includes("not json"), false);
 });
+
+
+test("server rejects AI examples, drills, and paragraph corrections not grounded in learner input", () => {
+  const example = { meaningArabic: "بحث", nuanceArabic: "المعنى في السياق", examples: [
+    { hebrew: "תוצאה חשובה", arabic: "نتيجة مهمة" }
+  ] };
+  assert.equal(validateAIResult("explain_word", example, { wordHebrew: "מחקר" }), false);
+  assert.equal(validateAIResult("context_examples", { examples: example.examples }, { wordHebrew: "מחקר" }), false);
+
+  const drill = { items: [{ question: "ما معنى الكلمة؟", answer: "תוצאה", explanationArabic: "تدرب." }] };
+  assert.equal(validateAIResult("generate_drill", drill, { words: ["מחקר"] }), false);
+  assert.equal(validateAIResult("generate_drill", drill, { words: ["תוצאה"] }), true);
+
+  const paragraph = {
+    correctedText: "אני לומד עברית.",
+    feedbackArabic: "تحسين جيد.",
+    corrections: [{ original: "מילה חסרה", suggestion: "מילה נכונה", reasonArabic: "تصحيح." }]
+  };
+  assert.equal(validateAIResult("review_paragraph", paragraph, { learnerText: "אני לומד עברית." }), false);
+  paragraph.corrections[0].original = "לומד עברית";
+  assert.equal(validateAIResult("review_paragraph", paragraph, { learnerText: "אני לומד עברית." }), true);
+});
