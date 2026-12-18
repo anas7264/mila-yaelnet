@@ -84,6 +84,31 @@ test("navigation avoids repeated DOM queries and avoids animated full-page scrol
   assert.match(app, /if \(window\.scrollY > 0\) window\.scrollTo\(0, 0\)/);
 });
 
+test("reading lab and expression workspace are loaded only on first navigation", () => {
+  assert.doesNotMatch(index, /import\("\/static\/reading-lab\.mjs/);
+  assert.doesNotMatch(index, /import\("\/static\/expression-(?:storage|library|session|ui)\.js/);
+  assert.match(index, /await Promise\.all\(\[\s*window\.MilaCatalogReady/);
+  assert.match(app, /async function ensureReadingLabUI\(\)/);
+  assert.match(app, /async function ensureExpressionUI\(\)/);
+  assert.match(app, /readingLabModulesPromise = null/);
+  assert.match(app, /expressionModulesPromise = null/);
+  assert.match(app, /applyExpressionIdentity\(expressionIdentityDetail\)/);
+  assert.match(app, /window\.addEventListener\("mila:auth-scope-change"/);
+  assert.match(app, /retry-view-module/);
+  for (const asset of [
+    "/static/reading-lab.mjs?v=3",
+    "/static/expression-storage.js?v=1",
+    "/static/expression-library.js?v=1",
+    "/static/expression-session.js?v=1",
+    "/static/expression-memory.mjs?v=1",
+    "/static/expression-ui.js?v=3"
+  ]) assert.ok(sw.includes('"' + asset + '"'), asset + " must remain precached for offline lazy loading");
+  const offline = read("scripts/verify-pwa-offline.mjs");
+  assert.match(offline, /optionalModuleRequests/);
+  assert.match(offline, /first load must not download/);
+  assert.match(offline, /window\.MilaExpressionUI\?\.createExpressionUI/);
+});
+
 test("CSS runtime profile removes expensive ambient GPU effects and defers offscreen layout", () => {
   assert.match(css, /\.main-area::before, \.main-area::after \{\s*display: none/);
   assert.match(css, /will-change: auto/);
