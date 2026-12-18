@@ -47,13 +47,12 @@ self.addEventListener("install", (event) => {
     // activate a new shell unless these mandatory, versioned runtime assets
     // are safely available offline.
     try {
-      if (!(await cache.match("/static/catalog-data.json?v=1")) {
-        await cache.add("/static/catalog-data.json?v=1");
-      }
+      if (!(await cache.match("/static/catalog-data.json?v=1"))) await cache.add("/static/catalog-data.json?v=1");
+      if (!(await cache.match("/static/catalog.js?v=3"))) await cache.add("/static/catalog.js?v=3");
       if (!(await cache.match(FSRS_ADAPTER_URL))) await cache.add(FSRS_ADAPTER_URL);
       if (!(await cache.match(FSRS_CDN_URL))) await cache.add(FSRS_CDN_URL);
     } catch (error) {
-      console.error("Required FSRS runtime could not be cached; keeping the previous service worker.", error);
+      console.error("Required catalogue or FSRS runtime could not be cached; keeping the previous service worker.", error);
       throw error;
     }
     await self.skipWaiting();
