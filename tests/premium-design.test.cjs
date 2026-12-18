@@ -49,3 +49,8 @@ test("premium stylesheet has balanced CSS blocks", () => {
   }
   assert.equal(depth, 0, "all CSS blocks must be closed");
 });
+
+test("offline browser verification follows the active service-worker cache", () => {
+  const offlineCheck = read("scripts/verify-pwa-offline.mjs");
+  assert.match(offlineCheck, /caches\.open\("mila-yaelnet-v77"\)/);
+});
