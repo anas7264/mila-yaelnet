@@ -65,6 +65,10 @@ function createAIClient(options = {}) {
   // storing learner prompts or results in localStorage, IndexedDB, or the cloud.
   const responseCache = new Map();
   const inFlight = new Map();
+  // Cache entries and pending requests belong to one authenticated browser
+  // session. A logout, account switch, or unavailable session invalidates both.
+  let activeSessionToken = null;
+  let sessionGeneration = 0;
   const CACHE_TTL_MS = Math.max(30_000, Math.min(10 * 60_000, Number(options.cacheTtlMs) || 5 * 60_000));
   const CACHE_LIMIT = 24;
   const cloneResult = result => {
@@ -87,10 +91,8 @@ function createAIClient(options = {}) {
    * Run one fixed educational task. No free-form system prompt is accepted.
    * Returns a source label so the UI can distinguish Gemini from local output.
    */
-  async function execute(task, input) {
+  async function execute(task, input, token) {
     if (!isOnline()) return fallback(task, input, "offline");
-    let token = null;
-    try { token = await getAccessToken(); } catch { /* unauthenticated state falls back locally */ }
     if (typeof token !== "string" || !token.trim()) return fallback(task, input, "guest_or_unauthenticated");
     if (typeof fetchImpl !== "function") return fallback(task, input, "fetch_unavailable");
 
@@ -145,6 +147,18 @@ function createAIClient(options = {}) {
     if (!TASKS.has(task)) return { ok: false, source: "local", error: "unsupported_task" };
     if (!isRecord(input)) return { ok: false, source: "local", error: "invalid_input" };
 
+    let token = null;
+    try { token = await getAccessToken(); } catch { /* treat token lookup failure as signed out */ }
+    token = typeof token === "string" && token.trim() ? token : null;
+
+    if (token !== activeSessionToken) {
+      activeSessionToken = token;
+      sessionGeneration += 1;
+      responseCache.clear();
+      inFlight.clear();
+    }
+    if (!token) return fallback(task, input, isOnline() ? "guest_or_unauthenticated" : "offline");
+
     let key;
     try { key = task + ":" + JSON.stringify(input); }
     catch { return fallback(task, input, "invalid_input"); }
@@ -158,13 +172,22 @@ function createAIClient(options = {}) {
     if (cached) responseCache.delete(key);
     if (inFlight.has(key)) return cloneResult(await inFlight.get(key));
 
-    const promise = execute(task, input).then(result => {
+    const generation = sessionGeneration;
+    let promise;
+    promise = execute(task, input, token).then(result => {
+      // Do not let a request started by a previous account repopulate the
+      // current session's cache or surface its private response after a switch.
+      if (generation !== sessionGeneration) {
+        return { ok: false, source: "local", error: "session_changed", fallbackReason: "session_changed" };
+      }
       if (result?.ok === true && result.source === "gemini") {
         responseCache.set(key, { result: cloneResult(result), expiresAt: Date.now() + CACHE_TTL_MS });
         while (responseCache.size > CACHE_LIMIT) responseCache.delete(responseCache.keys().next().value);
       }
       return result;
-    }).finally(() => inFlight.delete(key));
+    }).finally(() => {
+      if (inFlight.get(key) === promise) inFlight.delete(key);
+    });
     inFlight.set(key, promise);
     return cloneResult(await promise);
   }
