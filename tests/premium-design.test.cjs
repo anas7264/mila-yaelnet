@@ -12,7 +12,7 @@ test("premium visual layer loads after the existing application styles", () => {
   const html = read("index.html");
   const base = html.indexOf('/static/style.css');
   const adaptive = html.indexOf('/static/adaptive.css?v=2');
-  const premium = html.indexOf('/static/premium-design.css?v=1');
+  const premium = html.indexOf('/static/premium-design.css?v=2');
   assert.ok(base >= 0, "base stylesheet is linked");
   assert.ok(adaptive > base, "adaptive stylesheet remains after base stylesheet");
   assert.ok(premium > adaptive, "premium visual layer is last so it can safely theme existing components");
@@ -35,7 +35,7 @@ test("premium design is self-contained, responsive, and accessible", () => {
 
 test("service worker precaches the versioned premium stylesheet in a fresh shell cache", () => {
   const sw = read("static/sw.js");
-  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v78"/);
+  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v79"/);
   assert.match(sw, /"\/static\/premium-design\.css\?v=1"/);
 });
 
@@ -52,5 +52,5 @@ test("premium stylesheet has balanced CSS blocks", () => {
 
 test("offline browser verification follows the active service-worker cache", () => {
   const offlineCheck = read("scripts/verify-pwa-offline.mjs");
-  assert.match(offlineCheck, /caches\.open\("mila-yaelnet-v78"\)/);
+  assert.match(offlineCheck, /caches\.open\("mila-yaelnet-v79"\)/);
 });
