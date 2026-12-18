@@ -47,7 +47,7 @@ const TASKS = Object.freeze({
   essay_plan: {
     keys: ["topic", "stance", "level"], required: ["topic", "stance", "level"],
     maxOutputTokens: 1200, thinkingLevel: "medium",
-    prompt: input => "Help an Arabic-speaking learner PLAN a Hebrew YAEL-style practice essay without writing the essay for them. Build a four-paragraph scaffold: introduction, first supporting idea, second supporting idea or counterargument, and conclusion. Respond in accessible Arabic for planning, but provide one short natural Hebrew sentence starter per paragraph with its Arabic meaning. Hebrew starters must be grammatically sound and reusable; avoid rare vocabulary. Do not write complete paragraphs, fabricate facts or statistics, or promise an exam score. Tie ideas to the exact topic and stated position. If the topic is unclear, say so in the thesis field and keep the scaffold general.\nTopic: " + JSON.stringify(input.topic) + "\nPosition: " + input.stance + "\nLearner level: " + input.level,
+    prompt: input => "Help an Arabic-speaking learner PLAN a Hebrew YAEL-style practice essay without writing the essay for them. Build a four-paragraph scaffold: introduction, first supporting idea, second supporting idea or counterargument, and conclusion. Respond in accessible Arabic for planning. Choose exactly one approved Hebrew connector for each paragraph: introduction=לדעתי,, support_one=ראשית,, support_two=בנוסף לכך,, conclusion=לסיכום,. Mila supplies the vetted Arabic translations, so do not add translations for these connectors. Avoid other Hebrew phrases except the topic itself. Do not write complete paragraphs, fabricate facts or statistics, or promise an exam score. Tie ideas to the exact topic and stated position. If the topic is unclear, say so in the thesis field and keep the scaffold general.\nTopic: " + JSON.stringify(input.topic) + "\nPosition: " + input.stance + "\nLearner level: " + input.level,
     schema: { type: "object", properties: { thesisIdeaArabic: { type: "string" }, paragraphs: { type: "array", items: { type: "object", properties: { role: { type: "string", enum: ["introduction", "support_one", "support_two", "conclusion"] }, purposeArabic: { type: "string" }, guidingQuestionArabic: { type: "string" }, phraseHebrew: { type: "string" } }, required: ["role", "purposeArabic", "guidingQuestionArabic", "phraseHebrew"] } }, nextStepArabic: { type: "string" } }, required: ["thesisIdeaArabic", "paragraphs", "nextStepArabic"] }
   },
   study_coach: {
@@ -151,8 +151,7 @@ function validateAIResult(task, data, input = {}) {
   if (task === "diagnose_answer") return safe(data.summaryArabic) && data.summaryArabic.length <= 800 &&
     safe(data.correctedText) && data.correctedText.length <= 2000 && Array.isArray(data.errors) && data.errors.length <= 20 &&
     data.errors.every(item => isRecord(item) && ["missing", "extra", "substitution", "order", "grammar", "spelling"].includes(item.type) && safe(item.explanationArabic) && item.explanationArabic.length <= 500);
-  if (task === "contrast_words") return
-    ["differenceArabic", "wordAUsageArabic", "wordBUsageArabic", "memoryTipArabic"].every(key => safe(data[key]) && data[key].length <= 700);
+  if (task === "contrast_words") return ["differenceArabic", "wordAUsageArabic", "wordBUsageArabic", "memoryTipArabic"].every(key => safe(data[key]) && data[key].length <= 700);
   if (task === "reading_comprehension") {
     const items = Array.isArray(data.items) ? data.items : [];
     return items.length >= 1 && items.length <= 4 && items.every(item =>
