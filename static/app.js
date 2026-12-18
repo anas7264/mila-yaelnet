@@ -1051,13 +1051,29 @@
     else if (ui.view === "review") renderReview();
     else if (ui.view === "reading-lab") {
       if (readingLabUI) readingLabUI.renderTo($("appView"));
-      else $("appView").innerHTML = '<section class="panel-card" role="alert"><h1>تعذر تحميل مختبر النصوص</h1><p>حدّث الصفحة ثم حاول مرة أخرى. لم تتأثر بيانات مكتبتك.</p></section>';
+      else {
+        $("appView").innerHTML = '<div class="loading-state"><span class="loading-orbit"></span><p>جارٍ تجهيز مختبر النصوص عند الطلب…</p></div>';
+        void ensureReadingLabUI().then(() => {
+          if (ui.view === "reading-lab") render();
+        }).catch(error => {
+          console.error("Mila reading lab lazy-load failed:", error);
+          showLazyModuleError("تعذر تحميل مختبر النصوص.");
+        });
+      }
     }
     else if (ui.view === "analytics") renderAnalytics();
     else if (ui.view === "settings") renderSettings();
     else if (ui.view === "expressions") {
       if (expressionUI) expressionUI.renderTo($("appView"));
-      else $("appView").innerHTML = '<section class="mila-expression-library" dir="rtl"><div class="mila-expression-state is-error" role="alert"><h1>تعذر تحميل مكتبة التعابير</h1><p>حدّث الصفحة ثم حاول مرة أخرى.</p></div></section>';
+      else {
+        $("appView").innerHTML = '<div class="loading-state"><span class="loading-orbit"></span><p>جارٍ تجهيز مكتبة التعابير عند الطلب…</p></div>';
+        void ensureExpressionUI().then(() => {
+          if (ui.view === "expressions") render();
+        }).catch(error => {
+          console.error("Mila expression library lazy-load failed:", error);
+          showLazyModuleError("تعذر تحميل مكتبة التعابير.");
+        });
+      }
     }
     else if (ui.view === "session") {
       if (ui.session?.finished && ui.session.summary) renderSessionSummary(ui.session.summary);
@@ -2324,6 +2340,10 @@
         state.settings.presets=before.filter((item)=>item.id!==target.dataset.presetId);
         persist();renderStudio();toast("تم حذف القالب.");break;
       }
+      case "retry-view-module":
+        if (ui.view === "expressions") void ensureExpressionUI().then(render).catch(() => showLazyModuleError("تعذر تحميل مكتبة التعابير."));
+        else if (ui.view === "reading-lab") void ensureReadingLabUI().then(render).catch(() => showLazyModuleError("تعذر تحميل مختبر النصوص."));
+        break;
       case "show-shortcuts": showShortcuts();break;
       case "toggle-theme": setTheme(state.settings.theme==="dark"?"light":"dark");render();break;
       case "toggle-sidebar": {
@@ -2505,6 +2525,32 @@
     else window.addEventListener("load", register, { once: true });
   }
 
+  function applyExpressionIdentity(detail = {}) {
+    if (!expressionUI) return;
+    if (!detail.ready) {
+      expressionScope = null;
+      if (detail.error) expressionUI.setIdentityError("تعذر التحقق من مساحة الحساب. أعد المحاولة بعد استعادة الاتصال.");
+      else expressionUI.setIdentityPending();
+      return;
+    }
+    if (detail.userId !== null && (typeof detail.userId !== "string" || !detail.userId || detail.userId.length > 128)) {
+      expressionScope = null;
+      expressionUI.setIdentityError("تعذر تحديد مساحة الحساب بأمان.");
+      return;
+    }
+    const scope = detail.userId ? `account:${detail.userId}` : "guest";
+    if (scope === expressionScope) return;
+    expressionScope = scope;
+    try {
+      const storage = window.MilaExpressionStorage.createExpressionStorage({ storage: localStorage, scope });
+      const library = window.MilaExpressionLibrary.createExpressionLibrary({ storage });
+      void expressionUI.setLibrary(library, detail.userId ? "محفوظ محليًا · مساحة الحساب" : "محفوظ محليًا · مساحة الضيف");
+    } catch (error) {
+      console.error("Mila expression storage initialization failed:", error);
+      expressionUI.setIdentityError("التخزين المحلي غير متاح. لم نفتح بيانات مساحة أخرى.");
+    }
+  }
+
   function initialize() {
     applySettings();
     bindEvents();
@@ -2514,33 +2560,10 @@
       console.error("Mila smart-learning UI initialization failed:", error);
       window.MilaErrorMonitor?.captureException?.(error, { area: "smart-learning", action: "initialize" });
     }
-    if (expressionUI) {
-      window.addEventListener("mila:auth-scope-change", (event) => {
-        const detail = event.detail || {};
-        if (!detail.ready) {
-          expressionScope = null;
-          if (detail.error) expressionUI.setIdentityError("تعذر التحقق من مساحة الحساب. أعد المحاولة بعد استعادة الاتصال.");
-          else expressionUI.setIdentityPending();
-          return;
-        }
-        if (detail.userId !== null && (typeof detail.userId !== "string" || !detail.userId || detail.userId.length > 128)) {
-          expressionScope = null;
-          expressionUI.setIdentityError("تعذر تحديد مساحة الحساب بأمان.");
-          return;
-        }
-        const scope = detail.userId ? `account:${detail.userId}` : "guest";
-        if (scope === expressionScope) return;
-        expressionScope = scope;
-        try {
-          const storage = window.MilaExpressionStorage.createExpressionStorage({ storage: localStorage, scope });
-          const library = window.MilaExpressionLibrary.createExpressionLibrary({ storage });
-          void expressionUI.setLibrary(library, detail.userId ? "محفوظ محليًا · مساحة الحساب" : "محفوظ محليًا · مساحة الضيف");
-        } catch (error) {
-          console.error("Mila expression storage initialization failed:", error);
-          expressionUI.setIdentityError("التخزين المحلي غير متاح. لم نفتح بيانات مساحة أخرى.");
-        }
-      });
-    }
+    window.addEventListener("mila:auth-scope-change", event => {
+      expressionIdentityDetail = event.detail || {};
+      if (expressionUI) applyExpressionIdentity(expressionIdentityDetail);
+    });
     render();
     registerPwa();
     if(!Array.isArray(state.extras))state.extras=[];
