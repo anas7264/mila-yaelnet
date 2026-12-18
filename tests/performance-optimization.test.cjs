@@ -21,7 +21,7 @@ test("the official vocabulary is a cached, validated JSON payload rather than ex
   assert.match(loader, /Object\.freeze\(word\)/);
   assert.equal(data.words.length, 1400);
   assert.equal(data.stages.length, 18);
-  assert.match(worker, /mila-yaelnet-v79/);
+  assert.match(worker, /mila-yaelnet-v80/);
   assert.match(worker, /"\/static\/catalog-data\.json\?v=1"/);
 });
 
