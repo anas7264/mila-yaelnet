@@ -167,12 +167,14 @@ try {
     // Search applies to the entire library before page slicing.
     const librarySearch = page.locator('#appView [data-input="library-search"]');
     await librarySearch.fill("סוגיה");
+    await page.waitForFunction(() => document.querySelectorAll("#appView .word-row").length === 1);
     assert.equal(await page.locator("#appView .word-row").count(), 1);
     assert.equal(
       await page.locator("#appView .word-row [data-word-id]").first().getAttribute("data-word-id"),
       "yael-0043"
     );
     await librarySearch.fill("");
+    await page.waitForFunction(() => document.querySelectorAll("#appView .word-row").length === 40);
     assert.equal(await page.locator("#appView .word-row").count(), 40);
 
     await page.locator("#adaptiveNavButton").click();
