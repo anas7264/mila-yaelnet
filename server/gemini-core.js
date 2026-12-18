@@ -113,9 +113,11 @@ function validateAIResult(task, data, input = {}) {
   const safe = value => typeof value === "string" && value.trim().length > 0;
   if (task === "explain_word") return safe(data.meaningArabic) && data.meaningArabic.length <= 500 &&
     safe(data.nuanceArabic) && data.nuanceArabic.length <= 500 && Array.isArray(data.examples) && data.examples.length <= 4 &&
-    data.examples.every(item => isRecord(item) && safe(item.hebrew) && item.hebrew.length <= 300 && safe(item.arabic) && item.arabic.length <= 400);
+    data.examples.every(item => isRecord(item) && safe(item.hebrew) && item.hebrew.length <= 300 &&
+      item.hebrew.includes(input.wordHebrew) && safe(item.arabic) && item.arabic.length <= 400);
   if (task === "context_examples") return Array.isArray(data.examples) && data.examples.length > 0 && data.examples.length <= 4 &&
-    data.examples.every(item => isRecord(item) && safe(item.hebrew) && item.hebrew.length <= 300 && safe(item.arabic) && item.arabic.length <= 400);
+    data.examples.every(item => isRecord(item) && safe(item.hebrew) && item.hebrew.length <= 300 &&
+      item.hebrew.includes(input.wordHebrew) && safe(item.arabic) && item.arabic.length <= 400);
   if (task === "diagnose_answer") return safe(data.summaryArabic) && data.summaryArabic.length <= 800 &&
     safe(data.correctedText) && data.correctedText.length <= 2000 && Array.isArray(data.errors) && data.errors.length <= 20 &&
     data.errors.every(item => isRecord(item) && ["missing", "extra", "substitution", "order", "grammar", "spelling"].includes(item.type) && safe(item.explanationArabic) && item.explanationArabic.length <= 500);
@@ -148,12 +150,22 @@ function validateAIResult(task, data, input = {}) {
         safe(item.reasonArabic) && item.reasonArabic.length <= 400) &&
       safe(data.nextStep) && data.nextStep.length <= 220;
   }
-  if (task === "generate_drill") return Array.isArray(data.items) && data.items.length > 0 && data.items.length <= 8 &&
-    data.items.every(item => isRecord(item) && safe(item.question) && item.question.length <= 500 && safe(item.answer) && item.answer.length <= 300 && safe(item.explanationArabic) && item.explanationArabic.length <= 500);
-  if (task === "review_paragraph") return safe(data.correctedText) && data.correctedText.length <= 2500 &&
-    safe(data.feedbackArabic) && data.feedbackArabic.length <= 1000 && Array.isArray(data.corrections) && data.corrections.length <= 30 &&
-    data.corrections.every(item => isRecord(item) && typeof item.original === "string" && item.original.length <= 300 &&
-      safe(item.suggestion) && item.suggestion.length <= 300 && safe(item.reasonArabic) && item.reasonArabic.length <= 500);
+  if (task === "generate_drill") {
+    const suppliedWords = Array.isArray(input.words) ? input.words.filter(word => typeof word === "string" && word.trim()) : [];
+    return Array.isArray(data.items) && data.items.length > 0 && data.items.length <= 8 &&
+      data.items.every(item => isRecord(item) && safe(item.question) && item.question.length <= 500 &&
+        safe(item.answer) && item.answer.length <= 300 &&
+        (!suppliedWords.length || suppliedWords.some(word => item.answer.includes(word))) &&
+        safe(item.explanationArabic) && item.explanationArabic.length <= 500);
+  }
+  if (task === "review_paragraph") {
+    const learnerText = typeof input.learnerText === "string" ? input.learnerText : "";
+    return safe(data.correctedText) && data.correctedText.length <= 2500 &&
+      safe(data.feedbackArabic) && data.feedbackArabic.length <= 1000 && Array.isArray(data.corrections) && data.corrections.length <= 30 &&
+      data.corrections.every(item => isRecord(item) && typeof item.original === "string" && item.original.length <= 300 &&
+        (!item.original || learnerText.includes(item.original)) &&
+        safe(item.suggestion) && item.suggestion.length <= 300 && safe(item.reasonArabic) && item.reasonArabic.length <= 500);
+  }
   return false;
 }
 function jsonResponse(res, status, payload) {
