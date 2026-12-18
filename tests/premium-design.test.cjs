@@ -29,7 +29,7 @@ test("premium design is self-contained, responsive, and accessible", () => {
   assert.match(css, /@keyframes\s+mila-orb-float/);
   assert.match(css, /transform-style|perspective/);
   assert.match(css, /\.main-area::before, \.main-area::after/);
-  assert.match(css, /@keyframes\\s+mila-ambient-orbit/);
+  assert.match(css, /@keyframes\s+mila-ambient-orbit/);
   assert.doesNotMatch(css, /@import\s+url/i, "the visual layer must not introduce another network dependency");
 });
 
@@ -37,4 +37,15 @@ test("service worker precaches the versioned premium stylesheet in a fresh shell
   const sw = read("static/sw.js");
   assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v77"/);
   assert.match(sw, /"\/static\/premium-design\.css\?v=1"/);
+});
+
+test("premium stylesheet has balanced CSS blocks", () => {
+  const css = read("static/premium-design.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  let depth = 0;
+  for (const character of css) {
+    if (character === "{") depth += 1;
+    if (character === "}") depth -= 1;
+    assert.ok(depth >= 0, "a closing brace must not precede its opening block");
+  }
+  assert.equal(depth, 0, "all CSS blocks must be closed");
 });
