@@ -402,10 +402,10 @@ test("essay planner sends only the topic, selected stance and learner level", as
     aiClient: { run: async (task, input) => {
       sent = { task, input };
       return { ok: true, source: "gemini", data: { thesisIdeaArabic: "فكرة مركزية", paragraphs: [
-        { role: "introduction", purposeArabic: "مقدمة", guidingQuestionArabic: "لماذا؟", phraseHebrew: "לדעתי,", phraseMeaningArabic: "برأيي" },
-        { role: "support_one", purposeArabic: "سبب أول", guidingQuestionArabic: "ما السبب؟", phraseHebrew: "ראשית,", phraseMeaningArabic: "أولًا" },
-        { role: "support_two", purposeArabic: "سبب ثان", guidingQuestionArabic: "ما الآخر؟", phraseHebrew: "בנוסף,", phraseMeaningArabic: "إضافة" },
-        { role: "conclusion", purposeArabic: "خاتمة", guidingQuestionArabic: "ما النتيجة؟", phraseHebrew: "לסיכום,", phraseMeaningArabic: "خلاصة" }
+        { role: "introduction", purposeArabic: "مقدمة", guidingQuestionArabic: "لماذا؟", phraseHebrew: "לדעתי," },
+        { role: "support_one", purposeArabic: "سبب أول", guidingQuestionArabic: "ما السبب؟", phraseHebrew: "ראשית," },
+        { role: "support_two", purposeArabic: "سبب ثان", guidingQuestionArabic: "ما الآخر؟", phraseHebrew: "בנוסף לכך," },
+        { role: "conclusion", purposeArabic: "خاتمة", guidingQuestionArabic: "ما النتيجة؟", phraseHebrew: "לסיכום," }
       ], nextStepArabic: "اكتب المقدمة بنفسك." } };
     } }
   });
