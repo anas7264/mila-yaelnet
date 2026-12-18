@@ -106,25 +106,6 @@
   <script type="module">
     // Expression and reading modules are loaded in parallel with the core
     // catalogue and FSRS runtime, but retain their existing public contracts.
-    const expressionModulesReady = Promise.allSettled([
-      import("/static/expression-storage.js?v=1"),
-      import("/static/expression-library.js?v=1"),
-      import("/static/expression-session.js?v=1"),
-      import("/static/expression-memory.mjs?v=1"),
-      import("/static/expression-ui.js?v=3")
-    ]).then(results => {
-      const failure = results.find(result => result.status === "rejected");
-      if (failure) console.error("Mila expression modules failed to load", failure.reason);
-    });
-
-    const readingLabReady = import("/static/reading-lab.mjs?v=3").then(module => {
-      window.MilaReadingLab = module;
-      return module;
-    }).catch(error => {
-      console.error("Mila contextual reading lab failed to load", error);
-      return null;
-    });
-
     // Optional smart-learning modules: their failure must not prevent the
     // existing vocabulary, expression, and FSRS experiences from booting.
     const smartLearningModulesReady = Promise.allSettled([
@@ -190,8 +171,6 @@
       const [engineModule, fsrsLibrary] = await fsrsRuntimeReady;
       await Promise.all([
         window.MilaCatalogReady,
-        readingLabReady,
-        expressionModulesReady,
         smartLearningModulesReady
       ]);
       window.MilaFSRS = await engineModule.createFSRSEngine(fsrsLibrary);
