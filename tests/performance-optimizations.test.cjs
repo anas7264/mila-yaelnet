@@ -20,6 +20,13 @@ test("startup downloads scheduling runtime concurrently with optional modules", 
   assert.ok(index.indexOf("const fsrsRuntimeReady") < index.indexOf("window.MilaFSRSReady"));
 });
 
+test("catalogue-dependent stage data waits for JSON before app startup", () => {
+  assert.doesNotMatch(index, /<script src="\/static\/stage-vocabulary\.js/);
+  assert.match(index, /window\.MilaStageVocabularyReady = window\.MilaCatalogReady\.then\(\(\) =>\s*import\("\/static\/stage-vocabulary\.js\?v=1"\)\)/);
+  assert.match(index, /await Promise\.all\(\[\s*window\.MilaCatalogReady,\s*window\.MilaStageVocabularyReady,\s*smartLearningModulesReady/);
+  assert.ok(sw.includes('"/static/stage-vocabulary.js?v=1"'), "stage data module remains pre-cached offline");
+});
+
 test("font and third-party connection hints are non-blocking and trimmed", () => {
   assert.match(index, /rel="preconnect" href="https:\/\/cdn\.jsdelivr\.net" crossorigin/);
   assert.match(index, /rel="dns-prefetch" href="\/\/cdn\.jsdelivr\.net"/);
