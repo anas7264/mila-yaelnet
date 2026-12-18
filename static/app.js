@@ -86,7 +86,9 @@
 
   let derivedVersion = 0;
   let stageAccuracyCache = new Map();
+  let stageSummaryCache = null;
   let stageMistakesCache = null;
+  const dateFormatter = new Intl.DateTimeFormat("ar", { day: "numeric", month: "short", year: "numeric" });
   let wordSelectorCache = new WeakMap();
   let dueWordsCache = new WeakMap();
   let statsCache = null;
@@ -97,6 +99,7 @@
   function invalidateDerivedCaches() {
     derivedVersion += 1;
     stageAccuracyCache = new Map();
+    stageSummaryCache = null;
     stageMistakesCache = null;
     wordSelectorCache = new WeakMap();
     dueWordsCache = new WeakMap();
@@ -138,20 +141,44 @@
   }
   const stageMistakes = (id) => getStageMistakesIndex().get(id) || EMPTY_WORDS;
 
+  function getStageSummaries() {
+    if (stageSummaryCache) return stageSummaryCache;
+    const summaries = new Map(CATALOG.stages.map(stage => [stage.id, {
+      attempted: 0, correct: 0, mastered: 0, words: 0
+    }]));
+    // One pass over the official catalogue replaces 18 separate scans and the
+    // additional mastered-word scans previously repeated by both stage pages.
+    for (const word of OFFICIAL) {
+      const summary = summaries.get(word.stageId);
+      if (!summary) continue;
+      const progress = progressOf(word.id);
+      summary.words += 1;
+      summary.attempted += Number(progress.attempts) || 0;
+      summary.correct += Number(progress.correct) || 0;
+      if (progress.mastered) summary.mastered += 1;
+    }
+    for (const summary of summaries.values()) {
+      summary.accuracy = summary.attempted
+        ? Math.round(summary.correct / summary.attempted * 100)
+        : 0;
+      Object.freeze(summary);
+    }
+    stageSummaryCache = summaries;
+    return summaries;
+  }
+  const stageSummary = (id) => getStageSummaries().get(id) || EMPTY_WORDS;
   const stageAccuracy = (id) => {
     if (stageAccuracyCache.has(id)) return stageAccuracyCache.get(id);
-    const words = stageWords(id);
-    let attempted = 0;
-    let correct = 0;
-    for (const word of words) {
-      const progress = progressOf(word.id);
-      attempted += Number(progress.attempts) || 0;
-      correct += Number(progress.correct) || 0;
-    }
-    const result = { attempted, correct, accuracy: attempted ? Math.round(correct / attempted * 100) : 0 };
+    const summary = stageSummary(id);
+    const result = {
+      attempted: summary.attempted || 0,
+      correct: summary.correct || 0,
+      accuracy: summary.accuracy || 0
+    };
     stageAccuracyCache.set(id, result);
     return result;
   };
+  const stageMasteredCount = (id) => stageSummary(id).mastered || 0;
 
   function selectWordsCached(name, source, predicate) {
     let selectors = wordSelectorCache.get(source);
@@ -336,7 +363,9 @@
 
   function formatDate(value) {
     if (!value) return "—";
-    return new Intl.DateTimeFormat("ar", { day: "numeric", month: "short", year: "numeric" }).format(new Date(value));
+    const timestamp = Date.parse(value);
+    if (!Number.isFinite(timestamp)) return "—";
+    return dateFormatter.format(timestamp);
   }
 
   function formatDuration(seconds) {
@@ -436,7 +465,7 @@
     const stageCards = CATALOG.stages.map((stage) => {
       const words = stageWords(stage.id);
       const a = stageAccuracy(stage.id);
-      const mastered = words.filter((w) => progressOf(w.id).mastered).length;
+      const mastered = stageMasteredCount(stage.id);
       return `<article class="stage-card">
         <div class="stage-card-top"><span class="stage-number">${stage.number}</span><span class="stage-state">${a.attempted ? "قيد الدراسة" : "لم تبدأ بعد"}</span></div>
         <h3>${esc(stage.title)}</h3><p>${esc(stage.subtitle)}</p>
@@ -490,7 +519,7 @@
     const cards = CATALOG.stages.map((stage) => {
       const words = stageWords(stage.id);
       const a = stageAccuracy(stage.id);
-      const mastered = words.filter((w) => progressOf(w.id).mastered).length;
+      const mastered = stageMasteredCount(stage.id);
       return `<article class="stage-card">
         <div class="stage-card-top"><span class="stage-number">${stage.number}</span><span class="badge badge-gold">${words.length} مفردة</span></div>
         <h3>${esc(stage.title)}</h3><p>${esc(stage.description)}</p>
