@@ -322,7 +322,7 @@ test("AI client validates evidence quotes and four-paragraph essay plans", async
   assert.equal(validateAIResult("reading_comprehension", { items: [{ ...reading.items[0], evidenceHebrew: "دليل مخترع" }, reading.items[1]] }, { sourceText }), false);
   const roles = ["introduction", "support_one", "support_two", "conclusion"];
   const plan = { thesisIdeaArabic: "فكرة.", paragraphs: roles.map(role => ({
-    role, purposeArabic: "هدف", guidingQuestionArabic: "سؤال", phraseHebrew: "לדעתי,", phraseMeaningArabic: "برأيي"
+    role, purposeArabic: "هدف", guidingQuestionArabic: "سؤال", phraseHebrew: ({ introduction: "לדעתי,", support_one: "ראשית,", support_two: "בנוסף לכך,", conclusion: "לסיכום," })[role]
   })), nextStepArabic: "اكتب فقرتك." };
   assert.equal(validateAIResult("essay_plan", plan, {}), true);
   assert.equal(validateAIResult("essay_plan", { ...plan, paragraphs: plan.paragraphs.slice(1) }, {}), false);
