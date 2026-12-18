@@ -79,6 +79,20 @@ try {
   });
 
   const onlinePage = await context.newPage();
+  const optionalModuleRequests = [];
+  const optionalModulePaths = new Set([
+    "/static/reading-lab.mjs",
+    "/static/expression-storage.js",
+    "/static/expression-library.js",
+    "/static/expression-session.js",
+    "/static/expression-memory.mjs",
+    "/static/expression-ui.js"
+  ]);
+  onlinePage.on("request", request => {
+    if (optionalModulePaths.has(new URL(request.url()).pathname)) {
+      optionalModuleRequests.push(new URL(request.url()).pathname);
+    }
+  });
   onlinePage.on("pageerror", error => pageErrors.push("online: " + error.message));
   await onlinePage.goto(baseUrl + "/", { waitUntil: "domcontentloaded" });
   await onlinePage.waitForFunction(() =>
@@ -86,6 +100,30 @@ try {
     undefined,
     { timeout: 60000 }
   );
+
+  assert.deepEqual(optionalModuleRequests, [],
+    "the dashboard's first load must not download the reading lab or expression workspace");
+  await onlinePage.locator('#mainNav button[data-view="reading-lab"]').click();
+  await onlinePage.locator("#appView .reading-lab-source").waitFor();
+  assert.ok(optionalModuleRequests.includes("/static/reading-lab.mjs"),
+    "reading-lab code must load only when its workspace is opened");
+
+  await onlinePage.locator('#mainNav button[data-view="expressions"]').click();
+  await onlinePage.waitForFunction(() => Boolean(window.MilaExpressionUI?.createExpressionUI));
+  await onlinePage.locator("#appView .mila-expression-library").waitFor();
+  for (const modulePath of [
+    "/static/expression-storage.js",
+    "/static/expression-library.js",
+    "/static/expression-session.js",
+    "/static/expression-memory.mjs",
+    "/static/expression-ui.js"
+  ]) {
+    assert.ok(optionalModuleRequests.includes(modulePath), "expression module loaded on demand: " + modulePath);
+  }
+
+  // Return to the initial view before checking PWA shell and theme contracts.
+  await onlinePage.locator('#mainNav button[data-view="dashboard"]').click();
+  await onlinePage.locator("#appView .dashboard-hero").waitFor();
 
   // Verify the production visual layer in a real browser, not only by checking
   // that the stylesheet exists in the repository.
