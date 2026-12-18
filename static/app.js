@@ -324,10 +324,12 @@
       },
       onStartSession: (config) => startStudioSession({ ...ui.studioDraft, ...config }),
       onDispatch: (action, dataset) => handleAction(action, { dataset }),
-      onNavigate: (target) => {
+      onNavigate: async (target) => {
         navigate(target.view, target);
-        if (target.view === "expressions" && target.expressionId && expressionUI) {
-          return expressionUI.handleAction("expression-open", { dataset: { expressionId: target.expressionId } });
+        if (target.view === "expressions" && target.expressionId) {
+          const moduleUI = await ensureExpressionUI();
+          if (ui.view === "expressions") render();
+          return moduleUI.handleAction("expression-open", { dataset: { expressionId: target.expressionId } });
         }
         return true;
       },
