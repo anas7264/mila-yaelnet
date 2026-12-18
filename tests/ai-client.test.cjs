@@ -309,3 +309,21 @@ test("an in-flight Gemini response is discarded after logout even without anothe
   assert.equal(result.error, "session_changed");
   assert.equal(result.source, "local");
 });
+
+
+test("AI client validates evidence quotes and four-paragraph essay plans", async () => {
+  const { validateAIResult } = await import("../static/ai-client.mjs");
+  const sourceText = "המחקר מצא כי פעילות גופנית משפרת את איכות החיים.";
+  const reading = { items: [
+    { questionHebrew: "מה מצא המחקר?", answerHebrew: "פעילות גופנית", evidenceHebrew: "המחקר מצא", explanationArabic: "يوضح النص ذلك." },
+    { questionHebrew: "מה משתפר?", answerHebrew: "איכות החיים", evidenceHebrew: "משפרת את איכות החיים", explanationArabic: "هذا هو الأثر المذكور." }
+  ] };
+  assert.equal(validateAIResult("reading_comprehension", reading, { sourceText }), true);
+  assert.equal(validateAIResult("reading_comprehension", { items: [{ ...reading.items[0], evidenceHebrew: "دليل مخترع" }, reading.items[1]] }, { sourceText }), false);
+  const roles = ["introduction", "support_one", "support_two", "conclusion"];
+  const plan = { thesisIdeaArabic: "فكرة.", paragraphs: roles.map(role => ({
+    role, purposeArabic: "هدف", guidingQuestionArabic: "سؤال", phraseHebrew: "לדעתי,", phraseMeaningArabic: "برأيي"
+  })), nextStepArabic: "اكتب فقرتك." };
+  assert.equal(validateAIResult("essay_plan", plan, {}), true);
+  assert.equal(validateAIResult("essay_plan", { ...plan, paragraphs: plan.paragraphs.slice(1) }, {}), false);
+});
