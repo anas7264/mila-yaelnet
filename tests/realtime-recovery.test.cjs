@@ -50,7 +50,7 @@ test("the service worker and document use fresh, matching sync module versions",
   assert.match(sync, /\.\/sync-core\.mjs\?v=9/);
   assert.match(sync, /\.\/sync-merge-core\.mjs\?v=6/);
   assert.match(merge, /\.\/sync-core\.mjs\?v=9/);
-  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v72"/);
+  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v74"/);
   for (const asset of ["smart-learning-engine.mjs?v=2", "ai-client.mjs?v=2", "smart-learning-ui.mjs?v=2"]) {
     assert.ok(html.includes("/static/" + asset), "document must load the current " + asset);
     assert.ok(sw.includes('"/static/' + asset + '"'), "service worker must precache the current " + asset);
