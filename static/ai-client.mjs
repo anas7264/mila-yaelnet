@@ -43,6 +43,7 @@ function validateAIResult(task, data, input = {}) {
       isRecord(item) && text(item.questionHebrew, 400) && /[א-ת]/u.test(item.questionHebrew) &&
       text(item.answerHebrew, 240) && /[א-ת]/u.test(item.answerHebrew) &&
       text(item.evidenceHebrew, 500) && typeof input.sourceText === "string" && input.sourceText.includes(item.evidenceHebrew) &&
+      item.evidenceHebrew.includes(item.answerHebrew) && input.sourceText.includes(item.answerHebrew) &&
       text(item.explanationArabic, 600));
   }
   if (task === "essay_plan") {
