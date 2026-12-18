@@ -57,6 +57,13 @@
     return;
   }
 
+  // Browser-integration tests may seed the catalog synchronously to exercise
+  // legacy script consumers without introducing a fake blocking XHR.
+  if (root?.YaelCatalog) {
+    root.MilaCatalogReady = Promise.resolve(root.YaelCatalog);
+    return;
+  }
+
   root.MilaCatalogReady = fetch(DATA_URL, { credentials: "same-origin", cache: "force-cache" })
     .then(response => {
       if (!response.ok) throw new Error("Vocabulary data request failed: HTTP " + response.status);
