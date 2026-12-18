@@ -102,8 +102,8 @@ try {
   });
   assert.equal(desktopDesign.stylesheetLoaded, true, "premium stylesheet must load in Chromium");
   assert.equal(desktopDesign.backgroundToken, "#f4f5f7", "premium theme tokens must be active");
-  assert.equal(desktopDesign.heroOrbAnimation, "mila-orb-float", "dashboard 3D accent must animate");
-  assert.equal(desktopDesign.ambientAnimation, "mila-ambient-orbit", "ambient 3D accents must persist across views");
+  assert.equal(desktopDesign.heroOrbAnimation, "none", "dashboard pseudo-3D accents must not animate continuously");
+  assert.equal(desktopDesign.ambientAnimation, "none", "ambient fixed objects must not consume compositor time");
 
   await onlinePage.setViewportSize({ width: 390, height: 844 });
   const mobileDesign = await onlinePage.evaluate(() => ({
