@@ -66,7 +66,7 @@ test("due cache uses a bounded freshness window and statistics share one pass", 
   assert.match(app, /cached\.set\(direction, \{ computedAt: now, words: result \}\)/);
   assert.match(app, /function stats\(\)[\s\S]*?for \(const word of words\)[\s\S]*?statsCacheUntil = now \+ 5000/);
   assert.match(app, /dateFormatter\.format\(timestamp\)/);
-  assert.doesNotMatch(app, /new Intl\.DateTimeFormat\("ar"/);
+  assert.equal((app.match(/new Intl\.DateTimeFormat\("ar"/g) || []).length, 1);
 });
 
 test("library and stage searches coalesce renders and cancel stale work on navigation", () => {
