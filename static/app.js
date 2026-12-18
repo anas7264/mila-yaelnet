@@ -596,7 +596,7 @@
     if (!stage) { ui.view = "stages"; render(); return; }
     const words = stageWords(stage.id);
     const a = stageAccuracy(stage.id);
-    const mastered = words.filter((w) => progressOf(w.id).mastered).length;
+    const mastered = stageMasteredCount(stage.id);
     let body = "";
     if (ui.stageTab === "words") {
       const search = ui.stageSearch || "";
@@ -613,7 +613,7 @@
     } else if (ui.stageTab === "review") {
       const mistakes = stageMistakes(stage.id);
       const ids = new Set(mistakes.map((m) => m.wordId));
-      const review = words.filter((w) => ids.has(w.id) || (Number(progressOf(w.id).mistakes) || 0) > 0);
+      const review = mistakeWords(words);
       body = `${review.length ? '<div class="toolbar"><span class="badge badge-red">' + review.length + ' كلمة تحتاج إعادة مراجعة</span><button class="button button-primary button-small" data-action="practice-stage-source" data-stage-id="' + esc(stage.id) + '" data-source="mistakes">اختبر الأخطاء فقط</button></div>' : ""}${wordListMarkup(review,{emptyTitle:"هذه المرحلة بلا أخطاء مسجلة",emptyCopy:"الإجابات الخاطئة ستظهر هنا تلقائيًا بعد الاختبارات."})}`;
     } else if (ui.stageTab === "favorites") {
       body = wordListMarkup(favoriteWords(words), { emptyTitle: "لم تضف مفضلات بعد", emptyCopy: "اضغط على النجمة بجوار الكلمة لحفظها هنا." });
@@ -746,8 +746,8 @@
     ];
     let words = allWords();
     const q = ui.librarySearch || "";
-    if (ui.libraryFilter === "stage") words = words.filter((w) => w.source === "stage");
-    else if (ui.libraryFilter === "expanded") words = words.filter((w) => w.source === "expanded" || (Array.isArray(w.expandedTopics) && w.expandedTopics.length > 0));
+    if (ui.libraryFilter === "stage") words = selectWordsCached("stage", words, w => w.source === "stage");
+    else if (ui.libraryFilter === "expanded") words = expandedWords(words);
     else if (ui.libraryFilter === "extra") words = words.filter((w) => w.source === "extra");
     else if (ui.libraryFilter === "weak") words = weakWords(words);
     else if (ui.libraryFilter === "due") words = dueWords(words);
@@ -764,7 +764,7 @@
       </form>`;
     $("appView").innerHTML = `
       ${pageHead("WORD LIBRARY", "مكتبة الكلمات", `تضم المكتبة ${OFFICIAL.length.toLocaleString("ar")} مفردة أكاديمية مع المعاني والأمثلة والجذور المتاحة. يمكنك إضافة مفرداتك الشخصية دون تغيير القاموس الرسمي.`, '<button class="button button-secondary" data-action="export-csv">تصدير CSV ↓</button>')}
-      <section class="stats-grid">${statCard("كل الكلمات",allWords().length,"◇","المراحل والإضافات")}${statCard("موسّعة",allWords().filter((w)=>Array.isArray(w.expandedTopics)&&w.expandedTopics.length).length,"✧","التوسعات المستقبلية")}${statCard("مفضلة",favoriteWords().length,"★","محفوظة للمراجعة")}${statCard("متقنة",masteredWords().length,"✓","حسب بيانات التقدم")}</section>
+      <section class="stats-grid">${statCard("كل الكلمات",allWords().length,"◇","المراحل والإضافات")}${statCard("موسّعة",expandedWords().length,"✧","التوسعات المستقبلية")}${statCard("مفضلة",favoriteWords().length,"★","محفوظة للمراجعة")}${statCard("متقنة",masteredWords().length,"✓","حسب بيانات التقدم")}</section>
       ${addForm}
       <section class="panel-card" style="margin-top:16px"><div class="toolbar"><div class="search-control"><input class="control" data-input="library-search" value="${esc(q)}" placeholder="ابحث بالعبرية أو العربية"></div><div class="toolbar-group">${filters.map(([id,label]) => `<button class="stage-tab ${ui.libraryFilter===id?"active":""}" data-action="library-filter" data-filter="${id}">${label}</button>`).join("")}</div></div>
         <div class="panel-heading"><div><h2>نتائج المكتبة</h2><p>${words.length} كلمة مطابقة</p></div><span class="badge badge-neutral">${ui.libraryFilter === "all" ? "كل الكلمات" : esc(filters.find(f=>f[0]===ui.libraryFilter)?.[1] || "")}</span></div>
@@ -1017,6 +1017,10 @@
   }
 
   function navigate(view, params = {}) {
+    if (ui.searchRenderTimer) {
+      window.clearTimeout(ui.searchRenderTimer);
+      ui.searchRenderTimer = 0;
+    }
     if (ui.session && view !== "session") {
       if (!confirm("الجلسة الحالية لم تكتمل. هل تريد الخروج منها؟")) return;
       stopTimer();
@@ -2357,21 +2361,30 @@
         catch(error){ console.error("Mila expression input failed:",error); }
         return;
       }
-      if(event.target.dataset.input==="library-search"){
-        ui.librarySearch=event.target.value;
-        ui.wordListPage=1;
-        const scroll=window.scrollY;
-        renderLibrary();window.scrollTo(0,scroll);
-        const field=document.querySelector('[data-input="library-search"]');
-        field?.focus();field?.setSelectionRange(field.value.length,field.value.length);
-      }
-      if(event.target.dataset.input==="stage-search"){
-        ui.stageSearch=event.target.value;
-        ui.wordListPage=1;
-        const scroll=window.scrollY;
-        renderStage();window.scrollTo(0,scroll);
-        const field=document.querySelector('[data-input="stage-search"]');
-        field?.focus();field?.setSelectionRange(field.value.length,field.value.length);
+      if(event.target.dataset.input==="library-search" || event.target.dataset.input==="stage-search"){
+        // Search text stays responsive while expensive list rendering is coalesced
+        // into one paint after the user pauses typing.
+        const kind = event.target.dataset.input;
+        if (kind === "library-search") ui.librarySearch = event.target.value;
+        else ui.stageSearch = event.target.value;
+        ui.wordListPage = 1;
+        if (ui.searchRenderTimer) window.clearTimeout(ui.searchRenderTimer);
+        const expectedView = ui.view;
+        const scrollTop = window.scrollY;
+        ui.searchRenderTimer = window.setTimeout(() => {
+          ui.searchRenderTimer = 0;
+          if (ui.view !== expectedView) return;
+          if (kind === "library-search" && ui.view === "library") renderLibrary();
+          else if (kind === "stage-search" && ui.view === "stage") renderStage();
+          else return;
+          if (window.scrollY !== scrollTop) window.scrollTo(0, scrollTop);
+          const field = document.querySelector('[data-input="' + kind + '"]');
+          if (field) {
+            field.focus({ preventScroll: true });
+            const end = field.value.length;
+            try { field.setSelectionRange(end, end); } catch (_) {}
+          }
+        }, 110);
       }
     });
 
