@@ -481,3 +481,56 @@ textarea.control { line-height: 1.9; }
   .stat-card:hover, .word-row:hover, .word-card:hover, .reading-lab-word:hover,
   .mila-expression-card:hover, .mila-expression-mode-card:hover { transform: none; }
 }
+
+
+/* Runtime performance profile: keep the visual language, drop perpetual GPU work. */
+html { scroll-behavior: auto; }
+.main-area::before, .main-area::after {
+  display: none;
+  animation: none;
+  will-change: auto;
+}
+.dashboard-hero::before, .dashboard-hero::after { animation: none; }
+.topbar {
+  background: var(--surface);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.toast, .smart-command-backdrop { backdrop-filter: none; -webkit-backdrop-filter: none; }
+
+/* Cards below the fold render when they approach the viewport, not all at once. */
+.stage-card, .reading-lab-word, .mila-expression-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 245px;
+}
+.panel-card { content-visibility: auto; contain-intrinsic-size: auto 220px; }
+.analytics-card { content-visibility: auto; contain-intrinsic-size: auto 260px; }
+
+/* Touch devices get static surfaces and short feedback transitions. */
+@media (max-width:920px), (pointer:coarse) {
+  .main-area::before, .main-area::after { display: none !important; }
+  .dashboard-hero::before, .dashboard-hero::after { animation: none !important; }
+  #appView > :first-child, #appView > :first-child > * { animation: none !important; }
+  .topbar { backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .stat-card, .word-row, .word-card, .choice-button, .reading-lab-word,
+  .mila-expression-card, .mila-expression-mode-card, .button, .icon-button {
+    transition-property: color, background-color, border-color, opacity;
+    transition-duration: .12s;
+  }
+  .stat-card:hover, .word-row:hover, .word-card:hover, .choice-button:hover,
+  .reading-lab-word:hover, .mila-expression-card:hover, .mila-expression-mode-card:hover,
+  .button:hover, .icon-button:hover {
+    transform: none;
+    box-shadow: var(--shadow);
+  }
+}
+@media (max-width:680px) {
+  .dashboard-hero::before { opacity: .22; box-shadow: none; }
+  .dashboard-hero::after { width: 44px; height: 44px; opacity: .32; box-shadow: none; }
+  .stat-card { box-shadow: 0 5px 15px rgba(20,34,52,.04); }
+  .panel-card, .form-card, .analytics-card { box-shadow: 0 6px 18px rgba(20,34,52,.04); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .dashboard-hero::before, .dashboard-hero::after,
+  .main-area::before, .main-area::after { animation: none !important; }
+}
