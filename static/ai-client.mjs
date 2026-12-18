@@ -36,8 +36,7 @@ function validateAIResult(task, data, input = {}) {
       data.corrections.every(item => isRecord(item) && text(item.original, 300) &&
         learnerText.includes(item.original) && text(item.suggestion, 300) && text(item.reasonArabic, 500));
   }
-  if (task === "contrast_words") return
-    ["differenceArabic", "wordAUsageArabic", "wordBUsageArabic", "memoryTipArabic"].every(key => text(data[key], 700));
+  if (task === "contrast_words") return ["differenceArabic", "wordAUsageArabic", "wordBUsageArabic", "memoryTipArabic"].every(key => text(data[key], 700));
   if (task === "reading_comprehension") {
     const items = Array.isArray(data.items) ? data.items : [];
     return items.length >= 1 && items.length <= 4 && items.every(item =>
