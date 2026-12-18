@@ -172,18 +172,23 @@
       return null;
     });
 
+    // Start the scheduling engine and its pinned dependency immediately.
+    // The old bootstrap waited for optional learning modules before even
+    // requesting FSRS, creating a serial network waterfall at first launch.
+    const fsrsRuntimeReady = Promise.all([
+      import("/static/fsrs-engine.mjs?v=4"),
+      import("https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm")
+    ]);
+
     window.MilaFSRSReady = (async () => {
-      // The catalogue is fetched as JSON while optional modules load. Its native
-      // JSON parser avoids compiling the entire 1,400-word list as JavaScript.
+      // Catalogue JSON, optional modules, and FSRS are fetched concurrently.
+      // The catalogue remains a validated data asset, not executable source.
+      const [engineModule, fsrsLibrary] = await fsrsRuntimeReady;
       await Promise.all([
         window.MilaCatalogReady,
         readingLabReady,
         expressionModulesReady,
         smartLearningModulesReady
-      ]);
-      const [engineModule, fsrsLibrary] = await Promise.all([
-        import("/static/fsrs-engine.mjs?v=4"),
-        import("https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm")
       ]);
       window.MilaFSRS = await engineModule.createFSRSEngine(fsrsLibrary);
       await import("/static/app.js");
