@@ -40,7 +40,7 @@ function validateAIResult(task, data, input = {}) {
     ["differenceArabic", "wordAUsageArabic", "wordBUsageArabic", "memoryTipArabic"].every(key => text(data[key], 700));
   if (task === "reading_comprehension") {
     const items = Array.isArray(data.items) ? data.items : [];
-    return items.length >= 2 && items.length <= 4 && items.every(item =>
+    return items.length >= 1 && items.length <= 4 && items.every(item =>
       isRecord(item) && text(item.questionHebrew, 400) && /[א-ת]/u.test(item.questionHebrew) &&
       text(item.answerHebrew, 240) && /[א-ת]/u.test(item.answerHebrew) &&
       text(item.evidenceHebrew, 500) && typeof input.sourceText === "string" && input.sourceText.includes(item.evidenceHebrew) &&
@@ -52,8 +52,9 @@ function validateAIResult(task, data, input = {}) {
     return text(data.thesisIdeaArabic, 800) && paragraphs.length === 4 &&
       new Set(paragraphs.map(item => item?.role)).size === 4 && roles.every(role => paragraphs.some(item => item?.role === role)) &&
       paragraphs.every(item => isRecord(item) && text(item.purposeArabic, 400) &&
-        text(item.guidingQuestionArabic, 300) && text(item.phraseHebrew, 180) && /[א-ת]/u.test(item.phraseHebrew) &&
-        text(item.phraseMeaningArabic, 240)) && text(data.nextStepArabic, 300);
+        text(item.guidingQuestionArabic, 300) &&
+        item.phraseHebrew === ({ introduction: "לדעתי,", support_one: "ראשית,", support_two: "בנוסף לכך,", conclusion: "לסיכום," })[item.role]) &&
+      text(data.nextStepArabic, 300);
   }
   if (task === "study_coach") {
     const allowedActions = ["practice_due", "practice_weak", "open_reading_lab", "open_library", "write_essay", "none"];
