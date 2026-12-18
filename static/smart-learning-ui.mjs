@@ -42,7 +42,8 @@ function createSmartLearningUI(options = {}) {
     coachTopic: "",
     coachEssay: "",
     coachReturnFocus: null,
-    aiTask: ""
+    aiTask: "",
+    aiToolsOpen: false
   };
 
   function context() {
@@ -250,12 +251,12 @@ function createSmartLearningUI(options = {}) {
       '<section class="smart-subpanel"><div class="smart-subpanel-heading"><h3>تقرير الأسبوع · آخر 7 أيام</h3><span>' + report.attempts + ' محاولة</span></div>' + renderReport(report) + '</section>' +
       '<section class="smart-subpanel"><h3>ابحث في مفرداتك</h3><label class="smart-search-field"><span class="sr-only">ابحث عن كلمة عبرية أو معناها العربي</span><input class="control" type="search" autocomplete="off" placeholder="اكتب كلمة عبرية أو معنى عربيًا…" value="' +
       escapeHTML(state.searchQuery) + '" data-smart-input="search"></label><div id="smart-search-results" class="smart-search-results">' + renderSearchResults() + '</div></section>' +
-      '<section class="smart-subpanel"><h3>مساعد اللغة</h3><p>اختر كلمة من نتائج البحث لشرحها أو إنشاء أمثلة. ويمكنك أيضًا فحص إجابة أو فقرة.</p>' +
+      '<section class="smart-subpanel"><h3>أدوات لغوية إضافية</h3><p>اشرح الكلمات مباشرة من نتائج البحث. افتح الأدوات الإضافية فقط عندما تريد تشخيص إجابة أو مراجعة فقرة أو إنشاء تدريب موجّه.</p>' +
+      '<details class="smart-help smart-ai-tools"' + (state.aiToolsOpen ? " open" : "") + '><summary>فتح أدوات التصحيح والتدريب</summary>' +
       '<p class="smart-privacy-note">تنبيه خصوصية: عند اختيار مساعدة Gemini، يُرسل النص الذي أدخلته إلى Google Gemini API لمعالجته. لا ترسل معلومات شخصية أو حساسة. المحرك المحلي لا يرسل هذه النصوص إلى Google.</p>' +
-      '<div class="smart-ai-forms"><label>الكلمة العبرية<input class="control" data-smart-input="ai-word" placeholder="مثال: השפעה"></label><button type="button" class="button button-secondary button-small" data-action="smart-ai-explain-current">اشرح الكلمة</button><button type="button" class="button button-secondary button-small" data-action="smart-ai-examples-current">أنشئ أمثلة</button>' +
-      '<label>النص المستهدف<textarea class="control" rows="2" data-smart-input="target-text" placeholder="اكتب النص العبري المطلوب"></textarea></label><label>إجابتك<textarea class="control" rows="2" data-smart-input="learner-text" placeholder="اكتب إجابتك هنا"></textarea></label><button type="button" class="button button-secondary button-small" data-action="smart-ai-diagnose">حلّل إجابتي</button><button type="button" class="button button-secondary button-small" data-action="smart-ai-review">راجع الفقرة</button>' +
+      '<div class="smart-ai-forms"><label>النص المستهدف<textarea class="control" rows="2" data-smart-input="target-text" placeholder="اكتب النص العبري المطلوب"></textarea></label><label>إجابتك<textarea class="control" rows="2" data-smart-input="learner-text" placeholder="اكتب إجابتك هنا"></textarea></label><button type="button" class="button button-secondary button-small" data-action="smart-ai-diagnose">حلّل إجابتي</button><button type="button" class="button button-secondary button-small" data-action="smart-ai-review">راجع الفقرة</button>' +
       '<label>موضوع تدريب إضافي<input class="control" data-smart-input="drill-focus" placeholder="مثال: كلمات عن التعليم والمجتمع"></label><button type="button" class="button button-secondary button-small" data-action="smart-ai-drill">أنشئ تدريبًا موجّهًا</button></div>' +
-      '<div id="smart-ai-output" class="smart-ai-output" aria-live="polite">' + renderAIResult() + '</div></section>' +
+      '<div id="smart-ai-output" class="smart-ai-output" aria-live="polite">' + renderAIResult() + '</div></details></section>' +
       '<div class="smart-footer-actions"><button type="button" class="button button-quiet button-small" data-action="smart-goal-suggestion">اقترح هدفًا يوميًا</button>' +
       (reminder.visible && !state.reminderDismissed
         ? '<div class="smart-reminder-banner" role="status"><span>' + escapeHTML(reminder.message) + (reminder.dueCount ? ' · ' + reminder.dueCount + ' مراجعة' : '') + '</span><button type="button" class="button button-quiet button-small" data-action="smart-dismiss-reminder">إخفاء</button></div>'
@@ -571,16 +572,6 @@ function createSmartLearningUI(options = {}) {
       return runAI(action === "smart-ai-explain" ? "explain_word" : "context_examples",
         { wordHebrew: word.he, meaningArabic: word.ar, arabicHint: word.ar, count: 3 });
     }
-    if (action === "smart-ai-explain-current" || action === "smart-ai-examples-current") {
-      const wordHebrew = readValue(root, "ai-word").trim();
-      const word = (context().words || []).find(item => String(item.he).trim() === wordHebrew);
-      if (!word) {
-        options.onToast?.("اختر كلمة موجودة في قاموس الموقع أو ابحث عنها أولًا.");
-        return { ok: false, error: "word_not_found" };
-      }
-      return runAI(action === "smart-ai-explain-current" ? "explain_word" : "context_examples",
-        { wordHebrew: word.he, meaningArabic: word.ar, arabicHint: word.ar, count: 3 });
-    }
     if (action === "smart-ai-diagnose" || action === "smart-ai-review") {
       const targetText = readValue(root, "target-text").trim();
       const learnerText = readValue(root, "learner-text").trim();
@@ -735,6 +726,9 @@ function createSmartLearningUI(options = {}) {
     if (state.initialized || !root?.addEventListener) return false;
     state.initialized = true;
     root.addEventListener("input", event => handleInput(event.target));
+    root.addEventListener("toggle", event => {
+      if (event.target?.classList?.contains("smart-ai-tools")) state.aiToolsOpen = Boolean(event.target.open);
+    }, true);
     root.addEventListener("click", event => {
       if (event.target?.classList?.contains("smart-coach-backdrop")) closeCoachDialog();
     });
