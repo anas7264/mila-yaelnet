@@ -29,14 +29,19 @@ test("premium design is self-contained, responsive, and accessible", () => {
   assert.match(css, /@keyframes\s+mila-orb-float/);
   assert.match(css, /transform-style|perspective/);
   assert.match(css, /\.main-area::before, \.main-area::after/);
-  assert.match(css, /@keyframes\s+mila-ambient-orbit/);
+  assert.match(css, /content-visibility:\s*auto/);
+  assert.match(css, /contain-intrinsic-size/);
+  assert.match(css, /backdrop-filter:\s*none/);
+  assert.match(css, /will-change:\s*auto/);
+  assert.doesNotMatch(css, /@keyframes mila-ambient-orbit/);
+  assert.doesNotMatch(css, /will-change:\s*transform/);
   assert.doesNotMatch(css, /@import\s+url/i, "the visual layer must not introduce another network dependency");
 });
 
 test("service worker precaches the versioned premium stylesheet in a fresh shell cache", () => {
   const sw = read("static/sw.js");
   assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v80"/);
-  assert.match(sw, /"\/static\/premium-design\.css\?v=1"/);
+  assert.match(sw, /"\/static\/premium-design\.css\?v=2"/);
 });
 
 test("premium stylesheet has balanced CSS blocks", () => {
