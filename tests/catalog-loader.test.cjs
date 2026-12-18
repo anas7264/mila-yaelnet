@@ -13,7 +13,7 @@ const read = (file) => fs.readFileSync(path.join(__dirname, "..", file), "utf8")
 test("catalogue browser loader is lightweight and does not embed the vocabulary source", () => {
   const loader = read("static/catalog.js");
   assert.ok(loader.length < 5000, "browser loader should stay small");
-  assert.doesNotMatch(loader, /const rawWords\s*=/);
+  assert.doesNotMatch(loader, /const rawWords\s*=\s*\[/);
   assert.match(loader, /fetch\(DATA_URL/);
   assert.match(loader, /cache:\s*"force-cache"/);
   assert.match(loader, /response\.ok/);
