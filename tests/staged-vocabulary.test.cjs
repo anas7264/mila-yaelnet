@@ -64,8 +64,14 @@ test("production page and service worker load the versioned catalogue without ch
   const root = path.join(__dirname, "..");
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const sw = fs.readFileSync(path.join(root, "static/sw.js"), "utf8");
-  assert.ok(html.includes('/static/catalog.js?v=2'));
-  assert.ok(sw.includes('const CACHE_NAME = "mila-yaelnet-v77"'));
-  assert.ok(sw.includes('"/static/catalog.js?v=2"'));
+  assert.ok(html.includes('/static/catalog.js?v=3'));
+  assert.ok(sw.includes('const CACHE_NAME = "mila-yaelnet-v80"'));
+  assert.ok(sw.includes('"/static/catalog.js?v=3"'));
+  assert.ok(sw.includes('"/static/catalog-data.json?v=1"'));
+  assert.ok(sw.includes('if (!(await cache.match("/static/catalog-data.json?v=1")))'));
+  assert.ok(sw.includes('if (!(await cache.match("/static/catalog.js?v=3")))'));
+  const data = JSON.parse(fs.readFileSync(path.join(root, "static/catalog-data.json"), "utf8"));
+  assert.equal(data.words.length, 1400);
+  assert.equal(data.stages.length, 18);
   assert.ok(html.includes("__mila_learning_reset_v4"));
 });

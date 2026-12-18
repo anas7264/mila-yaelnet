@@ -59,9 +59,84 @@
     }
   };
   let expressionScope = null;
-  const expressionUI = typeof window.MilaExpressionUI?.createExpressionUI === "function"
-    ? window.MilaExpressionUI.createExpressionUI({ confirm: (message) => window.confirm(message), isActive: () => ui.view === "expressions" })
-    : null;
+  let expressionIdentityDetail = null;
+  let expressionUI = null;
+  let expressionModulesPromise = null;
+  let readingLabUI = null;
+  let readingLabModulesPromise = null;
+
+  async function ensureExpressionUI() {
+    if (expressionUI) return expressionUI;
+    if (!expressionModulesPromise) {
+      expressionModulesPromise = Promise.all([
+        import("/static/expression-storage.js?v=1"),
+        import("/static/expression-library.js?v=1"),
+        import("/static/expression-session.js?v=1"),
+        import("/static/expression-memory.mjs?v=1"),
+        import("/static/expression-ui.js?v=3")
+      ]).then(() => {
+        // These legacy browser modules expose their APIs on window as a
+        // deliberate side effect; they do not provide named ESM exports.
+        const uiModule = window.MilaExpressionUI;
+        if (typeof uiModule?.createExpressionUI !== "function" ||
+            typeof window.MilaExpressionStorage?.createExpressionStorage !== "function" ||
+            typeof window.MilaExpressionLibrary?.createExpressionLibrary !== "function" ||
+            typeof window.MilaExpressionSession?.createExpressionSession !== "function") {
+          throw new Error("Expression workspace modules loaded without their public APIs.");
+        }
+        expressionUI = uiModule.createExpressionUI({
+          confirm: message => window.confirm(message),
+          isActive: () => ui.view === "expressions"
+        });
+        if (expressionIdentityDetail) applyExpressionIdentity(expressionIdentityDetail);
+        else expressionUI.setIdentityPending();
+        return expressionUI;
+      }).catch(error => {
+        expressionModulesPromise = null;
+        throw error;
+      });
+    }
+    return expressionModulesPromise;
+  }
+
+  async function ensureReadingLabUI() {
+    if (readingLabUI) return readingLabUI;
+    if (!readingLabModulesPromise) {
+      readingLabModulesPromise = import("/static/reading-lab.mjs?v=3").then(module => {
+        window.MilaReadingLab = module;
+        readingLabUI = module.createReadingLabUI({
+          root: $("appView"),
+          getWords: allWords,
+          onImport: addReadingLabWords,
+          onPractice: ids => {
+            startStudioSession({
+              ...ui.studioDraft, source: "all", targetWordIds: ids,
+              count: "all", mode: "he-ar", noRepeat: true
+            });
+            return ui.view === "session";
+          },
+          onAI: sourceText => smartLearningUI?.handleAction(
+            "smart-ai-reading-quiz", { dataset: { sourceText } }
+          ) || false,
+          onToast: (message, kind) => toast(message, kind)
+        });
+        return readingLabUI;
+      }).catch(error => {
+        readingLabModulesPromise = null;
+        throw error;
+      });
+    }
+    return readingLabModulesPromise;
+  }
+
+  function showLazyModuleError(message) {
+    const view = $("appView");
+    if (view) {
+      view.innerHTML = '<section class="panel-card" role="alert"><h2>' +
+        esc(message) + '</h2><p>لم تتأثر بيانات التعلم المحفوظة. تحقق من الاتصال ثم أعد المحاولة.</p>' +
+        '<button class="button button-secondary" data-action="retry-view-module">إعادة المحاولة</button></section>';
+    }
+  }
 
   const wordIndex = window.YaelWordIndex.create({
     officialWords: OFFICIAL,
@@ -72,17 +147,40 @@
   });
   const allWords = () => wordIndex.getWords();
   const wordMap = () => wordIndex.getMap();
-  const readingLabUI = window.MilaReadingLab?.createReadingLabUI?.({
-    root: $("appView"),
-    getWords: allWords,
-    onImport: addReadingLabWords,
-    onPractice: (ids) => {
-      startStudioSession({ ...ui.studioDraft, source: "all", targetWordIds: ids, count: "all", mode: "he-ar", noRepeat: true });
-      return ui.view === "session";
-    },
-    onAI: (sourceText) => smartLearningUI?.handleAction("smart-ai-reading-quiz", { dataset: { sourceText } }) || false,
-    onToast: (message, kind) => toast(message, kind)
-  }) || null;
+
+  // Stable catalogue indexes avoid rescanning all 1,400 words every time a
+  // sidebar item or stage card is rendered.
+  const EMPTY_WORDS = Object.freeze([]);
+  const stageByIdIndex = new Map(CATALOG.stages.map(stage => [stage.id, stage]));
+  const wordsByStage = new Map(CATALOG.stages.map(stage => [stage.id, []]));
+  for (const word of OFFICIAL) {
+    const bucket = wordsByStage.get(word.stageId);
+    if (bucket) bucket.push(word);
+  }
+  for (const [stageId, words] of wordsByStage) wordsByStage.set(stageId, Object.freeze(words));
+
+  let derivedVersion = 0;
+  let stageAccuracyCache = new Map();
+  let stageSummaryCache = null;
+  let stageMistakesCache = null;
+  const dateFormatter = new Intl.DateTimeFormat("ar", { day: "numeric", month: "short", year: "numeric" });
+  let wordSelectorCache = new WeakMap();
+  let dueWordsCache = new WeakMap();
+  let statsCache = null;
+  let statsCacheUntil = 0;
+  let stageNavRevision = -1;
+  const viewNavButtons = Array.from(document.querySelectorAll("[data-view]"));
+
+  function invalidateDerivedCaches() {
+    derivedVersion += 1;
+    stageAccuracyCache = new Map();
+    stageSummaryCache = null;
+    stageMistakesCache = null;
+    wordSelectorCache = new WeakMap();
+    dueWordsCache = new WeakMap();
+    statsCache = null;
+    statsCacheUntil = 0;
+  }
 
   function invalidateWordIndex() {
     wordIndex.invalidate();
@@ -91,41 +189,112 @@
     window.MilaAdaptiveBridge?.refreshVocabulary?.();
   }
   const progressOf = (id) => state.progress[id] || {};
-  const stageById = (id) => CATALOG.stages.find((s) => s.id === id) || CATALOG.stages[0];
-  const stageWords = (id) => OFFICIAL.filter((w) => w.stageId === id);
-  const stageMistakes = (id) => {
+  const stageById = (id) => stageByIdIndex.get(id) || CATALOG.stages[0];
+  const stageWords = (id) => wordsByStage.get(id) || EMPTY_WORDS;
+
+  function getStageMistakesIndex() {
+    if (stageMistakesCache) return stageMistakesCache;
     const index = wordMap();
-    return state.mistakes.filter((m) => index.get(m.wordId)?.stageId === id);
-  };
+    stageMistakesCache = new Map(CATALOG.stages.map(stage => [stage.id, []]));
+    for (const mistake of state.mistakes) {
+      const stageId = index.get(mistake.wordId)?.stageId;
+      const bucket = stageMistakesCache.get(stageId);
+      if (bucket) bucket.push(mistake);
+    }
+    return stageMistakesCache;
+  }
+  const stageMistakes = (id) => getStageMistakesIndex().get(id) || EMPTY_WORDS;
+
+  function getStageSummaries() {
+    if (stageSummaryCache) return stageSummaryCache;
+    const summaries = new Map(CATALOG.stages.map(stage => [stage.id, {
+      attempted: 0, correct: 0, mastered: 0, words: 0
+    }]));
+    // One pass over the official catalogue replaces 18 separate scans and the
+    // additional mastered-word scans previously repeated by both stage pages.
+    for (const word of OFFICIAL) {
+      const summary = summaries.get(word.stageId);
+      if (!summary) continue;
+      const progress = progressOf(word.id);
+      summary.words += 1;
+      summary.attempted += Number(progress.attempts) || 0;
+      summary.correct += Number(progress.correct) || 0;
+      if (progress.mastered) summary.mastered += 1;
+    }
+    for (const summary of summaries.values()) {
+      summary.accuracy = summary.attempted
+        ? Math.round(summary.correct / summary.attempted * 100)
+        : 0;
+      Object.freeze(summary);
+    }
+    stageSummaryCache = summaries;
+    return summaries;
+  }
+  const stageSummary = (id) => getStageSummaries().get(id) || EMPTY_WORDS;
   const stageAccuracy = (id) => {
-    const words = stageWords(id);
-    const records = words.map((w) => progressOf(w.id));
-    const attempted = records.reduce((n, p) => n + (Number(p.attempts) || 0), 0);
-    const correct = records.reduce((n, p) => n + (Number(p.correct) || 0), 0);
-    return { attempted, correct, accuracy: attempted ? Math.round(correct / attempted * 100) : 0 };
+    if (stageAccuracyCache.has(id)) return stageAccuracyCache.get(id);
+    const summary = stageSummary(id);
+    const result = {
+      attempted: summary.attempted || 0,
+      correct: summary.correct || 0,
+      accuracy: summary.accuracy || 0
+    };
+    stageAccuracyCache.set(id, result);
+    return result;
   };
+  const stageMasteredCount = (id) => stageSummary(id).mastered || 0;
+
+  function selectWordsCached(name, source, predicate) {
+    let selectors = wordSelectorCache.get(source);
+    if (!selectors) {
+      selectors = new Map();
+      wordSelectorCache.set(source, selectors);
+    }
+    if (!selectors.has(name)) selectors.set(name, source.filter(predicate));
+    return selectors.get(name);
+  }
+
   const dueWords = (source = allWords(), direction = window.MilaFSRS.directionForMode(
     ui.studioDraft?.mode,
     state.settings?.defaultMode === "ar-he" ? "ar-he" : "he-ar"
   )) => {
     const now = Date.now();
-    return source.filter((word) => {
+    let cached = dueWordsCache.get(source);
+    if (!cached) {
+      cached = new Map();
+      dueWordsCache.set(source, cached);
+    }
+    const previous = cached.get(direction);
+    // A short TTL keeps repeated dashboard calculations cheap without hiding
+    // a card that becomes due while the learner is on the page.
+    if (previous && now - previous.computedAt < 750) return previous.words;
+    const result = source.filter(word => {
       const dueAt = window.MilaFSRS.getDueAt(progressOf(word.id), direction);
       return dueAt > 0 && dueAt <= now;
     });
+    cached.set(direction, { computedAt: now, words: result });
+    return result;
   };
-  const weakWords = (source = allWords()) => source.filter((w) => {
-    const p = progressOf(w.id);
-    const a = Number(p.attempts) || 0;
-    return a > 0 && (Number(p.correct) || 0) / a < 0.7;
+
+  const weakWords = (source = allWords()) => selectWordsCached("weak", source, word => {
+    const progress = progressOf(word.id);
+    const attempts = Number(progress.attempts) || 0;
+    return attempts > 0 && (Number(progress.correct) || 0) / attempts < 0.7;
   });
   const mistakeWords = (source = allWords()) => {
-    const ids = new Set(state.mistakes.map((m) => m.wordId));
-    return source.filter((w) => ids.has(w.id) || (Number(progressOf(w.id).mistakes) || 0) > 0);
+    const ids = new Set(state.mistakes.map(mistake => mistake.wordId));
+    return selectWordsCached("mistakes", source, word =>
+      ids.has(word.id) || (Number(progressOf(word.id).mistakes) || 0) > 0
+    );
   };
-  const favoriteWords = (source = allWords()) => source.filter((w) => progressOf(w.id).favorite);
-  const masteredWords = (source = allWords()) => source.filter((w) => progressOf(w.id).mastered);
-  const newWords = (source = allWords()) => source.filter((w) => !(Number(progressOf(w.id).attempts) || 0));
+  const favoriteWords = (source = allWords()) =>
+    selectWordsCached("favorites", source, word => Boolean(progressOf(word.id).favorite));
+  const masteredWords = (source = allWords()) =>
+    selectWordsCached("mastered", source, word => Boolean(progressOf(word.id).mastered));
+  const newWords = (source = allWords()) =>
+    selectWordsCached("new", source, word => !(Number(progressOf(word.id).attempts) || 0));
+  const expandedWords = (source = allWords()) =>
+    selectWordsCached("expanded", source, word => word.source === "expanded" || (Array.isArray(word.expandedTopics) && word.expandedTopics.length > 0));
 
   /**
    * Build a read-only snapshot for smart recommendations. Existing modules remain
@@ -165,10 +334,12 @@
       },
       onStartSession: (config) => startStudioSession({ ...ui.studioDraft, ...config }),
       onDispatch: (action, dataset) => handleAction(action, { dataset }),
-      onNavigate: (target) => {
+      onNavigate: async (target) => {
         navigate(target.view, target);
-        if (target.view === "expressions" && target.expressionId && expressionUI) {
-          return expressionUI.handleAction("expression-open", { dataset: { expressionId: target.expressionId } });
+        if (target.view === "expressions" && target.expressionId) {
+          const moduleUI = await ensureExpressionUI();
+          if (ui.view === "expressions") render();
+          return moduleUI.handleAction("expression-open", { dataset: { expressionId: target.expressionId } });
         }
         return true;
       },
@@ -178,6 +349,9 @@
     : null;
 
   function persist() {
+    // State mutations invalidate only derived views; the saved learning schema
+    // and localStorage key remain unchanged.
+    invalidateDerivedCaches();
     const ok = STORE.saveState(state, localStorage);
     if (!ok) {
       window.MilaErrorMonitor?.captureException?.(new Error("Local learning state persistence failed"), { area: "storage", action: "save-main-state" });
@@ -258,7 +432,9 @@
 
   function formatDate(value) {
     if (!value) return "—";
-    return new Intl.DateTimeFormat("ar", { day: "numeric", month: "short", year: "numeric" }).format(new Date(value));
+    const timestamp = Date.parse(value);
+    if (!Number.isFinite(timestamp)) return "—";
+    return dateFormatter.format(timestamp);
   }
 
   function formatDuration(seconds) {
@@ -267,31 +443,52 @@
   }
 
   function stats() {
+    const now = Date.now();
+    if (statsCache && now < statsCacheUntil) return statsCache;
     const words = allWords();
-    const records = words.map((w) => progressOf(w.id));
-    const attempted = records.reduce((n, p) => n + (Number(p.attempts) || 0), 0);
-    const correct = records.reduce((n, p) => n + (Number(p.correct) || 0), 0);
-    const mastered = words.filter((w) => progressOf(w.id).mastered).length;
-    return {
+    const direction = window.MilaFSRS.directionForMode(
+      ui.studioDraft?.mode,
+      state.settings?.defaultMode === "ar-he" ? "ar-he" : "he-ar"
+    );
+    let attempted = 0;
+    let correct = 0;
+    let mastered = 0;
+    let due = 0;
+    let weak = 0;
+    let favorites = 0;
+    let expanded = 0;
+    // One pass replaces three separate array filters plus the main totals loop.
+    for (const word of words) {
+      const progress = progressOf(word.id);
+      const attempts = Number(progress.attempts) || 0;
+      attempted += attempts;
+      correct += Number(progress.correct) || 0;
+      if (progress.mastered) mastered += 1;
+      if (progress.favorite) favorites += 1;
+      if (attempts > 0 && (Number(progress.correct) || 0) / attempts < 0.7) weak += 1;
+      const dueAt = window.MilaFSRS.getDueAt(progress, direction);
+      if (dueAt > 0 && dueAt <= now) due += 1;
+      if (word.source === "expanded" || (Array.isArray(word.expandedTopics) && word.expandedTopics.length > 0)) expanded += 1;
+    }
+    statsCache = {
       words: words.length,
       attempted,
       correct,
       accuracy: attempted ? Math.round(correct / attempted * 100) : 0,
-      mastered,
-      due: dueWords(words).length,
-      weak: weakWords(words).length,
-      favorites: favoriteWords(words).length,
+      mastered, due, weak, favorites, expanded,
       sessions: state.sessions.length
     };
+    statsCacheUntil = now + 5000;
+    return statsCache;
   }
 
   function renderShell() {
     // The adaptive navigation item is injected separately and has no data-view
     // attribute, so clear its active state whenever the platform renders.
     $("adaptiveNavButton")?.classList.remove("active");
-    document.querySelectorAll("[data-view]").forEach((button) => {
+    for (const button of viewNavButtons) {
       button.classList.toggle("active", button.dataset.view === ui.view);
-    });
+    }
     const names = {
       dashboard: "الرئيسية", stages: "المراحل التعليمية", studio: "مختبر التدريب",
       library: "مكتبة الكلمات", review: "مركز المراجعة", analytics: "التحليلات والأداء",
@@ -304,12 +501,19 @@
     const today = localDate();
     const yesterday = localDate(new Date(Date.now() - 86400000));
     $("streakCount").textContent = String(state.daily.lastDate === today || state.daily.lastDate === yesterday ? (state.daily.streak || 0) : 0);
-    $("stageNav").innerHTML = CATALOG.stages.map((stage) => {
-      const a = stageAccuracy(stage.id);
-      return `<button type="button" class="stage-nav-item ${ui.view === "stage" && ui.stageId === stage.id ? "active" : ""}" data-action="open-stage" data-stage-id="${esc(stage.id)}">
-        <span class="stage-nav-number">${stage.number}</span><span>${esc(stage.title)}</span><small class="stage-nav-progress">${a.accuracy}%</small>
-      </button>`;
-    }).join("");
+    const stageNav = $("stageNav");
+    if (stageNavRevision !== derivedVersion) {
+      stageNav.innerHTML = CATALOG.stages.map(stage => {
+        const accuracy = stageAccuracy(stage.id);
+        return `<button type="button" class="stage-nav-item" data-action="open-stage" data-stage-id="${esc(stage.id)}">
+          <span class="stage-nav-number">${stage.number}</span><span>${esc(stage.title)}</span><small class="stage-nav-progress">${accuracy.accuracy}%</small>
+        </button>`;
+      }).join("");
+      stageNavRevision = derivedVersion;
+    }
+    for (const button of Array.from(stageNav.children || [])) {
+      button.classList.toggle("active", ui.view === "stage" && button.dataset.stageId === ui.stageId);
+    }
   }
 
   function statCard(label, value, icon, note, trend = "") {
@@ -342,7 +546,7 @@
     const stageCards = CATALOG.stages.map((stage) => {
       const words = stageWords(stage.id);
       const a = stageAccuracy(stage.id);
-      const mastered = words.filter((w) => progressOf(w.id).mastered).length;
+      const mastered = stageMasteredCount(stage.id);
       return `<article class="stage-card">
         <div class="stage-card-top"><span class="stage-number">${stage.number}</span><span class="stage-state">${a.attempted ? "قيد الدراسة" : "لم تبدأ بعد"}</span></div>
         <h3>${esc(stage.title)}</h3><p>${esc(stage.subtitle)}</p>
@@ -396,7 +600,7 @@
     const cards = CATALOG.stages.map((stage) => {
       const words = stageWords(stage.id);
       const a = stageAccuracy(stage.id);
-      const mastered = words.filter((w) => progressOf(w.id).mastered).length;
+      const mastered = stageMasteredCount(stage.id);
       return `<article class="stage-card">
         <div class="stage-card-top"><span class="stage-number">${stage.number}</span><span class="badge badge-gold">${words.length} مفردة</span></div>
         <h3>${esc(stage.title)}</h3><p>${esc(stage.description)}</p>
@@ -473,7 +677,7 @@
     if (!stage) { ui.view = "stages"; render(); return; }
     const words = stageWords(stage.id);
     const a = stageAccuracy(stage.id);
-    const mastered = words.filter((w) => progressOf(w.id).mastered).length;
+    const mastered = stageMasteredCount(stage.id);
     let body = "";
     if (ui.stageTab === "words") {
       const search = ui.stageSearch || "";
@@ -490,7 +694,7 @@
     } else if (ui.stageTab === "review") {
       const mistakes = stageMistakes(stage.id);
       const ids = new Set(mistakes.map((m) => m.wordId));
-      const review = words.filter((w) => ids.has(w.id) || (Number(progressOf(w.id).mistakes) || 0) > 0);
+      const review = mistakeWords(words);
       body = `${review.length ? '<div class="toolbar"><span class="badge badge-red">' + review.length + ' كلمة تحتاج إعادة مراجعة</span><button class="button button-primary button-small" data-action="practice-stage-source" data-stage-id="' + esc(stage.id) + '" data-source="mistakes">اختبر الأخطاء فقط</button></div>' : ""}${wordListMarkup(review,{emptyTitle:"هذه المرحلة بلا أخطاء مسجلة",emptyCopy:"الإجابات الخاطئة ستظهر هنا تلقائيًا بعد الاختبارات."})}`;
     } else if (ui.stageTab === "favorites") {
       body = wordListMarkup(favoriteWords(words), { emptyTitle: "لم تضف مفضلات بعد", emptyCopy: "اضغط على النجمة بجوار الكلمة لحفظها هنا." });
@@ -603,11 +807,12 @@
     switch (source) {
       case "stage": return stageWords(stageId || ui.stageId || CATALOG.stages[0]?.id);
       case "selected-stages": {
-        const ids = new Set(ui.studioDraft.stageIds || []);
-        return OFFICIAL.filter((w) => ids.has(w.stageId));
+        // Stage arrays are already indexed; do not scan the entire 1,400-word
+        // bank each time the student edits a custom exercise.
+        return (ui.studioDraft.stageIds || []).flatMap(id => stageWords(id));
       }
-      case "extra": return words.filter((w) => w.source === "extra");
-      case "expanded": return words.filter((w) => w.source === "expanded" || (Array.isArray(w.expandedTopics) && w.expandedTopics.length > 0));
+      case "extra": return selectWordsCached("extra", words, word => word.source === "extra");
+      case "expanded": return expandedWords(words);
       case "weak": return weakWords(words);
       case "due": return dueWords(words);
       case "mistakes": return mistakeWords(words);
@@ -623,9 +828,9 @@
     ];
     let words = allWords();
     const q = ui.librarySearch || "";
-    if (ui.libraryFilter === "stage") words = words.filter((w) => w.source === "stage");
-    else if (ui.libraryFilter === "expanded") words = words.filter((w) => w.source === "expanded" || (Array.isArray(w.expandedTopics) && w.expandedTopics.length > 0));
-    else if (ui.libraryFilter === "extra") words = words.filter((w) => w.source === "extra");
+    if (ui.libraryFilter === "stage") words = OFFICIAL;
+    else if (ui.libraryFilter === "expanded") words = expandedWords(words);
+    else if (ui.libraryFilter === "extra") words = selectWordsCached("extra", words, word => word.source === "extra");
     else if (ui.libraryFilter === "weak") words = weakWords(words);
     else if (ui.libraryFilter === "due") words = dueWords(words);
     else if (ui.libraryFilter === "mistakes") words = mistakeWords(words);
@@ -641,7 +846,7 @@
       </form>`;
     $("appView").innerHTML = `
       ${pageHead("WORD LIBRARY", "مكتبة الكلمات", `تضم المكتبة ${OFFICIAL.length.toLocaleString("ar")} مفردة أكاديمية مع المعاني والأمثلة والجذور المتاحة. يمكنك إضافة مفرداتك الشخصية دون تغيير القاموس الرسمي.`, '<button class="button button-secondary" data-action="export-csv">تصدير CSV ↓</button>')}
-      <section class="stats-grid">${statCard("كل الكلمات",allWords().length,"◇","المراحل والإضافات")}${statCard("موسّعة",allWords().filter((w)=>Array.isArray(w.expandedTopics)&&w.expandedTopics.length).length,"✧","التوسعات المستقبلية")}${statCard("مفضلة",favoriteWords().length,"★","محفوظة للمراجعة")}${statCard("متقنة",masteredWords().length,"✓","حسب بيانات التقدم")}</section>
+      <section class="stats-grid">${statCard("كل الكلمات",allWords().length,"◇","المراحل والإضافات")}${statCard("موسّعة",expandedWords().length,"✧","التوسعات المستقبلية")}${statCard("مفضلة",favoriteWords().length,"★","محفوظة للمراجعة")}${statCard("متقنة",masteredWords().length,"✓","حسب بيانات التقدم")}</section>
       ${addForm}
       <section class="panel-card" style="margin-top:16px"><div class="toolbar"><div class="search-control"><input class="control" data-input="library-search" value="${esc(q)}" placeholder="ابحث بالعبرية أو العربية"></div><div class="toolbar-group">${filters.map(([id,label]) => `<button class="stage-tab ${ui.libraryFilter===id?"active":""}" data-action="library-filter" data-filter="${id}">${label}</button>`).join("")}</div></div>
         <div class="panel-heading"><div><h2>نتائج المكتبة</h2><p>${words.length} كلمة مطابقة</p></div><span class="badge badge-neutral">${ui.libraryFilter === "all" ? "كل الكلمات" : esc(filters.find(f=>f[0]===ui.libraryFilter)?.[1] || "")}</span></div>
@@ -858,13 +1063,29 @@
     else if (ui.view === "review") renderReview();
     else if (ui.view === "reading-lab") {
       if (readingLabUI) readingLabUI.renderTo($("appView"));
-      else $("appView").innerHTML = '<section class="panel-card" role="alert"><h1>تعذر تحميل مختبر النصوص</h1><p>حدّث الصفحة ثم حاول مرة أخرى. لم تتأثر بيانات مكتبتك.</p></section>';
+      else {
+        $("appView").innerHTML = '<div class="loading-state"><span class="loading-orbit"></span><p>جارٍ تجهيز مختبر النصوص عند الطلب…</p></div>';
+        void ensureReadingLabUI().then(() => {
+          if (ui.view === "reading-lab") render();
+        }).catch(error => {
+          console.error("Mila reading lab lazy-load failed:", error);
+          showLazyModuleError("تعذر تحميل مختبر النصوص.");
+        });
+      }
     }
     else if (ui.view === "analytics") renderAnalytics();
     else if (ui.view === "settings") renderSettings();
     else if (ui.view === "expressions") {
       if (expressionUI) expressionUI.renderTo($("appView"));
-      else $("appView").innerHTML = '<section class="mila-expression-library" dir="rtl"><div class="mila-expression-state is-error" role="alert"><h1>تعذر تحميل مكتبة التعابير</h1><p>حدّث الصفحة ثم حاول مرة أخرى.</p></div></section>';
+      else {
+        $("appView").innerHTML = '<div class="loading-state"><span class="loading-orbit"></span><p>جارٍ تجهيز مكتبة التعابير عند الطلب…</p></div>';
+        void ensureExpressionUI().then(() => {
+          if (ui.view === "expressions") render();
+        }).catch(error => {
+          console.error("Mila expression library lazy-load failed:", error);
+          showLazyModuleError("تعذر تحميل مكتبة التعابير.");
+        });
+      }
     }
     else if (ui.view === "session") {
       if (ui.session?.finished && ui.session.summary) renderSessionSummary(ui.session.summary);
@@ -884,7 +1105,20 @@
     if (backdrop) backdrop.hidden = true;
   }
 
+  let navigationSaveTimer = 0;
+  function scheduleNavigationContextSave() {
+    window.clearTimeout(navigationSaveTimer);
+    navigationSaveTimer = window.setTimeout(() => {
+      navigationSaveTimer = 0;
+      persist();
+    }, 100);
+  }
+
   function navigate(view, params = {}) {
+    if (ui.searchRenderTimer) {
+      window.clearTimeout(ui.searchRenderTimer);
+      ui.searchRenderTimer = 0;
+    }
     if (ui.session && view !== "session") {
       if (!confirm("الجلسة الحالية لم تكتمل. هل تريد الخروج منها؟")) return;
       stopTimer();
@@ -899,7 +1133,7 @@
       const target = { view, ...(view === "stage" ? { stageId: params.stageId || ui.stageId } : {}) };
       if (JSON.stringify(previous.lastLearningContext || null) !== JSON.stringify(target)) {
         state.settings.smartLearning = { ...previous, lastLearningContext: target };
-        persist();
+        scheduleNavigationContextSave();
       }
     }
     ui.view = view;
@@ -908,7 +1142,7 @@
     if (view === "review" && params.filter) ui.reviewFilter = params.filter;
     closeSidebar();
     render();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (window.scrollY > 0) window.scrollTo(0, 0);
   }
 
   function updateDailyStreak() {
@@ -2118,6 +2352,10 @@
         state.settings.presets=before.filter((item)=>item.id!==target.dataset.presetId);
         persist();renderStudio();toast("تم حذف القالب.");break;
       }
+      case "retry-view-module":
+        if (ui.view === "expressions") void ensureExpressionUI().then(render).catch(() => showLazyModuleError("تعذر تحميل مكتبة التعابير."));
+        else if (ui.view === "reading-lab") void ensureReadingLabUI().then(render).catch(() => showLazyModuleError("تعذر تحميل مختبر النصوص."));
+        break;
       case "show-shortcuts": showShortcuts();break;
       case "toggle-theme": setTheme(state.settings.theme==="dark"?"light":"dark");render();break;
       case "toggle-sidebar": {
@@ -2225,21 +2463,30 @@
         catch(error){ console.error("Mila expression input failed:",error); }
         return;
       }
-      if(event.target.dataset.input==="library-search"){
-        ui.librarySearch=event.target.value;
-        ui.wordListPage=1;
-        const scroll=window.scrollY;
-        renderLibrary();window.scrollTo(0,scroll);
-        const field=document.querySelector('[data-input="library-search"]');
-        field?.focus();field?.setSelectionRange(field.value.length,field.value.length);
-      }
-      if(event.target.dataset.input==="stage-search"){
-        ui.stageSearch=event.target.value;
-        ui.wordListPage=1;
-        const scroll=window.scrollY;
-        renderStage();window.scrollTo(0,scroll);
-        const field=document.querySelector('[data-input="stage-search"]');
-        field?.focus();field?.setSelectionRange(field.value.length,field.value.length);
+      if(event.target.dataset.input==="library-search" || event.target.dataset.input==="stage-search"){
+        // Search text stays responsive while expensive list rendering is coalesced
+        // into one paint after the user pauses typing.
+        const kind = event.target.dataset.input;
+        if (kind === "library-search") ui.librarySearch = event.target.value;
+        else ui.stageSearch = event.target.value;
+        ui.wordListPage = 1;
+        if (ui.searchRenderTimer) window.clearTimeout(ui.searchRenderTimer);
+        const expectedView = ui.view;
+        const scrollTop = window.scrollY;
+        ui.searchRenderTimer = window.setTimeout(() => {
+          ui.searchRenderTimer = 0;
+          if (ui.view !== expectedView) return;
+          if (kind === "library-search" && ui.view === "library") renderLibrary();
+          else if (kind === "stage-search" && ui.view === "stage") renderStage();
+          else return;
+          if (window.scrollY !== scrollTop) window.scrollTo(0, scrollTop);
+          const field = document.querySelector('[data-input="' + kind + '"]');
+          if (field) {
+            field.focus({ preventScroll: true });
+            const end = field.value.length;
+            try { field.setSelectionRange(end, end); } catch (_) {}
+          }
+        }, 110);
       }
     });
 
@@ -2265,9 +2512,14 @@
     });
 
     $("sidebarBackdrop")?.addEventListener("click", closeSidebar);
+    let wasDesktopLayout = window.innerWidth > 920;
     window.addEventListener("resize", () => {
-      if (window.innerWidth > 920) closeSidebar();
-    });
+      const isDesktopLayout = window.innerWidth > 920;
+      if (isDesktopLayout !== wasDesktopLayout) {
+        wasDesktopLayout = isDesktopLayout;
+        if (isDesktopLayout) closeSidebar();
+      }
+    }, { passive: true });
   }
 
   function registerPwa() {
@@ -2285,6 +2537,32 @@
     else window.addEventListener("load", register, { once: true });
   }
 
+  function applyExpressionIdentity(detail = {}) {
+    if (!expressionUI) return;
+    if (!detail.ready) {
+      expressionScope = null;
+      if (detail.error) expressionUI.setIdentityError("تعذر التحقق من مساحة الحساب. أعد المحاولة بعد استعادة الاتصال.");
+      else expressionUI.setIdentityPending();
+      return;
+    }
+    if (detail.userId !== null && (typeof detail.userId !== "string" || !detail.userId || detail.userId.length > 128)) {
+      expressionScope = null;
+      expressionUI.setIdentityError("تعذر تحديد مساحة الحساب بأمان.");
+      return;
+    }
+    const scope = detail.userId ? `account:${detail.userId}` : "guest";
+    if (scope === expressionScope) return;
+    expressionScope = scope;
+    try {
+      const storage = window.MilaExpressionStorage.createExpressionStorage({ storage: localStorage, scope });
+      const library = window.MilaExpressionLibrary.createExpressionLibrary({ storage });
+      void expressionUI.setLibrary(library, detail.userId ? "محفوظ محليًا · مساحة الحساب" : "محفوظ محليًا · مساحة الضيف");
+    } catch (error) {
+      console.error("Mila expression storage initialization failed:", error);
+      expressionUI.setIdentityError("التخزين المحلي غير متاح. لم نفتح بيانات مساحة أخرى.");
+    }
+  }
+
   function initialize() {
     applySettings();
     bindEvents();
@@ -2294,33 +2572,10 @@
       console.error("Mila smart-learning UI initialization failed:", error);
       window.MilaErrorMonitor?.captureException?.(error, { area: "smart-learning", action: "initialize" });
     }
-    if (expressionUI) {
-      window.addEventListener("mila:auth-scope-change", (event) => {
-        const detail = event.detail || {};
-        if (!detail.ready) {
-          expressionScope = null;
-          if (detail.error) expressionUI.setIdentityError("تعذر التحقق من مساحة الحساب. أعد المحاولة بعد استعادة الاتصال.");
-          else expressionUI.setIdentityPending();
-          return;
-        }
-        if (detail.userId !== null && (typeof detail.userId !== "string" || !detail.userId || detail.userId.length > 128)) {
-          expressionScope = null;
-          expressionUI.setIdentityError("تعذر تحديد مساحة الحساب بأمان.");
-          return;
-        }
-        const scope = detail.userId ? `account:${detail.userId}` : "guest";
-        if (scope === expressionScope) return;
-        expressionScope = scope;
-        try {
-          const storage = window.MilaExpressionStorage.createExpressionStorage({ storage: localStorage, scope });
-          const library = window.MilaExpressionLibrary.createExpressionLibrary({ storage });
-          void expressionUI.setLibrary(library, detail.userId ? "محفوظ محليًا · مساحة الحساب" : "محفوظ محليًا · مساحة الضيف");
-        } catch (error) {
-          console.error("Mila expression storage initialization failed:", error);
-          expressionUI.setIdentityError("التخزين المحلي غير متاح. لم نفتح بيانات مساحة أخرى.");
-        }
-      });
-    }
+    window.addEventListener("mila:auth-scope-change", event => {
+      expressionIdentityDetail = event.detail || {};
+      if (expressionUI) applyExpressionIdentity(expressionIdentityDetail);
+    });
     render();
     registerPwa();
     if(!Array.isArray(state.extras))state.extras=[];

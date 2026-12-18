@@ -39,7 +39,7 @@ test("beginSession defines a JSON-safe config before storing it", () => {
 
 test("service-worker cache version includes the automatic sync runtime", () => {
   const sw = read("static/sw.js");
-  assert.ok(sw.includes('const CACHE_NAME = "mila-yaelnet-v77"'));
+  assert.ok(sw.includes('const CACHE_NAME = "mila-yaelnet-v80"'));
   assert.ok(sw.includes('"/static/reading-lab.mjs?v=3"'));
   assert.match(sw, /sync-config\.js/);
   assert.match(sw, /sync\.js/);
@@ -111,6 +111,6 @@ test("service worker requires the pinned FSRS runtime before activating the offl
   const activate = sw.indexOf("await self.skipWaiting()");
   assert.ok(cacheAdapter >= 0 && cacheRuntime > cacheAdapter && activate > cacheRuntime);
   assert.match(sw, /const FSRS_ADAPTER_URL = "\/static\/fsrs-engine\.mjs\?v=4"/);
-  assert.match(sw, /Required FSRS runtime could not be cached/);
+  assert.match(sw, /Required catalogue or FSRS runtime could not be cached/);
   assert.match(sw, /throw error/);
 });

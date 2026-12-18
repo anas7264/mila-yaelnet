@@ -379,15 +379,15 @@ test("UI source is wired into delegated navigation, scoped auth identity, and re
   const css = fs.readFileSync(path.join(ROOT, "static/style.css"), "utf8");
   const worker = fs.readFileSync(path.join(ROOT, "static/sw.js"), "utf8");
   assert.match(index, /data-view="expressions"/);
-  assert.match(index, /static\/expression-session\.js/);
-  assert.match(index, /static\/expression-ui\.js/);
+  assert.match(app, /import\("\/static\/expression-session\.js\?v=1"\)/);
+  assert.match(app, /import\("\/static\/expression-ui\.js\?v=3"\)/);
+  assert.doesNotMatch(index, /import\("\/static\/expression-ui\.js/);
   assert.match(app, /expressionUI\.renderTo/);
   assert.match(app, /expressionUI\.handleAction/);
   assert.match(auth, /mila:auth-scope-change/);
   assert.match(css, /\.mila-expression-library/);
   assert.match(css, /direction:rtl/);
   assert.match(css, /@media\(max-width:680px\)/);
-  assert.match(index, /expression-ui\.js\?v=3/);
   assert.match(worker, /expression-ui\.js\?v=3/);
 });
 

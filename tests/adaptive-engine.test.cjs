@@ -288,6 +288,7 @@ test("the official catalogue loads and adaptive bridge rejects unknown word IDs"
     navigator: {}, crypto: { randomUUID: () => "reset-empty-catalog-test" },
     addEventListener() {}, scrollTo() {}, setTimeout, clearTimeout
   };
+  context.YaelCatalog = require("../static/catalog.js");
   context.window = context;
   context.MilaFSRS = createFakeFSRS();
   vm.createContext(context);
@@ -363,6 +364,7 @@ test("returnToPlatform renders newly saved adaptive answers and analytics in the
     navigator: {}, crypto: { randomUUID: () => "live-return-test" },
     addEventListener() {}, scrollTo() {}, setTimeout, clearTimeout, setInterval, clearInterval
   };
+  context.YaelCatalog = require("../static/catalog.js");
   context.window = context;
   context.MilaFSRS = createFakeFSRS();
   vm.createContext(context);
@@ -520,7 +522,7 @@ test("adaptive controls dispatch in capture phase and protect touch interactions
 
 test("service worker cache is versioned so updated scripts replace stale cached assets", () => {
   const sw = fs.readFileSync(path.join(__dirname, "../static/sw.js"), "utf8");
-  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v77"/);
+  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v80"/);
   assert.ok(sw.includes('"/static/reading-lab.mjs?v=3"'), "reading lab must be precached");
   assert.match(sw, /cache\.add\(asset\)/);
   assert.match(sw, /key !== CACHE_NAME\)\.map\(\(key\) => caches\.delete\(key\)\)/);
@@ -626,7 +628,9 @@ test("sidebar close helper clears the backdrop on navigation, Escape, backdrop c
   assert.match(app, /function navigate\([\s\S]*?closeSidebar\(\)/);
   assert.match(app, /if\(event\.key==="Escape"\)[\s\S]*?closeSidebar\(\)/);
   assert.match(app, /addEventListener\("click", closeSidebar\)/);
-  assert.match(app, /addEventListener\("resize", \(\) => \{\s*if \(window\.innerWidth > 920\) closeSidebar\(\)/);
+  assert.match(app, /let wasDesktopLayout = window\.innerWidth > 920/);
+  assert.match(app, /if \(isDesktopLayout !== wasDesktopLayout\)[\s\S]*?if \(isDesktopLayout\) closeSidebar\(\)/);
+  assert.match(app, /\}, \{ passive: true \}\)/);
 });
 
 
@@ -657,6 +661,7 @@ test("main learning progress uses directional FSRS and preserves spaced-success 
     crypto: { randomUUID: () => "mastery-test-uuid" },
     addEventListener() {}, scrollTo() {}, setTimeout, clearTimeout
   };
+  context.YaelCatalog = require("../static/catalog.js");
   context.window = context;
   context.MilaFSRS = createFakeFSRS();
   vm.createContext(context);
@@ -738,6 +743,7 @@ test("beginSession creates the declared config, defers end feedback, and saves c
     crypto: { randomUUID: () => "begin-session-test" },
     addEventListener() {}, scrollTo() {}, setTimeout, clearTimeout, setInterval, clearInterval
   };
+  context.YaelCatalog = require("../static/catalog.js");
   context.window = context;
   context.MilaFSRS = createFakeFSRS();
   vm.createContext(context);
@@ -803,6 +809,7 @@ test("adaptive answer bridge bounds persisted idempotency history to prevent loc
     crypto: { randomUUID: () => "bounded-ledger-test" },
     addEventListener() {}, scrollTo() {}, setTimeout, clearTimeout
   };
+  context.YaelCatalog = require("../static/catalog.js");
   context.window = context;
   context.MilaFSRS = createFakeFSRS();
   vm.createContext(context);

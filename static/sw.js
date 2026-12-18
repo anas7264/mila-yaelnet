@@ -1,4 +1,4 @@
-const CACHE_NAME = "mila-yaelnet-v77";
+const CACHE_NAME = "mila-yaelnet-v80";
 const FSRS_ADAPTER_URL = "/static/fsrs-engine.mjs?v=4";
 const FSRS_CDN_URL = "https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm";
 const CORE_ASSETS = [
@@ -6,7 +6,8 @@ const CORE_ASSETS = [
   "/health",
   "/static/style.css",
   "/static/error-monitoring.js?v=1",
-  "/static/catalog.js?v=2",
+  "/static/catalog.js?v=3",
+  "/static/catalog-data.json?v=1",
   "/static/word-index.js?v=1",
   "/static/expanded-vocabulary.js?v=1",
   "/static/academic-stage-data.js?v=1",
@@ -16,7 +17,7 @@ const CORE_ASSETS = [
   "/static/storage.js",
   "/static/app.js",
   "/static/adaptive.css?v=2",
-  "/static/premium-design.css?v=1",
+  "/static/premium-design.css?v=2",
   "/manifest",
   "/static/icon.svg",
   "/static/vendor/supabase.umd.js",
@@ -42,13 +43,16 @@ self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
     await Promise.allSettled(CORE_ASSETS.map((asset) => cache.add(asset)));
-    // The application cannot start without FSRS. Do not activate a new shell
-    // that claims offline readiness unless its pinned runtime is cached too.
+    // The application cannot start without its catalogue or FSRS. Do not
+    // activate a new shell unless these mandatory, versioned runtime assets
+    // are safely available offline.
     try {
+      if (!(await cache.match("/static/catalog-data.json?v=1"))) await cache.add("/static/catalog-data.json?v=1");
+      if (!(await cache.match("/static/catalog.js?v=3"))) await cache.add("/static/catalog.js?v=3");
       if (!(await cache.match(FSRS_ADAPTER_URL))) await cache.add(FSRS_ADAPTER_URL);
       if (!(await cache.match(FSRS_CDN_URL))) await cache.add(FSRS_CDN_URL);
     } catch (error) {
-      console.error("Required FSRS runtime could not be cached; keeping the previous service worker.", error);
+      console.error("Required catalogue or FSRS runtime could not be cached; keeping the previous service worker.", error);
       throw error;
     }
     await self.skipWaiting();

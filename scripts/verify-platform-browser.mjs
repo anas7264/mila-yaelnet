@@ -167,12 +167,14 @@ try {
     // Search applies to the entire library before page slicing.
     const librarySearch = page.locator('#appView [data-input="library-search"]');
     await librarySearch.fill("סוגיה");
+    await page.waitForFunction(() => document.querySelectorAll("#appView .word-row").length === 1);
     assert.equal(await page.locator("#appView .word-row").count(), 1);
     assert.equal(
       await page.locator("#appView .word-row [data-word-id]").first().getAttribute("data-word-id"),
       "yael-0043"
     );
     await librarySearch.fill("");
+    await page.waitForFunction(() => document.querySelectorAll("#appView .word-row").length === 40);
     assert.equal(await page.locator("#appView .word-row").count(), 40);
 
     await page.locator("#adaptiveNavButton").click();
@@ -556,6 +558,9 @@ try {
   // without opening the destructive restore confirmation or changing storage.
   await responsivePage.locator('#mainNav button[data-view="settings"]').click();
   await responsivePage.locator("#backupFile").waitFor({ state: "attached" });
+  // Let the preceding adaptive session finish its own scheduled persistence
+  // before taking the baseline snapshot for this independent backup test.
+  await responsivePage.waitForTimeout(250);
   const beforeInvalidImport = await responsivePage.evaluate(() =>
     Object.fromEntries(Object.keys(localStorage).sort().map(key => [key, localStorage.getItem(key)]))
   );

@@ -12,7 +12,7 @@ test("premium visual layer loads after the existing application styles", () => {
   const html = read("index.html");
   const base = html.indexOf('/static/style.css');
   const adaptive = html.indexOf('/static/adaptive.css?v=2');
-  const premium = html.indexOf('/static/premium-design.css?v=1');
+  const premium = html.indexOf('/static/premium-design.css?v=2');
   assert.ok(base >= 0, "base stylesheet is linked");
   assert.ok(adaptive > base, "adaptive stylesheet remains after base stylesheet");
   assert.ok(premium > adaptive, "premium visual layer is last so it can safely theme existing components");
@@ -29,14 +29,19 @@ test("premium design is self-contained, responsive, and accessible", () => {
   assert.match(css, /@keyframes\s+mila-orb-float/);
   assert.match(css, /transform-style|perspective/);
   assert.match(css, /\.main-area::before, \.main-area::after/);
-  assert.match(css, /@keyframes\s+mila-ambient-orbit/);
+  assert.match(css, /content-visibility:\s*auto/);
+  assert.match(css, /contain-intrinsic-size/);
+  assert.match(css, /backdrop-filter:\s*none/);
+  assert.match(css, /will-change:\s*auto/);
+  assert.doesNotMatch(css, /@keyframes mila-ambient-orbit/);
+  assert.doesNotMatch(css, /will-change:\s*transform/);
   assert.doesNotMatch(css, /@import\s+url/i, "the visual layer must not introduce another network dependency");
 });
 
 test("service worker precaches the versioned premium stylesheet in a fresh shell cache", () => {
   const sw = read("static/sw.js");
-  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v77"/);
-  assert.match(sw, /"\/static\/premium-design\.css\?v=1"/);
+  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v80"/);
+  assert.match(sw, /"\/static\/premium-design\.css\?v=2"/);
 });
 
 test("premium stylesheet has balanced CSS blocks", () => {
@@ -52,5 +57,5 @@ test("premium stylesheet has balanced CSS blocks", () => {
 
 test("offline browser verification follows the active service-worker cache", () => {
   const offlineCheck = read("scripts/verify-pwa-offline.mjs");
-  assert.match(offlineCheck, /caches\.open\("mila-yaelnet-v77"\)/);
+  assert.match(offlineCheck, /caches\.open\("mila-yaelnet-v80"\)/);
 });

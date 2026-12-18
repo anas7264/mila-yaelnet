@@ -79,6 +79,20 @@ try {
   });
 
   const onlinePage = await context.newPage();
+  const optionalModuleRequests = [];
+  const optionalModulePaths = new Set([
+    "/static/reading-lab.mjs",
+    "/static/expression-storage.js",
+    "/static/expression-library.js",
+    "/static/expression-session.js",
+    "/static/expression-memory.mjs",
+    "/static/expression-ui.js"
+  ]);
+  onlinePage.on("request", request => {
+    if (optionalModulePaths.has(new URL(request.url()).pathname)) {
+      optionalModuleRequests.push(new URL(request.url()).pathname);
+    }
+  });
   onlinePage.on("pageerror", error => pageErrors.push("online: " + error.message));
   await onlinePage.goto(baseUrl + "/", { waitUntil: "domcontentloaded" });
   await onlinePage.waitForFunction(() =>
@@ -87,10 +101,34 @@ try {
     { timeout: 60000 }
   );
 
+  assert.deepEqual(optionalModuleRequests, [],
+    "the dashboard's first load must not download the reading lab or expression workspace");
+  await onlinePage.locator('#mainNav button[data-view="reading-lab"]').click();
+  await onlinePage.locator("#appView .reading-lab-source").waitFor();
+  assert.ok(optionalModuleRequests.includes("/static/reading-lab.mjs"),
+    "reading-lab code must load only when its workspace is opened");
+
+  await onlinePage.locator('#mainNav button[data-view="expressions"]').click();
+  await onlinePage.waitForFunction(() => Boolean(window.MilaExpressionUI?.createExpressionUI));
+  await onlinePage.locator("#appView .mila-expression-library").waitFor();
+  for (const modulePath of [
+    "/static/expression-storage.js",
+    "/static/expression-library.js",
+    "/static/expression-session.js",
+    "/static/expression-memory.mjs",
+    "/static/expression-ui.js"
+  ]) {
+    assert.ok(optionalModuleRequests.includes(modulePath), "expression module loaded on demand: " + modulePath);
+  }
+
+  // Return to the initial view before checking PWA shell and theme contracts.
+  await onlinePage.locator('#mainNav button[data-view="dashboard"]').click();
+  await onlinePage.locator("#appView .dashboard-hero").waitFor();
+
   // Verify the production visual layer in a real browser, not only by checking
   // that the stylesheet exists in the repository.
   const desktopDesign = await onlinePage.evaluate(() => {
-    const link = document.querySelector('link[href="/static/premium-design.css?v=1"]');
+    const link = document.querySelector('link[href="/static/premium-design.css?v=2"]');
     const hero = document.querySelector(".dashboard-hero");
     const main = document.querySelector(".main-area");
     return {
@@ -102,8 +140,8 @@ try {
   });
   assert.equal(desktopDesign.stylesheetLoaded, true, "premium stylesheet must load in Chromium");
   assert.equal(desktopDesign.backgroundToken, "#f4f5f7", "premium theme tokens must be active");
-  assert.equal(desktopDesign.heroOrbAnimation, "mila-orb-float", "dashboard 3D accent must animate");
-  assert.equal(desktopDesign.ambientAnimation, "mila-ambient-orbit", "ambient 3D accents must persist across views");
+  assert.equal(desktopDesign.heroOrbAnimation, "none", "dashboard pseudo-3D accents must not animate continuously");
+  assert.equal(desktopDesign.ambientAnimation, "none", "ambient fixed objects must not consume compositor time");
 
   await onlinePage.setViewportSize({ width: 390, height: 844 });
   const mobileDesign = await onlinePage.evaluate(() => ({
@@ -127,7 +165,7 @@ try {
         }, { once: true });
       });
     }
-    const cache = await caches.open("mila-yaelnet-v77");
+    const cache = await caches.open("mila-yaelnet-v80");
     return {
       active: ready.active?.state,
       controlled: Boolean(navigator.serviceWorker.controller),
@@ -135,10 +173,11 @@ try {
       adapter: Boolean(await cache.match("/static/fsrs-engine.mjs?v=4")),
       runtime: Boolean(await cache.match("https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm")),
       app: Boolean(await cache.match("/static/app.js")),
-      catalogue: Boolean(await cache.match("/static/catalog.js?v=2")),
+      catalogue: Boolean(await cache.match("/static/catalog-data.json?v=1")),
+      catalogueLoader: Boolean(await cache.match("/static/catalog.js?v=3")),
       readingLab: Boolean(await cache.match("/static/reading-lab.mjs?v=3")),
       smartCoach: Boolean(await cache.match("/static/smart-learning-ui.mjs?v=5")),
-      premiumDesign: Boolean(await cache.match("/static/premium-design.css?v=1")),
+      premiumDesign: Boolean(await cache.match("/static/premium-design.css?v=2")),
       aiClient: Boolean(await cache.match("/static/ai-client.mjs?v=4"))
     };
   });
@@ -149,7 +188,8 @@ try {
   assert.equal(registration.adapter, true, "pinned FSRS adapter must be cached");
   assert.equal(registration.runtime, true, "pinned FSRS CDN runtime must be cached");
   assert.equal(registration.app, true, "application entry point must be cached");
-  assert.equal(registration.catalogue, true, "the full 1,400-word catalogue must be cached");
+  assert.equal(registration.catalogue, true, "the full 1,400-word catalogue JSON must be cached");
+  assert.equal(registration.catalogueLoader, true, "the lightweight catalogue loader must be cached");
   assert.equal(registration.readingLab, true, "contextual reading lab module must be cached for offline use");
   assert.equal(registration.smartCoach, true, "study coach must be cached as part of the offline shell");
   assert.equal(registration.premiumDesign, true, "premium visual layer must be available offline");
@@ -172,7 +212,7 @@ try {
   const offlineChecks = await offlinePage.evaluate(async () => {
     const [appResponse, catalogueResponse, adapterResponse, runtimeResponse] = await Promise.all([
       fetch("/static/app.js", { cache: "no-store" }),
-      fetch("/static/catalog.js?v=2", { cache: "no-store" }),
+      fetch("/static/catalog-data.json?v=1", { cache: "no-store" }),
       fetch("/static/fsrs-engine.mjs?v=4", { cache: "no-store" }),
       fetch("https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm", { cache: "no-store" })
     ]);
@@ -255,6 +295,15 @@ try {
   assert.ok(offlineImported, "selected reading word must persist locally while offline");
   assert.equal(offlineImported.ar, "مصفوفة زائفة");
   assert.match(offlineImported.notes, /קוואזימטריצה/);
+
+  // Expression modules are also deferred on first load, but remain available
+  // from the service-worker cache when the learner opens that workspace offline.
+  await offlinePage.locator('#mainNav button[data-view="expressions"]').click();
+  await offlinePage.waitForFunction(() => Boolean(window.MilaExpressionUI?.createExpressionUI));
+  await offlinePage.locator("#appView .mila-expression-library").waitFor();
+  await offlinePage.locator('#mainNav button[data-view="reading-lab"]').click();
+  await offlinePage.locator("#appView .reading-lab-source").waitFor();
+
   await offlinePage.locator('[data-action="reading-lab-practice"]').click();
   await offlinePage.locator("#appView .session-controls").first().waitFor();
 

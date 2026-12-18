@@ -31,6 +31,7 @@ test("adaptive word pool refreshes newly persisted custom vocabulary without a p
     setTimeout,
     clearTimeout
   };
+  context.YaelCatalog = require("../static/catalog.js");
   context.window = context;
   vm.createContext(context);
 
