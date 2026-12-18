@@ -168,3 +168,18 @@ test("UI escapes pasted text and never renders it as markup", async () => {
   assert.equal(root.innerHTML.includes("<script>"), false);
   assert.ok(root.innerHTML.includes("&lt;script&gt;"));
 });
+
+
+test("reading lab exposes an explicit AI quiz action and sends only after user activation", async () => {
+  const { createReadingLabUI } = await modulePromise;
+  const root = makeRoot();
+  let sentText = null;
+  const ui = createReadingLabUI({ root, getWords: () => [], onAI: text => { sentText = text; return { ok: true }; } });
+  const source = "המחקר מצא כי פעילות גופנית משפרת את איכות החיים.";
+  ui.handleInput({ dataset: { readingText: "" }, value: source });
+  ui.handleAction("reading-lab-analyze");
+  assert.match(root.innerHTML, /أنشئ أسئلة فهم من النص/);
+  assert.equal(sentText, null, "the passage must not be sent automatically during local analysis");
+  assert.equal(ui.handleAction("reading-lab-ai-quiz").ok, true);
+  assert.equal(sentText, source);
+});
