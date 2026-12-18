@@ -1,4 +1,4 @@
-const CACHE_NAME = "mila-yaelnet-v79";
+const CACHE_NAME = "mila-yaelnet-v80";
 const FSRS_ADAPTER_URL = "/static/fsrs-engine.mjs?v=4";
 const FSRS_CDN_URL = "https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm";
 const CORE_ASSETS = [
@@ -43,9 +43,13 @@ self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
     await Promise.allSettled(CORE_ASSETS.map((asset) => cache.add(asset)));
-    // The application cannot start without FSRS. Do not activate a new shell
-    // that claims offline readiness unless its pinned runtime is cached too.
+    // The application cannot start without its catalogue or FSRS. Do not
+    // activate a new shell unless these mandatory, versioned runtime assets
+    // are safely available offline.
     try {
+      if (!(await cache.match("/static/catalog-data.json?v=1")) {
+        await cache.add("/static/catalog-data.json?v=1");
+      }
       if (!(await cache.match(FSRS_ADAPTER_URL))) await cache.add(FSRS_ADAPTER_URL);
       if (!(await cache.match(FSRS_CDN_URL))) await cache.add(FSRS_CDN_URL);
     } catch (error) {
