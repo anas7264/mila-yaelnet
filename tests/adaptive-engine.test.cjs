@@ -520,7 +520,7 @@ test("adaptive controls dispatch in capture phase and protect touch interactions
 
 test("service worker cache is versioned so updated scripts replace stale cached assets", () => {
   const sw = fs.readFileSync(path.join(__dirname, "../static/sw.js"), "utf8");
-  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v75"/);
+  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v76"/);
   assert.ok(sw.includes('"/static/reading-lab.mjs?v=3"'), "reading lab must be precached");
   assert.match(sw, /cache\.add\(asset\)/);
   assert.match(sw, /key !== CACHE_NAME\)\.map\(\(key\) => caches\.delete\(key\)\)/);
