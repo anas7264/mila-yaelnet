@@ -229,9 +229,15 @@ test("smart dashboard renders the onboarding, next action, plan, insights, and o
   const engine = await enginePromise;
   const ui = createSmartLearningUI({ engine, getContext: () => context });
   const html = ui.renderDashboardPanel();
-  for (const label of ["مسار تعلمك الذكي", "اختبار تشخيصي", "الكلمات الضعيفة", "خريطة الإتقان", "تقرير الأسبوع", "المصادر: تغطية", "ثقة منخفضة", "ابحث في مفرداتك", "Gemini", "Google Gemini API", "إعادة ذكية دون مؤقت", "محاكاة اختبار مفردات · 15 دقيقة"]) {
+  for (const label of ["مسار تعلمك الذكي", "اختبار تشخيصي", "الكلمات الضعيفة", "خريطة الإتقان", "تقرير الأسبوع", "المصادر: تغطية", "ثقة منخفضة", "ابحث في مفرداتك", "Gemini", "Google Gemini API", "إعادة ذكية دون مؤقت", "محاكاة اختبار مفردات · 15 دقيقة", "فتح أدوات التصحيح والتدريب"]) {
     assert.ok(html.includes(label), "missing dashboard section: " + label);
   }
+  assert.match(html, /<details class="smart-help smart-ai-tools">/,
+    "advanced AI forms must be collapsed by default to reduce dashboard clutter");
+  assert.doesNotMatch(html, /data-smart-input="ai-word"/,
+    "manual word entry is redundant because vocabulary search results already expose contextual AI actions");
+  assert.match(html, /data-action="smart-ai-explain"/,
+    "word explanation must remain available directly from search results");
 });
 
 test("search uses the local engine and returns vocabulary hits", async () => {
