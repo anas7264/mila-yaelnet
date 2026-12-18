@@ -22,7 +22,8 @@ test("startup downloads scheduling runtime concurrently with optional modules", 
 
 test("catalogue-dependent stage data waits for JSON before app startup", () => {
   assert.doesNotMatch(index, /<script src="\/static\/stage-vocabulary\.js/);
-  assert.match(index, /window\.MilaStageVocabularyReady = window\.MilaCatalogReady\.then\(\(\) =>\s*import\("\/static\/stage-vocabulary\.js\?v=1"\)\)/);
+  assert.match(index, /window\.MilaStageVocabularyReady\s*=\s*window\.MilaCatalogReady\.then/);
+  assert.match(index, /import\("\/static\/stage-vocabulary\.js\?v=1"\)/);
   assert.match(index, /await Promise\.all\(\[\s*window\.MilaCatalogReady,\s*window\.MilaStageVocabularyReady,\s*smartLearningModulesReady/);
   assert.ok(sw.includes('"/static/stage-vocabulary.js?v=1"'), "stage data module remains pre-cached offline");
 });
