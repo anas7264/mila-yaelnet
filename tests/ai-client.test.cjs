@@ -260,3 +260,21 @@ test("an older in-flight Gemini request cannot populate a newer session cache", 
   await client.run("study_coach", input);
   assert.equal(calls, 2, "the old session's result must not be cached for the new session");
 });
+
+
+test("browser client rejects examples, drills, and paragraph corrections not grounded in supplied text", async () => {
+  const { validateAIResult } = await import("../static/ai-client.mjs");
+  const example = { meaningArabic: "بحث", nuanceArabic: "المعنى في السياق", examples: [
+    { hebrew: "תוצאה חשובה", arabic: "نتيجة مهمة" }
+  ] };
+  assert.equal(validateAIResult("explain_word", example, { wordHebrew: "מחקר" }), false);
+  assert.equal(validateAIResult("context_examples", { examples: example.examples }, { wordHebrew: "מחקר" }), false);
+  assert.equal(validateAIResult("generate_drill", {
+    items: [{ question: "ما معنى الكلمة؟", answer: "תוצאה", explanationArabic: "تدرب." }]
+  }, { words: ["מחקר"] }), false);
+  assert.equal(validateAIResult("review_paragraph", {
+    correctedText: "אני לומד עברית.",
+    feedbackArabic: "تحسين.",
+    corrections: [{ original: "טקסט לא קיים", suggestion: "מילים נכונות", reasonArabic: "تصحيح." }]
+  }, { learnerText: "אני לומד עברית." }), false);
+});
