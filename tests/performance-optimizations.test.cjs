@@ -121,6 +121,7 @@ test("CSS runtime profile removes expensive ambient GPU effects and defers offsc
   assert.match(css, /will-change: auto/);
   assert.match(css, /backdrop-filter: none/);
   assert.match(css, /content-visibility: auto/);
+  assert.doesNotMatch(css, /\.panel-card\s*\{\s*content-visibility:\s*auto/);
   assert.match(css, /contain-intrinsic-size/);
   assert.match(css, /@media \(max-width:920px\), \(pointer:coarse\)/);
   assert.match(css, /@media \(prefers-reduced-motion:reduce\)/);
