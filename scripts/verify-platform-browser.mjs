@@ -558,6 +558,9 @@ try {
   // without opening the destructive restore confirmation or changing storage.
   await responsivePage.locator('#mainNav button[data-view="settings"]').click();
   await responsivePage.locator("#backupFile").waitFor({ state: "attached" });
+  // Let the preceding adaptive session finish its own scheduled persistence
+  // before taking the baseline snapshot for this independent backup test.
+  await responsivePage.waitForTimeout(250);
   const beforeInvalidImport = await responsivePage.evaluate(() =>
     Object.fromEntries(Object.keys(localStorage).sort().map(key => [key, localStorage.getItem(key)]))
   );
