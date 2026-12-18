@@ -39,8 +39,8 @@ test("beginSession defines a JSON-safe config before storing it", () => {
 
 test("service-worker cache version includes the automatic sync runtime", () => {
   const sw = read("static/sw.js");
-  assert.ok(sw.includes('const CACHE_NAME = "mila-yaelnet-v75"'));
-  assert.ok(sw.includes('"/static/reading-lab.mjs?v=2"'));
+  assert.ok(sw.includes('const CACHE_NAME = "mila-yaelnet-v76"'));
+  assert.ok(sw.includes('"/static/reading-lab.mjs?v=3"'));
   assert.match(sw, /sync-config\.js/);
   assert.match(sw, /sync\.js/);
   assert.match(sw, /sync-core\.mjs/);
