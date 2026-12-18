@@ -236,7 +236,9 @@ test("smart dashboard renders the onboarding, next action, plan, insights, and o
     "advanced AI forms must be collapsed by default to reduce dashboard clutter");
   assert.doesNotMatch(html, /data-smart-input="ai-word"/,
     "manual word entry is redundant because vocabulary search results already expose contextual AI actions");
-  assert.match(html, /data-action="smart-ai-explain"/,
+  ui.handleInput({ dataset: { smartInput: "search" }, value: "مرحبا" });
+  const searchedHtml = ui.renderDashboardPanel();
+  assert.match(searchedHtml, /data-action="smart-ai-explain"/,
     "word explanation must remain available directly from search results");
 });
 
