@@ -739,11 +739,12 @@
     switch (source) {
       case "stage": return stageWords(stageId || ui.stageId || CATALOG.stages[0]?.id);
       case "selected-stages": {
-        const ids = new Set(ui.studioDraft.stageIds || []);
-        return OFFICIAL.filter((w) => ids.has(w.stageId));
+        // Stage arrays are already indexed; do not scan the entire 1,400-word
+        // bank each time the student edits a custom exercise.
+        return (ui.studioDraft.stageIds || []).flatMap(id => stageWords(id));
       }
-      case "extra": return words.filter((w) => w.source === "extra");
-      case "expanded": return words.filter((w) => w.source === "expanded" || (Array.isArray(w.expandedTopics) && w.expandedTopics.length > 0));
+      case "extra": return selectWordsCached("extra", words, word => word.source === "extra");
+      case "expanded": return expandedWords(words);
       case "weak": return weakWords(words);
       case "due": return dueWords(words);
       case "mistakes": return mistakeWords(words);
@@ -759,9 +760,9 @@
     ];
     let words = allWords();
     const q = ui.librarySearch || "";
-    if (ui.libraryFilter === "stage") words = selectWordsCached("stage", words, w => w.source === "stage");
+    if (ui.libraryFilter === "stage") words = OFFICIAL;
     else if (ui.libraryFilter === "expanded") words = expandedWords(words);
-    else if (ui.libraryFilter === "extra") words = words.filter((w) => w.source === "extra");
+    else if (ui.libraryFilter === "extra") words = selectWordsCached("extra", words, word => word.source === "extra");
     else if (ui.libraryFilter === "weak") words = weakWords(words);
     else if (ui.libraryFilter === "due") words = dueWords(words);
     else if (ui.libraryFilter === "mistakes") words = mistakeWords(words);
