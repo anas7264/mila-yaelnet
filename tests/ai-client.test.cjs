@@ -61,3 +61,126 @@ test("Gemini client never leaks request details or hangs on a timeout", async ()
   assert.equal(result.source, "local");
   assert.ok(result.fallbackReason);
 });
+
+
+test("Gemini client preserves provider throttling and configuration reasons for the UI", async () => {
+  const { createAIClient } = await import("../static/ai-client.mjs");
+  const cases = [
+    { status: 429, error: "daily_ai_quota_exceeded", expected: "daily_ai_quota_exceeded" },
+    { status: 429, error: "provider_rate_limited", expected: "provider_rate_limited" },
+    { status: 503, error: "ai_not_configured", expected: "ai_not_configured" },
+    { status: 502, error: "provider_timeout", expected: "provider_timeout" },
+    { status: 502, error: "provider_network_error", expected: "provider_network_error" }
+  ];
+  for (const item of cases) {
+    let observed = "";
+    const client = createAIClient({
+      fetchImpl: async () => ({ ok: false, status: item.status, json: async () => ({ error: item.error }) }),
+      getAccessToken: async () => "valid-token",
+      localFallback: async (_task, _input, reason) => { observed = reason; return null; }
+    });
+    const result = await client.run("review_essay", { topic: "", essayText: "אני לומד עברית." });
+    assert.equal(result.ok, false);
+    assert.equal(observed, item.expected);
+    assert.equal(result.fallbackReason, item.expected);
+  }
+});
+
+test("Gemini client validates study coach output and deduplicates concurrent requests", async () => {
+  const { createAIClient } = await import("../static/ai-client.mjs");
+  let providerCalls = 0;
+  let release;
+  const payload = {
+    answerArabic: "ابدأ بالمراجعات المستحقة.",
+    steps: ["راجع خمس كلمات."],
+    suggestedAction: "practice_due",
+    suggestedWordHebrew: "",
+    confidence: "high"
+  };
+  const client = createAIClient({
+    fetchImpl: async () => {
+      providerCalls += 1;
+      await new Promise(resolve => { release = resolve; });
+      return { ok: true, status: 200, json: async () => ({ ok: true, source: "gemini", data: payload }) };
+    },
+    getAccessToken: async () => "valid-token"
+  });
+  const input = { question: "ماذا أدرس؟", area: "dashboard", level: "beginner", dailyMinutes: 15, dueCount: 2, weakWords: [] };
+  const first = client.run("study_coach", input);
+  const second = client.run("study_coach", input);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(providerCalls, 1, "identical in-flight requests must share one provider call");
+  release();
+  const [a, b] = await Promise.all([first, second]);
+  assert.deepEqual(a.data, payload);
+  assert.deepEqual(b.data, payload);
+  await client.run("study_coach", input);
+  assert.equal(providerCalls, 1, "successful Gemini response should be served from short-lived memory cache");
+});
+
+test("Gemini client rejects essay corrections that do not point into the learner's text", async () => {
+  const { createAIClient } = await import("../static/ai-client.mjs");
+  let fallbackReason = "";
+  const data = {
+    summaryArabic: "مراجعة تدريبية.",
+    criteria: [
+      { criterion: "content", status: "strong", feedbackArabic: "المحتوى واضح." },
+      { criterion: "organization", status: "developing", feedbackArabic: "حسّن الربط." },
+      { criterion: "vocabulary", status: "developing", feedbackArabic: "أضف مفردات دقيقة." },
+      { criterion: "grammar", status: "needs_work", feedbackArabic: "راجع المطابقة." }
+    ],
+    strengths: ["الفكرة مفهومة."],
+    corrections: [{ original: "كلمة غير موجودة", suggestion: "بديل", reasonArabic: "تصحيح." }],
+    nextStep: "اكتب جملة واحدة جديدة."
+  };
+  const client = createAIClient({
+    fetchImpl: async () => ({ ok: true, status: 200, json: async () => ({ ok: true, source: "gemini", data }) }),
+    getAccessToken: async () => "valid-token",
+    localFallback: async (_task, _input, reason) => { fallbackReason = reason; return null; }
+  });
+  const result = await client.run("review_essay", { topic: "", essayText: "אני אוהב ללמוד" });
+  assert.equal(result.ok, false);
+  assert.equal(fallbackReason, "invalid_ai_output");
+});
+
+test("Gemini client does not accept a coach-recommended word outside the supplied weak-word context", async () => {
+  const { createAIClient } = await import("../static/ai-client.mjs");
+  let fallbackReason = "";
+  const client = createAIClient({
+    fetchImpl: async () => ({
+      ok: true, status: 200,
+      json: async () => ({ ok: true, source: "gemini", data: {
+        answerArabic: "راجع هذه الكلمة.",
+        steps: ["راجع المعنى."],
+        suggestedAction: "practice_weak",
+        suggestedWordHebrew: "מילה-שלא-נמסרה",
+        confidence: "high"
+      } })
+    }),
+    getAccessToken: async () => "valid-token",
+    localFallback: async (_task, _input, reason) => { fallbackReason = reason; return null; }
+  });
+  const result = await client.run("study_coach", {
+    question: "ماذا أدرس؟", area: "dashboard", level: "beginner",
+    dailyMinutes: 20, dueCount: 0, weakWords: [{ he: "שלום", ar: "مرحبا", accuracy: 50 }]
+  });
+  assert.equal(result.ok, false);
+  assert.equal(fallbackReason, "invalid_ai_output");
+});
+
+test("Gemini client rejects malformed essay feedback before rendering", async () => {
+  const { createAIClient } = await import("../static/ai-client.mjs");
+  let fallbackReason = "";
+  const client = createAIClient({
+    fetchImpl: async () => ({
+      ok: true, status: 200,
+      json: async () => ({ ok: true, source: "gemini", data: { summaryArabic: "تقييم", criteria: [], strengths: [], corrections: [], nextStep: "تابع" } })
+    }),
+    getAccessToken: async () => "valid-token",
+    localFallback: async (_task, _input, reason) => { fallbackReason = reason; return null; }
+  });
+  const result = await client.run("review_essay", { topic: "", essayText: "אני אוהב ללמוד" });
+  assert.equal(result.ok, false);
+  assert.equal(result.error, "local_fallback_unavailable");
+  assert.equal(fallbackReason, "invalid_ai_output");
+});

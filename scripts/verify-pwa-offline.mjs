@@ -98,7 +98,7 @@ try {
         }, { once: true });
       });
     }
-    const cache = await caches.open("mila-yaelnet-v65");
+    const cache = await caches.open("mila-yaelnet-v72");
     return {
       active: ready.active?.state,
       controlled: Boolean(navigator.serviceWorker.controller),
@@ -107,7 +107,9 @@ try {
       runtime: Boolean(await cache.match("https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm")),
       app: Boolean(await cache.match("/static/app.js")),
       catalogue: Boolean(await cache.match("/static/catalog.js?v=2")),
-      readingLab: Boolean(await cache.match("/static/reading-lab.mjs?v=2"))
+      readingLab: Boolean(await cache.match("/static/reading-lab.mjs?v=2")),
+      smartCoach: Boolean(await cache.match("/static/smart-learning-ui.mjs?v=2")),
+      aiClient: Boolean(await cache.match("/static/ai-client.mjs?v=2"))
     };
   });
 
@@ -119,9 +121,15 @@ try {
   assert.equal(registration.app, true, "application entry point must be cached");
   assert.equal(registration.catalogue, true, "the full 1,400-word catalogue must be cached");
   assert.equal(registration.readingLab, true, "contextual reading lab module must be cached for offline use");
+  assert.equal(registration.smartCoach, true, "study coach must be cached as part of the offline shell");
+  assert.equal(registration.aiClient, true, "AI client fallback dispatcher must be cached offline");
 
   await context.setOffline(true);
   const offlinePage = await context.newPage();
+  const offlineAIRequests = [];
+  offlinePage.on("request", request => {
+    if (new URL(request.url()).pathname === "/api/ai") offlineAIRequests.push(request.url());
+  });
   offlinePage.on("pageerror", error => pageErrors.push("offline: " + error.message));
   await offlinePage.goto(baseUrl + "/", { waitUntil: "domcontentloaded" });
   await offlinePage.waitForFunction(() =>
@@ -157,6 +165,30 @@ try {
   assert.equal(offlineChecks.runtimeStatus, 200);
   assert.ok(offlineChecks.heading.length > 0, "application UI must render offline");
   assert.equal(offlineChecks.hasFSRS, true, "FSRS engine must initialize offline from its pinned cache");
+  assert.equal(await offlinePage.locator(".smart-coach-dialog").count(), 0);
+  await offlinePage.getByRole("button", { name: "افتح مساعد Mila الدراسي" }).click();
+  await offlinePage.locator(".smart-coach-dialog").waitFor();
+  assert.match(await offlinePage.locator(".smart-coach-dialog").innerText(), /مساعد Mila الدراسي/);
+  await offlinePage.keyboard.press("Escape");
+  assert.equal(await offlinePage.locator(".smart-coach-dialog").count(), 0, "study coach must open and close offline");
+
+  // Essay review remains honest offline: it must not invent AI corrections,
+  // persist the submitted essay, or attempt a provider request.
+  await offlinePage.getByRole("button", { name: "افتح مساعد Mila الدراسي" }).click();
+  await offlinePage.locator('[data-action="smart-coach-tab"][data-tab="essay"]').click();
+  const offlineEssay = "אני אוהב ללמוד עברית כי השפה מעניינת וחשובה לעתיד.";
+  await offlinePage.locator("#smartCoachEssay").fill(offlineEssay);
+  await offlinePage.locator('[data-action="smart-coach-review-essay"]').click();
+  await offlinePage.locator(".smart-coach-output").getByText(/هذه المهمة تحتاج إلى Gemini/).waitFor();
+  await offlinePage.locator(".smart-coach-output").getByText(/أنت دون اتصال؛ لم نرسل نصك/).waitFor();
+  const essayPersistence = await offlinePage.evaluate(essay =>
+    Object.keys(localStorage).some(key => (localStorage.getItem(key) || "").includes(essay)),
+  offlineEssay);
+  assert.equal(essayPersistence, false, "essay review must not persist learner text");
+  assert.deepEqual(offlineAIRequests, [], "offline essay review must never call Gemini");
+  await offlinePage.keyboard.press("Escape");
+  assert.equal(await offlinePage.locator(".smart-coach-dialog").count(), 0,
+    "essay-review dialog must close before navigating to another learning area");
 
   // The new reading-lab module must be available and usable without network.
   await offlinePage.locator('#mainNav button[data-view="reading-lab"]').click();

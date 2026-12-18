@@ -325,9 +325,59 @@ try {
     await page.locator('[data-smart-input="search"]').fill(firstWord.ar);
     await page.locator("#smart-search-results .smart-search-item").first().waitFor();
     await page.locator('#smart-search-results [data-action="smart-ai-explain"]').first().click();
-    await page.locator("#smart-ai-output .smart-source-label").waitFor();
-    assert.match(await page.locator("#smart-ai-output .smart-source-label").innerText(), /المحرك المحلي/);
+    await page.locator(".smart-coach-dialog .smart-source-label").waitFor();
+    assert.match(await page.locator(".smart-coach-dialog .smart-source-label").innerText(), /المحرك المحلي/);
     assert.deepEqual(unexpectedAIRequests, [], "guest local fallback must not call the Gemini endpoint");
+
+    // The global coach is keyboard-accessible: focus stays inside the modal
+    // and returns to the invoking control after dismissal.
+    await page.keyboard.press("Escape");
+    const coachTrigger = page.getByRole("button", { name: "افتح مساعد Mila الدراسي" });
+    await coachTrigger.click();
+    const coachDialog = page.locator(".smart-coach-dialog");
+    await coachDialog.waitFor();
+    await coachDialog.locator('[data-action="smart-coach-tab"][data-tab="essay"]').click();
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "smartCoachEssay",
+      "switching to essay review must focus its text field");
+    await coachDialog.locator('[data-action="smart-coach-tab"][data-tab="question"]').click();
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "smartCoachQuestion",
+      "switching to the question tab must focus its text field");
+    const closeCoach = coachDialog.locator('header button[data-action="smart-close-coach"]');
+    const askCoach = coachDialog.locator('button[data-action="smart-coach-ask"]');
+    await closeCoach.focus();
+    await page.keyboard.press("Shift+Tab");
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset?.action), "smart-coach-ask",
+      "Shift+Tab from the first control must wrap to the last control");
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement?.dataset?.action), "smart-close-coach",
+      "Tab from the last control must wrap to the first control");
+    await page.keyboard.press("Escape");
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")),
+      "افتح مساعد Mila الدراسي", "closing the coach must restore focus to its trigger");
+
+    // The dialog must fit a narrow mobile viewport without creating page-level
+    // horizontal scrolling or extending beyond the visible screen.
+    await page.setViewportSize({ width: 375, height: 844 });
+    await coachTrigger.click();
+    const mobileCoachLayout = await page.evaluate(() => {
+      const dialog = document.querySelector(".smart-coach-dialog");
+      const rect = dialog?.getBoundingClientRect();
+      return {
+        viewport: document.documentElement.clientWidth,
+        document: document.documentElement.scrollWidth,
+        body: document.body.scrollWidth,
+        width: rect?.width || 0,
+        height: rect?.height || 0,
+        maxHeight: window.innerHeight
+      };
+    });
+    assert.ok(mobileCoachLayout.document <= mobileCoachLayout.viewport + 1 &&
+      mobileCoachLayout.body <= mobileCoachLayout.viewport + 1 &&
+      mobileCoachLayout.width <= mobileCoachLayout.viewport &&
+      mobileCoachLayout.height <= mobileCoachLayout.maxHeight,
+    "mobile coach layout must fit: " + JSON.stringify(mobileCoachLayout));
+    await page.keyboard.press("Escape");
+    await page.setViewportSize({ width: 1366, height: 900 });
 
     // The command palette must open, filter, and route through the existing app.
     await page.keyboard.press("Control+k");

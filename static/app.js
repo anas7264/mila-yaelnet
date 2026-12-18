@@ -446,6 +446,7 @@
         <div class="word-actions">
           <button class="icon-action ${p.favorite ? "is-active" : ""}" title="المفضلة" data-action="toggle-favorite" data-word-id="${esc(word.id)}">★</button>
           <button class="icon-action ${p.mastered ? "is-active" : ""}" title="${p.mastered ? "إلغاء الإتقان" : "تحديد كمتقنة"}" data-action="toggle-mastered" data-word-id="${esc(word.id)}">✓</button>
+          <button class="icon-action" title="اشرح الكلمة بمساعدة Mila" aria-label="اشرح ${esc(word.he)} بمساعدة Mila" data-action="smart-ai-explain" data-word-id="${esc(word.id)}">✦</button>
           <button class="icon-action" title="نطق الكلمة" data-action="speak" data-word-id="${esc(word.id)}">◖</button>
           ${word.source === "extra" ? `<button class="icon-action" title="تعديل" data-action="edit-extra" data-word-id="${esc(word.id)}">✎</button><button class="icon-action" title="حذف" data-action="delete-extra" data-word-id="${esc(word.id)}">×</button>` : ""}
         </div>

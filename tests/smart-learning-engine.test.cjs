@@ -212,4 +212,23 @@ test("local AI fallback supports all allowlisted tasks without inventing example
   assert.match(paragraph.feedbackArabic, /حرفية/);
 
   assert.equal(createLocalAIResult("context_examples", { wordHebrew: "מילה לא מוכרת" }, localContext), null);
+
+  const coachDue = createLocalAIResult("study_coach", {
+    question: "ماذا أدرس؟", area: "dashboard", level: "beginner",
+    dailyMinutes: 15, dueCount: 3, weakWords: []
+  }, localContext);
+  assert.equal(coachDue.suggestedAction, "practice_due");
+  assert.match(coachDue.answerArabic, /3/);
+
+  const coachWeak = createLocalAIResult("study_coach", {
+    question: "كيف أتحسن؟", area: "dashboard", level: "beginner",
+    dailyMinutes: 15, dueCount: 0,
+    weakWords: [{ he: "שלום", ar: "مرحبا", accuracy: 50 }]
+  }, localContext);
+  assert.equal(coachWeak.suggestedAction, "practice_weak");
+  assert.equal(coachWeak.suggestedWordHebrew, "שלום");
+
+  assert.equal(createLocalAIResult("review_essay", {
+    essayText: "אני אוהב ללמוד"
+  }, localContext), null, "local fallback must not pretend to grade an essay");
 });

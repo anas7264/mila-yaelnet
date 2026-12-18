@@ -79,6 +79,8 @@ test("UI requires translations, imports selected words once, and can launch prac
   const analyzed = ui.handleAction("reading-lab-analyze");
   assert.equal(analyzed.ok, true);
   assert.match(root.innerHTML, /המחקר/);
+  assert.match(root.innerHTML, /data-action="smart-ai-explain-context"/);
+  assert.match(root.innerHTML, /data-context-sentence="המחקר חשוב והמחקר מורכב/);
   ui.handleChange({ dataset: { readingSelect: "המחקר" }, checked: true });
   assert.equal(ui.handleAction("reading-lab-import").error, "missing_meanings");
   assert.equal(imported.length, 0);

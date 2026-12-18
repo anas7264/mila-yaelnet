@@ -452,6 +452,34 @@ function createLocalAIResult(task, input, context = {}) {
     .filter(item => item && typeof (item.hebrew || item.he) === "string" && typeof (item.arabic || item.ar) === "string")
     .slice(0, 4)
     .map(item => ({ hebrew: item.hebrew || item.he, arabic: item.arabic || item.ar }));
+  if (task === "study_coach") {
+    const weak = Array.isArray(input?.weakWords) ? input.weakWords.filter(item =>
+      item && typeof item.he === "string" && typeof item.ar === "string"
+    ).slice(0, 5) : [];
+    const dueCount = Math.max(0, Math.min(5000, Number(input?.dueCount) || 0));
+    const firstWeak = weak[0] || null;
+    if (dueCount > 0) {
+      return {
+        answerArabic: "لا أستطيع تحليل السؤال التفصيلي دون Gemini، لكن بياناتك تُظهر مراجعات مستحقة؛ ابدأ بها كخطوة قصيرة قبل إضافة كلمات جديدة. لديك " + dueCount + " مراجعة حان وقتها.",
+        steps: ["ابدأ بخمس كلمات فقط.", "حاول استرجاع المعنى قبل كشفه.", "أعد الكلمات التي أخطأت فيها دون مؤقت."],
+        suggestedAction: "practice_due", suggestedWordHebrew: "", confidence: "high"
+      };
+    }
+    if (firstWeak) {
+      return {
+        answerArabic: "لا أستطيع تحليل السؤال التفصيلي دون Gemini، لكن بياناتك تُظهر كلمة تحتاج إلى تقوية. لنبدأ بها بدل مراجعة كل شيء دفعة واحدة: " + firstWeak.he + " — " + firstWeak.ar + ".",
+        steps: ["راجع معنى الكلمة وسياقها.", "اختبر نفسك دون مؤقت.", "أعدها لاحقًا حتى يصبح استرجاعها أسهل."],
+        suggestedAction: "practice_weak", suggestedWordHebrew: firstWeak.he, confidence: "medium"
+      };
+    }
+    return {
+      answerArabic: "لا أستطيع تحليل السؤال التفصيلي دون Gemini. ووفق بيانات التعلم المتاحة، لا تظهر مراجعات مستحقة أو كلمات ضعيفة محددة؛ يمكنك بدء مقطع قصير في مختبر النصوص.",
+      steps: ["اختر فقرة عبرية قصيرة.", "استخرج كلمتين أو ثلاثًا تحتاج إلى تعلم.", "أضف معانيها بعد التأكد من السياق."],
+      suggestedAction: input?.area === "reading-lab" ? "open_library" : "open_reading_lab",
+      suggestedWordHebrew: "", confidence: "low"
+    };
+  }
+  if (task === "review_essay") return null;
   if (task === "explain_word") {
     if (!match) return null;
     return {

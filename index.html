@@ -77,6 +77,7 @@
         <div class="topbar-actions">
           <div class="topbar-streak" title="سلسلة أيام الدراسة"><span>✦</span><strong id="streakCount">0</strong><small>يوم متتالٍ</small></div>
           <button class="icon-button" type="button" data-action="toggle-theme" aria-label="تغيير المظهر" title="تغيير المظهر">◐</button>
+          <button class="topbar-quick topbar-ai-quick" type="button" data-action="smart-open-coach" aria-label="افتح مساعد Mila الدراسي">مساعد Mila ✦</button>
           <button class="topbar-quick" type="button" data-view="library">أضف مفردات <span>↗</span></button>
         </div>
       </header>
@@ -113,9 +114,9 @@
     // Optional smart-learning modules: their failure must not prevent the
     // existing vocabulary, expression, and FSRS experiences from booting.
     const smartLearningModulesReady = Promise.allSettled([
-      import("/static/smart-learning-engine.mjs?v=1"),
-      import("/static/ai-client.mjs?v=1"),
-      import("/static/smart-learning-ui.mjs?v=1")
+      import("/static/smart-learning-engine.mjs?v=2"),
+      import("/static/ai-client.mjs?v=2"),
+      import("/static/smart-learning-ui.mjs?v=2")
     ]).then((results) => {
       const failed = results.find(result => result.status === "rejected");
       if (failed) {

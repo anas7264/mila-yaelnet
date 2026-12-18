@@ -35,7 +35,14 @@ function createSmartLearningUI(options = {}) {
     paletteOpen: false,
     paletteQuery: "",
     initialized: false,
-    reminderDismissed: false
+    reminderDismissed: false,
+    coachOpen: false,
+    coachTab: "question",
+    coachQuestion: "",
+    coachTopic: "",
+    coachEssay: "",
+    coachReturnFocus: null,
+    aiTask: ""
   };
 
   function context() {
@@ -108,16 +115,65 @@ function createSmartLearningUI(options = {}) {
         escapeHTML(item.id) + '">أمثلة</button></div></article>';
     }).join("");
   }
+  function fallbackCopy(reason) {
+    const messages = {
+      ai_not_configured: "خدمة Gemini لم تُفعّل بعد على الخادم. الإرشاد المحلي متاح، لكن مراجعة التعبير تحتاج إلى تفعيل Gemini.",
+      guest_or_unauthenticated: "المساعدة المحلية متاحة الآن. سجّل الدخول لتجربة مهام Gemini عند تفعيل الخدمة.",
+      session_expired: "انتهت جلسة الدخول. سجّل الدخول مجددًا، أو تابع بالأدوات المحلية.",
+      quota_exceeded: "وصلت إلى حد استخدام Gemini اليوم. بقيت أدوات Mila المحلية متاحة.",
+      provider_rate_limited: "Gemini يحدّ من الطلبات مؤقتًا. انتظر قليلًا أو تابع بالأدوات المحلية؛ لم نفقد نصك.",
+      provider_timeout: "تأخر رد Gemini عن المهلة المحددة. يمكنك إعادة المحاولة لاحقًا أو مواصلة الدراسة محليًا.",
+      provider_network_error: "تعذر الاتصال بخدمة Gemini. حافظنا على نصك ولم نغيّر تقدمك الدراسي.",
+      provider_unavailable: "خدمة Gemini تواجه مشكلة مؤقتة. يمكنك متابعة التدريب المحلي دون تعطيل دراستك.",
+      provider_http_error: "لم يقبل خادم الذكاء الاصطناعي الطلب. تحقق من الاتصال أو حاول لاحقًا.",
+      invalid_json: "وصل رد لا يمكن قراءته من Gemini؛ لم نعرضه كإجابة تعليمية.",
+      daily_ai_quota_exceeded: "اكتملت الحصة اليومية للمساعد الذكي. تابع المراجعة المحلية الآن.",
+      offline: "أنت دون اتصال؛ لم نرسل نصك إلى Gemini. يمكنك متابعة الأدوات المحلية.",
+      timeout: "تأخر رد Gemini. لم نوقف دراستك؛ جرّب لاحقًا أو تابع بالأدوات المحلية.",
+      ai_unavailable: "Gemini غير متاح حاليًا. لم نفقد إجابتك ويمكنك متابعة الدراسة المحلية.",
+      quota_service_unavailable: "تعذر التحقق من حصة Gemini. أوقفنا الطلب لحماية حسابك، ويمكنك مواصلة الدراسة محليًا.",
+      invalid_ai_output: "وصل رد غير مكتمل أو غير مطابق لمتطلبات Mila؛ لم نعرضه كتصحيح موثوق.",
+      local_fallback_unavailable: "هذه المهمة تحتاج إلى Gemini، ولا تتوفر الآن إجابة محلية موثوقة لها.",
+      local_fallback_failed: "تعذر إكمال المساعدة المحلية. تقدمك الدراسي لم يتغير."
+    };
+    return messages[reason] || "تعذر إكمال المساعدة الآن. يمكنك متابعة التدريب المحلي.";
+  }
+  const criterionLabels = { content: "المحتوى والارتباط بالموضوع", organization: "تنظيم الأفكار والربط", vocabulary: "ثراء المفردات", grammar: "سلامة اللغة" };
+  const criterionStatus = { strong: "جيد", developing: "قابل للتحسين", needs_work: "يحتاج تركيزًا" };
   function renderAIResult(result = state.aiResult) {
-    if (state.aiBusy) return '<p role="status" class="smart-ai-loading">جارٍ تجهيز المساعدة التعليمية…</p>';
-    if (!result) return '<p class="smart-muted">تظهر هنا الشروحات والتصحيحات التي تطلبها. لا تُغيّر النتائج تقدمك تلقائيًا.</p>';
-    if (!result.ok) return '<p role="status" class="smart-muted">هذه المساعدة غير متاحة الآن. يمكنك متابعة التدريب المحلي.</p>';
-    const source = result.source === "gemini" ? "Gemini" : "المحرك المحلي";
+    if (state.aiBusy) return '<p role="status" class="smart-ai-loading">جارٍ تجهيز المساعدة التعليمية… لا حاجة لإعادة الضغط.</p>';
+    if (!result) return '<p class="smart-muted">تظهر هنا المساعدة بعد طلبها. لن تُغيّر النتيجة تقدمك الدراسي تلقائيًا.</p>';
+    if (!result.ok) {
+      const message = result.error === "local_fallback_unavailable"
+        ? fallbackCopy(result.error) + (result.fallbackReason ? " " + fallbackCopy(result.fallbackReason) : "")
+        : fallbackCopy(result.fallbackReason || result.error);
+      return '<div class="smart-ai-result" role="status"><p>' + escapeHTML(message) + '</p></div>';
+    }
+    const source = result.source === "gemini" ? "Gemini" : "المحرك المحلي · Mila";
     const data = result.data || {};
     let body = "";
-    if (Array.isArray(data.examples)) {
-      body = data.examples.map(item => '<p dir="auto"><strong>' + escapeHTML(item.hebrew) +
-        '</strong><small>' + escapeHTML(item.arabic) + '</small></p>').join("");
+    if (Array.isArray(data.criteria)) {
+      body = '<p>' + escapeHTML(data.summaryArabic || "") + '</p><div class="smart-essay-criteria">' +
+        data.criteria.map(item => '<article><strong>' + escapeHTML(criterionLabels[item.criterion] || item.criterion) +
+          '</strong><span class="smart-criterion-status status-' + escapeHTML(item.status) + '">' +
+          escapeHTML(criterionStatus[item.status] || item.status) + '</span><small>' +
+          escapeHTML(item.feedbackArabic) + '</small></article>').join("") + '</div>' +
+        (data.strengths?.length ? '<section><strong>نقاط نجحت فيها</strong><ul>' + data.strengths.map(item => '<li>' + escapeHTML(item) + '</li>').join("") + '</ul></section>' : "") +
+        (data.corrections?.length ? '<section><strong>تعديلات قليلة ذات أولوية</strong>' + data.corrections.map(item =>
+          '<article class="smart-essay-correction"><bdi dir="auto">' + escapeHTML(item.original) + ' ← ' + escapeHTML(item.suggestion) +
+          '</bdi><small>' + escapeHTML(item.reasonArabic) + '</small></article>').join("") + '</section>' : "") +
+        '<p class="smart-next-exercise"><strong>الخطوة التالية:</strong> ' + escapeHTML(data.nextStep || "") + '</p>';
+    } else if (Array.isArray(data.steps) && typeof data.answerArabic === "string") {
+      body = '<p>' + escapeHTML(data.answerArabic) + '</p>' +
+        (data.steps.length ? '<ol>' + data.steps.map(item => '<li>' + escapeHTML(item) + '</li>').join("") + '</ol>' : "") +
+        (data.suggestedWordHebrew ? '<p>كلمة مقترحة: <strong lang="he" dir="rtl">' + escapeHTML(data.suggestedWordHebrew) + '</strong></p><button type="button" class="button button-secondary button-small" data-action="smart-coach-practice-word" data-word-hebrew="' + escapeHTML(data.suggestedWordHebrew) + '">تدرّب على هذه الكلمة</button>' : "") +
+        (data.suggestedAction && data.suggestedAction !== "none" ? '<button type="button" class="button button-primary button-small" data-action="smart-coach-follow-action" data-next="' + escapeHTML(data.suggestedAction) + '">نفّذ الخطوة المقترحة</button>' : "") +
+        (data.confidence === "low" ? '<small class="smart-muted">هذه مساعدة أولية؛ لم تتوفر بيانات كافية لتوصية أدق.</small>' : "");
+    } else if (Array.isArray(data.examples)) {
+      body = (data.meaningArabic ? '<p><strong>' + escapeHTML(data.meaningArabic) + '</strong></p>' : "") +
+        (data.nuanceArabic ? '<p>' + escapeHTML(data.nuanceArabic) + '</p>' : "") +
+        data.examples.map(item => '<p dir="auto"><strong>' + escapeHTML(item.hebrew) +
+          '</strong><small>' + escapeHTML(item.arabic) + '</small></p>').join("");
     } else if (Array.isArray(data.items)) {
       body = data.items.map(item => '<article><strong>' + escapeHTML(item.question) +
         '</strong><p dir="auto">' + escapeHTML(item.answer) + '</p><small>' +
@@ -134,8 +190,9 @@ function createSmartLearningUI(options = {}) {
         escapeHTML(data.nuanceArabic || "") + '</p>';
     }
     return '<div class="smart-ai-result"><span class="smart-source-label">المصدر: ' + source + '</span>' + body +
-      (result.fallbackReason ? '<small class="smart-muted">استخدمنا الحل المحلي بدل Gemini (' +
-        escapeHTML(result.fallbackReason) + ').</small>' : "") + '</div>';
+      (result.fallbackReason ? '<small class="smart-muted">' + fallbackCopy(result.fallbackReason) + '</small>' : "") +
+      (result.quota && Number.isFinite(result.quota.remaining) ? '<small class="smart-muted">طلبات Gemini المتبقية اليوم: ' + result.quota.remaining + '</small>' : "") +
+      '</div>';
   }
 
   function renderDashboardPanel() {
@@ -158,6 +215,8 @@ function createSmartLearningUI(options = {}) {
     return '<section class="smart-learning-panel" dir="rtl" aria-labelledby="smart-learning-title">' +
       '<header class="smart-panel-head"><div><p class="smart-eyebrow">تعلم موجه بالبيانات</p><h2 id="smart-learning-title">مسار تعلمك الذكي</h2>' +
       '<p>Gemini عند توفره، ومحرك Mila المحلي بديل دائم عند انقطاع الخدمة.</p></div><div class="smart-panel-head-actions">' +
+      '<button type="button" class="button button-primary button-small" data-action="smart-open-coach">اسأل مساعد Mila</button>' +
+      '<button type="button" class="button button-secondary button-small" data-action="smart-open-essay-review">راجع تعبيري</button>' +
       '<button type="button" class="button button-secondary button-small" data-action="smart-open-palette">لوحة الأوامر · Ctrl K</button>' +
       (resume ? '<button type="button" class="button button-quiet button-small" data-action="smart-resume">متابعة آخر دراسة</button>' : "") +
       '</div></header>' +
@@ -212,6 +271,119 @@ function createSmartLearningUI(options = {}) {
   function showAIResult() {
     const target = root?.querySelector?.("#smart-ai-output");
     if (target) target.innerHTML = renderAIResult();
+    if (state.coachOpen) renderCoachDialog();
+  }
+  function countHebrewWords(value) {
+    const tokens = String(value || "").trim().split(/\s+/u).filter(Boolean);
+    return tokens.filter(token => /[א-ת]/u.test(token)).length;
+  }
+  function renderCoachDialog() {
+    if (!root || typeof root.getElementById !== "function" || !root.body) return;
+    let host = root.getElementById("smart-coach-overlay-root");
+    if (!host && typeof root.createElement === "function") {
+      host = root.createElement("div");
+      host.id = "smart-coach-overlay-root";
+      root.body.append(host);
+    }
+    if (!host) return;
+    if (!state.coachOpen) { host.innerHTML = ""; return; }
+    const ctx = context();
+    const tab = state.coachTab === "essay" ? "essay" : "question";
+    const count = countHebrewWords(state.coachEssay);
+    const areaLabel = ({
+      dashboard: "الرئيسية", stages: "المراحل", stage: "المرحلة الحالية", studio: "مختبر التدريب",
+      library: "مكتبة الكلمات", "reading-lab": "مختبر النصوص", expressions: "مكتبة التعابير",
+      review: "المراجعة", analytics: "التحليلات"
+    })[ctx.activeArea] || "مساحة التعلم";
+    host.innerHTML = '<div class="smart-command-backdrop smart-coach-backdrop"><section class="smart-command-dialog smart-coach-dialog" role="dialog" aria-modal="true" aria-labelledby="smart-coach-title">' +
+      '<header><div><strong id="smart-coach-title">مساعد Mila الدراسي</strong><small>خطوة واضحة، لا قائمة طويلة من المهام</small></div><button type="button" data-action="smart-close-coach" aria-label="إغلاق المساعد">×</button></header>' +
+      '<div class="smart-coach-context">أنت في: ' + escapeHTML(areaLabel) + ' · يستخدم المساعد مؤشرات مختصرة عن المراجعات والكلمات التي تحتاج إلى تقوية فقط، ولا يرسل سجل تقدمك كاملًا.</div>' +
+      '<div class="smart-coach-tabs" role="tablist"><button type="button" role="tab" aria-selected="' + (tab === "question") + '" class="' + (tab === "question" ? "active" : "") + '" data-action="smart-coach-tab" data-tab="question">اسأل عن دراستك</button><button type="button" role="tab" aria-selected="' + (tab === "essay") + '" class="' + (tab === "essay" ? "active" : "") + '" data-action="smart-coach-tab" data-tab="essay">راجع تعبيرًا عبريًا</button></div>' +
+      (tab === "question"
+        ? '<div class="smart-coach-form"><label for="smartCoachQuestion">ما الذي تريد المساعدة فيه؟</label><textarea id="smartCoachQuestion" class="control" rows="3" maxlength="700" data-smart-input="coach-question" placeholder="مثال: لدي وقت قصير اليوم، ما أفضل شيء أراجعه؟">' + escapeHTML(state.coachQuestion) + '</textarea><div class="smart-coach-suggestions"><button type="button" data-action="smart-coach-prompt" data-prompt="ماذا أدرس الآن بناءً على تقدمي؟">ماذا أدرس الآن؟</button><button type="button" data-action="smart-coach-prompt" data-prompt="لماذا أكرر الأخطاء وكيف أتدرب عليها؟">كيف أعالج أخطائي؟</button><button type="button" data-action="smart-coach-prompt" data-prompt="كيف أوزع عشر دقائق دراسة اليوم؟">خطة 10 دقائق</button></div><button type="button" class="button button-primary" data-action="smart-coach-ask" ' + (state.aiBusy || !state.coachQuestion.trim() ? "disabled" : "") + '>أرسل السؤال</button></div>'
+        : '<div class="smart-coach-form"><label for="smartCoachTopic">موضوع التعبير (اختياري)</label><input id="smartCoachTopic" class="control" maxlength="200" data-smart-input="coach-topic" value="' + escapeHTML(state.coachTopic) + '" placeholder="اكتب عنوان الموضوع بكلمات قليلة"><label for="smartCoachEssay">التعبير العبري</label><textarea id="smartCoachEssay" class="control smart-coach-essay" rows="8" maxlength="2500" data-smart-input="coach-essay" placeholder="الصق أو اكتب تعبيرك بالعبرية…">' + escapeHTML(state.coachEssay) + '</textarea><div class="smart-essay-count" aria-live="polite"><strong>' + count + ' كلمة عبرية</strong><span>' + (count < 100 ? 'أقل من مجال التدريب المقترح' : count > 130 ? 'أكثر من مجال التدريب المقترح' : 'ضمن مجال التدريب المقترح') + ' · الهدف التدريبي 100–130 كلمة</span></div><p class="smart-muted">التقييم تدريبي وليس علامة رسمية. سيعرض نقاط القوة وتعديلات قليلة تحافظ على فكرتك، ولا يعيد كتابة التعبير بدلًا منك.</p><button type="button" class="button button-primary" data-action="smart-coach-review-essay" ' + (state.aiBusy || !state.coachEssay.trim() ? "disabled" : "") + '>راجع التعبير</button></div>'
+      ) +
+      '<div id="smart-coach-output" class="smart-coach-output" aria-live="polite">' + renderAIResult() + '</div>' +
+      '<footer><small>لا نحفظ السؤال أو التعبير في سجل التعلم. عند سؤال المساعد، يُرسل السؤال مع مؤشرات تعلم محدودة (المراجعات المستحقة وما يصل إلى خمس كلمات تحتاج إلى تقوية). عند مراجعة التعبير، يُرسل الموضوع الاختياري ونص التعبير إلى Google Gemini لمعالجتهما.</small></footer>' +
+      '</section></div>';
+    const area = host.querySelector(tab === "essay" ? "#smartCoachEssay" : "#smartCoachQuestion");
+    if (state.coachFocus) {
+      state.coachFocus = false;
+      area?.focus?.();
+    }
+  }
+  function openCoachDialog(tab = "question") {
+    if (state.paletteOpen) closePalette();
+    if (!state.coachOpen) state.coachReturnFocus = root?.activeElement || null;
+    state.coachOpen = true;
+    state.coachTab = tab === "essay" ? "essay" : "question";
+    state.aiResult = null;
+    state.aiTask = "";
+    state.coachFocus = true;
+    renderCoachDialog();
+    return true;
+  }
+  function closeCoachDialog() {
+    state.coachOpen = false;
+    state.coachFocus = false;
+    renderCoachDialog();
+    const returnFocus = state.coachReturnFocus;
+    state.coachReturnFocus = null;
+    try { returnFocus?.focus?.(); } catch { /* a removed trigger must not block dialog closure */ }
+    return true;
+  }
+  function buildCoachContext(question) {
+    const ctx = context();
+    const weak = engine.rankWeakWords(ctx.words || [], ctx.progress || {}, ctx.adaptiveState || null, null,
+      options.now?.() || new Date().toISOString()).slice(0, 5);
+    return {
+      question,
+      area: ["dashboard", "stages", "stage", "studio", "library", "reading-lab", "expressions", "review", "analytics"].includes(ctx.activeArea)
+        ? ctx.activeArea : "dashboard",
+      level: ["beginner", "intermediate", "advanced"].includes(state.preferences.level) ? state.preferences.level : "beginner",
+      dailyMinutes: Math.max(5, Math.min(120, Number(state.preferences.dailyMinutes) || 20)),
+      dueCount: Math.max(0, Math.min(5000, Number(ctx.dueCount) || 0)),
+      weakWords: weak.map(item => ({
+        he: String(item.he || "").slice(0, 120),
+        ar: String(item.ar || "").slice(0, 240),
+        accuracy: Math.max(0, Math.min(100, Math.round(Number(item.accuracy) || 0)))
+      }))
+    };
+  }
+  async function askCoach() {
+    const question = state.coachQuestion.trim().slice(0, 700);
+    if (question.length < 4) {
+      options.onToast?.("اكتب سؤالًا قصيرًا أولًا.");
+      return { ok: false, error: "question_too_short" };
+    }
+    state.coachQuestion = question;
+    state.aiTask = "study_coach";
+    return runAI("study_coach", buildCoachContext(question));
+  }
+  async function reviewEssay() {
+    const essayText = state.coachEssay.trim().slice(0, 2500);
+    if (!essayText) {
+      options.onToast?.("أدخل تعبيرك العبري أولًا.");
+      return { ok: false, error: "essay_required" };
+    }
+    if (!/[א-ת]/u.test(essayText)) {
+      options.onToast?.("اكتب التعبير باللغة العبرية حتى تكون المراجعة دقيقة.");
+      return { ok: false, error: "essay_not_hebrew" };
+    }
+    state.coachEssay = essayText;
+    state.aiTask = "review_essay";
+    return runAI("review_essay", { topic: state.coachTopic.trim().slice(0, 200), essayText });
+  }
+  function followCoachAction(action) {
+    const map = {
+      practice_due: () => dispatchPractice("due"),
+      practice_weak: () => dispatchPractice("weak"),
+      open_reading_lab: () => options.onNavigate?.({ view: "reading-lab" }),
+      open_library: () => options.onNavigate?.({ view: "library" }),
+      write_essay: () => { state.coachTab = "essay"; state.coachFocus = true; renderCoachDialog(); return true; },
+      none: () => false
+    };
+    return map[action]?.() || false;
   }
   function getWord(wordId) {
     return (context().words || []).find(word => word.id === wordId) || null;
@@ -219,6 +391,7 @@ function createSmartLearningUI(options = {}) {
   async function runAI(task, input) {
     state.aiBusy = true;
     state.aiResult = null;
+    state.aiTask = task;
     showAIResult();
     let result;
     try {
@@ -309,6 +482,46 @@ function createSmartLearningUI(options = {}) {
   }
   async function handleAction(action, target = { dataset: {} }) {
     const dataset = target?.dataset || {};
+    if (action === "smart-open-coach") return openCoachDialog("question");
+    if (action === "smart-open-essay-review") return openCoachDialog("essay");
+    if (action === "smart-close-coach") return closeCoachDialog();
+    if (action === "smart-coach-tab") {
+      state.coachTab = dataset.tab === "essay" ? "essay" : "question";
+      state.aiResult = null;
+      state.coachFocus = true;
+      renderCoachDialog();
+      return true;
+    }
+    if (action === "smart-coach-prompt") {
+      state.coachQuestion = String(dataset.prompt || "").slice(0, 700);
+      state.coachFocus = true;
+      renderCoachDialog();
+      return true;
+    }
+    if (action === "smart-coach-ask") return askCoach();
+    if (action === "smart-coach-review-essay") return reviewEssay();
+    if (action === "smart-ai-explain-context") {
+      const wordHebrew = String(dataset.wordHebrew || "").trim().slice(0, 120);
+      const contextSentence = String(dataset.contextSentence || "").trim().slice(0, 260);
+      if (!wordHebrew || !contextSentence.includes(wordHebrew)) {
+        options.onToast?.("تعذر التحقق من سياق الكلمة. أعد تحليل النص ثم حاول مجددًا.");
+        return { ok: false, error: "invalid_word_context" };
+      }
+      openCoachDialog("question");
+      state.coachQuestion = "اشرح لي معنى الكلمة العبرية «" + wordHebrew + "» في الجملة التي وجدتها فيها.";
+      state.coachFocus = false;
+      renderCoachDialog();
+      return runAI("explain_word", { wordHebrew, contextSentence });
+    }
+    if (action === "smart-coach-follow-action") return followCoachAction(dataset.next);
+    if (action === "smart-coach-practice-word") {
+      const word = (context().words || []).find(item => item.he === dataset.wordHebrew);
+      if (!word || typeof options.onStartSession !== "function") return false;
+      return options.onStartSession({
+        source: "all", targetWordIds: [word.id], count: 1,
+        mode: state.preferences.preferredDirection === "ar-he" ? "ar-he" : "he-ar"
+      });
+    }
     if (action === "smart-save-profile") {
       const next = {
         ...state.preferences,
@@ -346,6 +559,14 @@ function createSmartLearningUI(options = {}) {
     if (action === "smart-ai-explain" || action === "smart-ai-examples") {
       const word = getWord(dataset.wordId);
       if (!word) return { ok: false, error: "word_not_found" };
+      state.coachOpen = true;
+      state.coachTab = "question";
+      state.coachQuestion = action === "smart-ai-explain"
+        ? "اشرح لي معنى الكلمة العبرية «" + word.he + "» والفارق الدلالي في استعمالها."
+        : "أعطني أمثلة سياقية على الكلمة العبرية «" + word.he + "».";
+      state.coachFocus = false;
+      state.aiResult = null;
+      renderCoachDialog();
       return runAI(action === "smart-ai-explain" ? "explain_word" : "context_examples",
         { wordHebrew: word.he, meaningArabic: word.ar, arabicHint: word.ar, count: 3 });
     }
@@ -423,6 +644,27 @@ function createSmartLearningUI(options = {}) {
       showSearchResults();
       return state.searchResults;
     }
+    if (name === "coach-question") {
+      state.coachQuestion = String(target.value || "").slice(0, 700);
+      const send = root?.querySelector?.('[data-action="smart-coach-ask"]');
+      if (send) send.disabled = state.aiBusy || state.coachQuestion.trim().length < 4;
+      return state.coachQuestion;
+    }
+    if (name === "coach-topic") {
+      state.coachTopic = String(target.value || "").slice(0, 200);
+      return state.coachTopic;
+    }
+    if (name === "coach-essay") {
+      state.coachEssay = String(target.value || "").slice(0, 2500);
+      const count = countHebrewWords(state.coachEssay);
+      const countNode = root?.querySelector?.(".smart-essay-count");
+      if (countNode) countNode.innerHTML = '<strong>' + count + ' كلمة عبرية</strong><span>' +
+        (count < 100 ? 'أقل من مجال التدريب المقترح' : count > 130 ? 'أكثر من مجال التدريب المقترح' : 'ضمن مجال التدريب المقترح') +
+        ' · الهدف التدريبي 100–130 كلمة</span>';
+      const send = root?.querySelector?.('[data-action="smart-coach-review-essay"]');
+      if (send) send.disabled = state.aiBusy || !state.coachEssay.trim();
+      return state.coachEssay.length;
+    }
     if (name === "command-search") {
       state.paletteQuery = String(target.value || "").slice(0, 80);
       renderPalette();
@@ -460,6 +702,7 @@ function createSmartLearningUI(options = {}) {
         '</button>').join("") : '<p>لا توجد أوامر مطابقة.</p>') + '</div></section></div>';
   }
   function openPalette() {
+    if (state.coachOpen) closeCoachDialog();
     state.paletteOpen = true;
     state.paletteQuery = "";
     renderPalette();
@@ -491,12 +734,34 @@ function createSmartLearningUI(options = {}) {
     if (state.initialized || !root?.addEventListener) return false;
     state.initialized = true;
     root.addEventListener("input", event => handleInput(event.target));
+    root.addEventListener("click", event => {
+      if (event.target?.classList?.contains("smart-coach-backdrop")) closeCoachDialog();
+    });
     root.addEventListener("keydown", event => {
       const active = event.target;
       const typing = active && (active.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(active.tagName));
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
         openPalette();
+      } else if (event.key === "Escape" && state.coachOpen) {
+        event.preventDefault();
+        closeCoachDialog();
+      } else if (event.key === "Tab" && state.coachOpen) {
+        const dialog = root?.getElementById?.("smart-coach-overlay-root")?.querySelector?.(".smart-coach-dialog");
+        const focusable = Array.from(dialog?.querySelectorAll?.(
+          'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        ) || []).filter(element => !element.hidden && element.getAttribute?.("aria-hidden") !== "true");
+        if (focusable.length) {
+          const first = focusable[0];
+          const last = focusable[focusable.length - 1];
+          if (event.shiftKey && (active === first || !dialog.contains?.(active))) {
+            event.preventDefault();
+            last.focus();
+          } else if (!event.shiftKey && (active === last || !dialog.contains?.(active))) {
+            event.preventDefault();
+            first.focus();
+          }
+        }
       } else if (event.key === "Escape" && state.paletteOpen) {
         event.preventDefault();
         closePalette();
@@ -515,6 +780,10 @@ function createSmartLearningUI(options = {}) {
       searchResults: state.searchResults.map(item => ({ ...item })),
       aiResult: state.aiResult ? { ...state.aiResult } : null,
       aiBusy: state.aiBusy,
+      coachOpen: state.coachOpen,
+      coachTab: state.coachTab,
+      coachQuestionLength: state.coachQuestion.length,
+      coachEssayLength: state.coachEssay.length,
       paletteOpen: state.paletteOpen,
       paletteQuery: state.paletteQuery
     };
@@ -522,7 +791,7 @@ function createSmartLearningUI(options = {}) {
 
   return Object.freeze({
     renderDashboardPanel, handleAction, handleInput, initialize,
-    openPalette, closePalette, getSnapshot
+    openPalette, closePalette, openCoachDialog, closeCoachDialog, renderCoachDialog, getSnapshot
   });
 }
 

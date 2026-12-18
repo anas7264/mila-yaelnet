@@ -21,7 +21,8 @@ After changing environment variables, trigger a new Vercel deployment; existing 
 
 - The server responds with \`ai_not_configured\`.
 - The browser client does not retry repeatedly.
-- Each supported tool runs its deterministic local fallback, or clearly states when the local catalogue lacks the information required.
+- The study coach uses a small deterministic local recommendation based on due reviews and recorded weak words.
+- Essay review requires Gemini; when unavailable, Mila states this clearly instead of fabricating grammar feedback. Other supported tools use their deterministic local fallback when available.
 - Guest and offline learning functionality remains available.
 - Requests set `store: false`; no prompts or model responses are saved to Mila's learner progress or synced state. Google still processes the submitted text under the Google API terms and policies; the UI discloses this before use.
 

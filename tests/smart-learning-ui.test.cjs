@@ -31,6 +31,199 @@ function makeRoot(values = {}) {
   };
 }
 
+
+function makeCoachRoot() {
+  const nodes = new Map();
+  return {
+    body: { append(node) { nodes.set(node.id, node); } },
+    createElement(tagName) {
+      return {
+        tagName, id: "", innerHTML: "",
+        querySelector() { return { focus() {} }; }
+      };
+    },
+    getElementById(id) { return nodes.get(id) || null; },
+    querySelector() { return null; }
+  };
+}
+
+test("study coach and command palette never leave stacked modal dialogs", async () => {
+  const { createSmartLearningUI } = await import("../static/smart-learning-ui.mjs");
+  const engine = await enginePromise;
+  const root = makeCoachRoot();
+  const ui = createSmartLearningUI({ engine, root, getContext: () => context });
+  await ui.handleAction("smart-open-coach");
+  assert.equal(ui.getSnapshot().coachOpen, true);
+  ui.openPalette();
+  assert.equal(ui.getSnapshot().coachOpen, false);
+  assert.equal(ui.getSnapshot().paletteOpen, true);
+  ui.openCoachDialog();
+  assert.equal(ui.getSnapshot().paletteOpen, false);
+  assert.equal(ui.getSnapshot().coachOpen, true);
+});
+
+test("global study coach uses bounded current-page context and turns advice into actions", async () => {
+  const { createSmartLearningUI } = await import("../static/smart-learning-ui.mjs");
+  const engine = await enginePromise;
+  const root = makeCoachRoot();
+  let sent = null;
+  const ui = createSmartLearningUI({
+    engine, root, getContext: () => ({ ...context, activeArea: "reading-lab" }),
+    getPreferences: () => ({ level: "advanced", dailyMinutes: 35 }),
+    aiClient: { run: async (task, input) => {
+      sent = { task, input };
+      return { ok: true, source: "gemini", data: {
+        answerArabic: "ابدأ بالمراجعات المستحقة.",
+        steps: ["راجع خمس كلمات فقط."],
+        suggestedAction: "practice_due",
+        suggestedWordHebrew: "",
+        confidence: "high"
+      } };
+    } }
+  });
+
+  await ui.handleAction("smart-open-coach");
+  assert.match(root.getElementById("smart-coach-overlay-root").innerHTML, /مساعد Mila الدراسي/);
+  await ui.handleAction("smart-coach-prompt", { dataset: { prompt: "ماذا أدرس الآن؟" } });
+  await ui.handleAction("smart-coach-ask");
+
+  assert.equal(sent.task, "study_coach");
+  assert.equal(sent.input.question, "ماذا أدرس الآن؟");
+  assert.equal(sent.input.area, "reading-lab");
+  assert.equal(sent.input.level, "advanced");
+  assert.equal(sent.input.dailyMinutes, 35);
+  assert.equal(sent.input.dueCount, 1);
+  assert.ok(sent.input.weakWords.length <= 5);
+  assert.equal(ui.getSnapshot().aiBusy, false);
+  assert.match(root.getElementById("smart-coach-overlay-root").innerHTML, /ابدأ بالمراجعات المستحقة/);
+
+  let started = false;
+  const actionUI = createSmartLearningUI({
+    engine, root: makeCoachRoot(), getContext: () => context,
+    aiClient: { run: async () => ({ ok: true, source: "gemini", data: {
+      answerArabic: "ابدأ.", steps: [], suggestedAction: "practice_due", suggestedWordHebrew: "", confidence: "high"
+    } }) },
+    onStartSession: () => { started = true; return true; }
+  });
+  await actionUI.handleAction("smart-open-coach");
+  await actionUI.handleInput({ dataset: { smartInput: "coach-question" }, value: "ماذا أراجع؟" });
+  await actionUI.handleAction("smart-coach-ask");
+  await actionUI.handleAction("smart-coach-follow-action", { dataset: { next: "practice_due" } });
+  assert.equal(started, true);
+});
+
+test("essay review validates Hebrew input, sends no learning history, and renders focused feedback", async () => {
+  const { createSmartLearningUI } = await import("../static/smart-learning-ui.mjs");
+  const engine = await enginePromise;
+  const root = makeCoachRoot();
+  const toasts = [];
+  let sent = null;
+  const essayText = "אני אוהב ללמוד עברית כי השפה מעניינת וחשובה לעתיד.";
+  const validFeedback = {
+    summaryArabic: "تعبير مفهوم، ويحتاج إلى تحسين الترابط.",
+    criteria: [
+      { criterion: "content", status: "strong", feedbackArabic: "الفكرة واضحة." },
+      { criterion: "organization", status: "developing", feedbackArabic: "استخدم رابطًا بين الجمل." },
+      { criterion: "vocabulary", status: "developing", feedbackArabic: "اختر مفردة أكاديمية أدق." },
+      { criterion: "grammar", status: "needs_work", feedbackArabic: "راجع الصياغة." }
+    ],
+    strengths: ["الفكرة مباشرة."],
+    corrections: [{ original: "השפה מעניינת", suggestion: "השפה מרתקת", reasonArabic: "اقتراح أسلوبي وليس خطأ إجباريًا." }],
+    nextStep: "اكتب جملة واحدة برابط سببي."
+  };
+  const ui = createSmartLearningUI({
+    engine, root, getContext: () => context,
+    aiClient: { run: async (task, input) => {
+      sent = { task, input };
+      return { ok: true, source: "gemini", data: validFeedback };
+    } },
+    onToast: message => toasts.push(message)
+  });
+
+  await ui.handleAction("smart-open-essay-review");
+  await ui.handleInput({ dataset: { smartInput: "coach-topic" }, value: "חשיבות הלמידה" });
+  await ui.handleInput({ dataset: { smartInput: "coach-essay" }, value: essayText });
+  await ui.handleAction("smart-coach-review-essay");
+
+  assert.equal(sent.task, "review_essay");
+  assert.equal(sent.input.essayText, essayText);
+  assert.equal(sent.input.topic, "חשיבות הלמידה");
+  assert.equal(Object.hasOwn(sent.input, "progress"), false);
+  assert.equal(ui.getSnapshot().aiResult.source, "gemini");
+  const html = root.getElementById("smart-coach-overlay-root").innerHTML;
+  assert.match(html, /المحتوى والارتباط بالموضوع/);
+  assert.match(html, /اقتراح أسلوبي وليس خطأ إجباريًا/);
+  assert.match(html, /الخطوة التالية/);
+
+  const invalidUI = createSmartLearningUI({
+    engine, root: makeCoachRoot(), getContext: () => context,
+    aiClient: { run: async () => { throw new Error("must not send non-Hebrew text"); } },
+    onToast: message => toasts.push(message)
+  });
+  await invalidUI.handleAction("smart-open-essay-review");
+  await invalidUI.handleInput({ dataset: { smartInput: "coach-essay" }, value: "هذا نص عربي وليس تعبيرًا عبريًا." });
+  const invalid = await invalidUI.handleAction("smart-coach-review-essay");
+  assert.equal(invalid.error, "essay_not_hebrew");
+  assert.ok(toasts.some(message => message.includes("باللغة العبرية")));
+});
+
+test("word-help action opens the shared coach from any vocabulary workspace", async () => {
+  const { createSmartLearningUI } = await import("../static/smart-learning-ui.mjs");
+  const engine = await enginePromise;
+  const root = makeCoachRoot();
+  let requested = null;
+  const ui = createSmartLearningUI({
+    engine, root, getContext: () => ({ ...context, activeArea: "library" }),
+    aiClient: { run: async (task, input) => {
+      requested = { task, input };
+      return { ok: true, source: "gemini", data: {
+        meaningArabic: "مرحبا", nuanceArabic: "تحية عند اللقاء",
+        examples: [{ hebrew: "שלום לך.", arabic: "مرحبًا بك." }]
+      } };
+    } }
+  });
+  const result = await ui.handleAction("smart-ai-explain", { dataset: { wordId: "a" } });
+  assert.equal(result.ok, true);
+  assert.equal(requested.task, "explain_word");
+  assert.equal(requested.input.wordHebrew, "שלום");
+  assert.equal(ui.getSnapshot().coachOpen, true);
+  const html = root.getElementById("smart-coach-overlay-root").innerHTML;
+  assert.match(html, /مرحبا/);
+  assert.match(html, /تحية عند اللقاء/);
+  assert.match(html, /مرحبًا بك/);
+});
+
+test("reading-lab contextual explain action is bound to the exact source sentence", async () => {
+  const { createSmartLearningUI } = await import("../static/smart-learning-ui.mjs");
+  const engine = await enginePromise;
+  const root = makeCoachRoot();
+  let sent = null;
+  const ui = createSmartLearningUI({
+    engine, root, getContext: () => ({ ...context, activeArea: "reading-lab" }),
+    aiClient: { run: async (task, input) => {
+      sent = { task, input };
+      return { ok: true, source: "gemini", data: {
+        meaningArabic: "البحث", nuanceArabic: "المعنى في سياق الجملة",
+        examples: [{ hebrew: "המחקר חשוב.", arabic: "البحث مهم." }]
+      } };
+    } }
+  });
+  const invalid = await ui.handleAction("smart-ai-explain-context", {
+    dataset: { wordHebrew: "המחקר", contextSentence: "תוצאות חשובות." }
+  });
+  assert.equal(invalid.error, "invalid_word_context");
+  assert.equal(sent, null);
+
+  const result = await ui.handleAction("smart-ai-explain-context", {
+    dataset: { wordHebrew: "המחקר", contextSentence: "המחקר חשוב מאוד." }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(sent.task, "explain_word");
+  assert.deepEqual(sent.input, { wordHebrew: "המחקר", contextSentence: "המחקר חשוב מאוד." });
+  assert.equal(ui.getSnapshot().coachOpen, true);
+  assert.match(root.getElementById("smart-coach-overlay-root").innerHTML, /المعنى في سياق الجملة/);
+});
+
 test("smart dashboard renders the onboarding, next action, plan, insights, and offline tools", async () => {
   const { createSmartLearningUI } = await import("../static/smart-learning-ui.mjs");
   const engine = await enginePromise;

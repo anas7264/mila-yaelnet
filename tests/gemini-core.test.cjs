@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createGeminiHandler, validateAIRequest } = require("../server/gemini-core.js");
+const { createGeminiHandler, validateAIRequest, validateAIResult } = require("../server/gemini-core.js");
 
 function responseRecorder() {
   return {
@@ -91,6 +91,66 @@ test("handler calls Gemini server-side and returns only validated structured out
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.source, "gemini");
   assert.equal(res.body.data.meaningArabic, "سلام");
+});
+
+test("AI request validator bounds contextual coaching and essay review inputs", () => {
+  const coach = validateAIRequest({ task: "study_coach", input: {
+    question: "ماذا أدرس؟", area: "dashboard", level: "beginner",
+    dailyMinutes: 20, dueCount: 2, weakWords: [{ he: "שלום", ar: "مرحبا", accuracy: 50 }]
+  } });
+  assert.equal(coach.ok, true);
+  assert.equal(validateAIRequest({ task: "study_coach", input: {
+    question: "سؤال", area: "unknown", level: "beginner",
+    dailyMinutes: 20, dueCount: 2, weakWords: []
+  } }).ok, false);
+  assert.equal(validateAIRequest({ task: "review_essay", input: {
+    topic: "", essayText: "אני אוהב ללמוד"
+  } }).ok, true);
+  assert.equal(validateAIRequest({ task: "review_essay", input: {
+    topic: "", essayText: "هذا نص عربي وليس تعبيرًا عبريًا"
+  } }).ok, false);
+  assert.equal(validateAIRequest({ task: "review_essay", input: {
+    topic: "", essayText: "x".repeat(2501)
+  } }).ok, false);
+});
+
+test("server validates contextual word source and structured essay corrections", () => {
+  const contextual = validateAIRequest({
+    task: "explain_word",
+    input: { wordHebrew: "המחקר", contextSentence: "המחקר חשוב מאוד." }
+  });
+  assert.equal(contextual.ok, true);
+  assert.equal(validateAIRequest({
+    task: "explain_word",
+    input: { wordHebrew: "המחקר", contextSentence: "התוצאות חשובות." }
+  }).ok, false);
+
+  const essay = "אני אוהב ללמוד עברית כי השפה מעניינת.";
+  const feedback = {
+    summaryArabic: "مراجعة تدريبية.",
+    criteria: [
+      { criterion: "content", status: "strong", feedbackArabic: "المحتوى مناسب." },
+      { criterion: "organization", status: "developing", feedbackArabic: "حسّن الربط." },
+      { criterion: "vocabulary", status: "developing", feedbackArabic: "أضف مفردات أدق." },
+      { criterion: "grammar", status: "needs_work", feedbackArabic: "راجع المطابقة." }
+    ],
+    strengths: ["المعنى واضح."],
+    corrections: [{ original: "השפה מעניינת", suggestion: "השפה מרתקת", reasonArabic: "اقتراح أسلوبي." }],
+    nextStep: "اكتب جملة واحدة مستخدمًا تعبيرًا أكاديميًا."
+  };
+  assert.equal(validateAIResult("review_essay", feedback, { essayText: essay }), true);
+  const ungrounded = { ...feedback, corrections: [{ ...feedback.corrections[0], original: "חלק שלא נכתב" }] };
+  assert.equal(validateAIResult("review_essay", ungrounded, { essayText: essay }), false);
+
+  const coach = {
+    answerArabic: "ابدأ بالمراجعة.",
+    steps: ["راجع خمس كلمات."],
+    suggestedAction: "practice_weak",
+    suggestedWordHebrew: "שלום",
+    confidence: "medium"
+  };
+  assert.equal(validateAIResult("study_coach", coach, { weakWords: [{ he: "שלום" }] }), true);
+  assert.equal(validateAIResult("study_coach", { ...coach, suggestedWordHebrew: "אחרת" }, { weakWords: [{ he: "שלום" }] }), false);
 });
 
 test("handler rejects malformed model JSON and never returns raw provider output", async () => {
