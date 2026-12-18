@@ -181,11 +181,12 @@ function createSmartLearningUI(options = {}) {
           '</strong><small>' + escapeHTML(item.arabic) + '</small></p>').join("");
     } else if (Array.isArray(data.paragraphs)) {
       const roleLabels = { introduction: "المقدمة", support_one: "الفكرة الأولى", support_two: "الفكرة الثانية أو الرأي المقابل", conclusion: "الخاتمة" };
+      const phraseMeanings = { "לדעתי,": "برأيي،", "ראשית,": "أولًا،", "בנוסף לכך,": "إضافة إلى ذلك،", "לסיכום,": "خلاصة القول،" };
       body = '<p><strong>الفكرة المركزية المقترحة:</strong> ' + escapeHTML(data.thesisIdeaArabic || "") + '</p>' +
         data.paragraphs.map(item => '<article class="smart-essay-plan-item"><strong>' + escapeHTML(roleLabels[item.role] || item.role) +
           '</strong><p>' + escapeHTML(item.purposeArabic) + '</p><small>سؤال يساعدك على بناء الفقرة: ' + escapeHTML(item.guidingQuestionArabic) +
           '</small><p dir="rtl"><bdi lang="he" dir="rtl">' + escapeHTML(item.phraseHebrew) + '</bdi><small>' +
-          escapeHTML(item.phraseMeaningArabic) + '</small></p></article>').join("") +
+          escapeHTML(phraseMeanings[item.phraseHebrew] || "") + '</small></p></article>').join("") +
         '<p class="smart-next-exercise"><strong>ابدأ بنفسك:</strong> ' + escapeHTML(data.nextStepArabic || "") + '</p>';
     } else if (Array.isArray(data.items) && data.items[0]?.questionHebrew) {
       body = '<p class="smart-muted">حاول الإجابة قبل فتح الحل. كل سؤال مرتبط بدليل مقتبس حرفيًا من النص.</p>' +
