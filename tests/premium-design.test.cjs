@@ -22,7 +22,7 @@ test("premium design is self-contained, responsive, and accessible", () => {
   const css = read("static/premium-design.css");
   assert.match(css, /--bg:\s*#f4f5f7/);
   assert.match(css, /:root\[data-theme="dark"\]/);
-  assert.match(css, /@media\s*\(max-width:980px\)/);
+  assert.match(css, /@media\s*\(max-width:920px\)/);
   assert.match(css, /@media\s*\(max-width:680px\)/);
   assert.match(css, /@media\s*\(prefers-reduced-motion:reduce\)/);
   assert.match(css, /:focus-visible/);
