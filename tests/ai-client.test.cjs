@@ -315,7 +315,7 @@ test("AI client validates evidence quotes and four-paragraph essay plans", async
   const { validateAIResult } = await import("../static/ai-client.mjs");
   const sourceText = "המחקר מצא כי פעילות גופנית משפרת את איכות החיים.";
   const reading = { items: [
-    { questionHebrew: "מה מצא המחקר?", answerHebrew: "פעילות גופנית", evidenceHebrew: "המחקר מצא", explanationArabic: "يوضح النص ذلك." },
+    { questionHebrew: "מה מצא המחקר?", answerHebrew: "פעילות גופנית", evidenceHebrew: "המחקר מצא כי פעילות גופנית", explanationArabic: "يوضح النص ذلك." },
     { questionHebrew: "מה משתפר?", answerHebrew: "איכות החיים", evidenceHebrew: "משפרת את איכות החיים", explanationArabic: "هذا هو الأثر المذكور." }
   ] };
   assert.equal(validateAIResult("reading_comprehension", reading, { sourceText }), true);
