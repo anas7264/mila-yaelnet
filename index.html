@@ -99,7 +99,13 @@
   <script src="/static/storage.js"></script>
 <script src="/static/expanded-vocabulary.js?v=1"></script>
   <script src="/static/academic-stage-data.js?v=1"></script>
-  <script src="/static/stage-vocabulary.js?v=1"></script>
+  <script>
+    // The stage-vocabulary module consumes YaelCatalog, which now arrives as
+    // validated JSON. Wait for that data before evaluating the dependent module.
+    window.MilaStageVocabularyReady = window.MilaCatalogReady.then(() =>
+      import("/static/stage-vocabulary.js?v=1")
+    );
+  </script>
   <script>window.MILA_ADAPTIVE_ENABLED = true;</script>
   <script src="/static/adaptive-engine.js?v=5"></script>
   <script src="/sync-config.js?v=3"></script>
@@ -171,6 +177,7 @@
       const [engineModule, fsrsLibrary] = await fsrsRuntimeReady;
       await Promise.all([
         window.MilaCatalogReady,
+        window.MilaStageVocabularyReady,
         smartLearningModulesReady
       ]);
       window.MilaFSRS = await engineModule.createFSRSEngine(fsrsLibrary);
