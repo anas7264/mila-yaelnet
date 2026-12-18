@@ -90,7 +90,7 @@
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <div id="modalRoot"></div>
-  <script src="/static/catalog.js?v=2"></script>
+  <script src="/static/catalog.js?v=3"></script>
   <script src="/static/word-index.js?v=1"></script>
   <script src="/static/quiz-engine.js"></script>
   <script src="/static/storage.js"></script>
@@ -172,9 +172,14 @@
     });
 
     window.MilaFSRSReady = (async () => {
-      await readingLabReady;
-      await expressionModulesReady;
-      await smartLearningModulesReady;
+      // The catalogue is fetched as JSON while optional modules load. Its native
+      // JSON parser avoids compiling the entire 1,400-word list as JavaScript.
+      await Promise.all([
+        window.MilaCatalogReady,
+        readingLabReady,
+        expressionModulesReady,
+        smartLearningModulesReady
+      ]);
       const [engineModule, fsrsLibrary] = await Promise.all([
         import("/static/fsrs-engine.mjs?v=4"),
         import("https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm")
