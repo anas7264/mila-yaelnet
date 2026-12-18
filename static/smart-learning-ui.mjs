@@ -41,6 +41,7 @@ function createSmartLearningUI(options = {}) {
     coachQuestion: "",
     coachTopic: "",
     coachEssay: "",
+    coachPlanTopic: "",
     coachReturnFocus: null,
     aiTask: "",
     aiToolsOpen: false
@@ -75,7 +76,9 @@ function createSmartLearningUI(options = {}) {
       '<li><span dir="auto"><strong>' + escapeHTML(item.hebrew) + '</strong><small>' +
       escapeHTML(item.meaningArabic) + '</small></span><span class="smart-confusion-arrow">↔</span><span dir="auto"><strong>' +
       escapeHTML(item.confusedHebrew) + '</strong><small>' + escapeHTML(item.confusedMeaningArabic) +
-      '</small></span><small class="smart-confusion-count">' + escapeHTML(item.count) + ' مرات</small></li>'
+      '</small></span><small class="smart-confusion-count">' + escapeHTML(item.count) + ' مرات</small>' +
+      '<button type="button" class="smart-confusion-help" data-action="smart-ai-contrast" data-word-id="' +
+      escapeHTML(item.wordId) + '" data-confused-word-id="' + escapeHTML(item.confusedWithId) + '">فسّر الفرق ✦</button></li>'
     ).join("");
   }
   function renderHeatmap(items) {
@@ -176,6 +179,29 @@ function createSmartLearningUI(options = {}) {
         (data.nuanceArabic ? '<p>' + escapeHTML(data.nuanceArabic) + '</p>' : "") +
         data.examples.map(item => '<p dir="auto"><strong>' + escapeHTML(item.hebrew) +
           '</strong><small>' + escapeHTML(item.arabic) + '</small></p>').join("");
+    } else if (Array.isArray(data.paragraphs)) {
+      const roleLabels = { introduction: "المقدمة", support_one: "الفكرة الأولى", support_two: "الفكرة الثانية أو الرأي المقابل", conclusion: "الخاتمة" };
+      const phraseMeanings = { "לדעתי,": "برأيي،", "ראשית,": "أولًا،", "בנוסף לכך,": "إضافة إلى ذلك،", "לסיכום,": "خلاصة القول،" };
+      body = '<p><strong>الفكرة المركزية المقترحة:</strong> ' + escapeHTML(data.thesisIdeaArabic || "") + '</p>' +
+        data.paragraphs.map(item => '<article class="smart-essay-plan-item"><strong>' + escapeHTML(roleLabels[item.role] || item.role) +
+          '</strong><p>' + escapeHTML(item.purposeArabic) + '</p><small>سؤال يساعدك على بناء الفقرة: ' + escapeHTML(item.guidingQuestionArabic) +
+          '</small><p dir="rtl"><bdi lang="he" dir="rtl">' + escapeHTML(item.phraseHebrew) + '</bdi><small>' +
+          escapeHTML(phraseMeanings[item.phraseHebrew] || "") + '</small></p></article>').join("") +
+        '<p class="smart-next-exercise"><strong>ابدأ بنفسك:</strong> ' + escapeHTML(data.nextStepArabic || "") + '</p>';
+    } else if (Array.isArray(data.items) && data.items[0]?.questionHebrew) {
+      body = '<p class="smart-muted">حاول الإجابة قبل فتح الحل. كل سؤال مرتبط بدليل مقتبس حرفيًا من النص.</p>' +
+        data.items.map((item, index) => '<details class="smart-reading-question"><summary><span>سؤال ' + (index + 1) +
+          '</span><strong lang="he" dir="rtl">' + escapeHTML(item.questionHebrew) + '</strong></summary>' +
+          '<p><strong>الإجابة:</strong> <bdi lang="he" dir="rtl">' + escapeHTML(item.answerHebrew) + '</bdi></p>' +
+          '<blockquote lang="he" dir="rtl">' + escapeHTML(item.evidenceHebrew) + '</blockquote>' +
+          '<small>' + escapeHTML(item.explanationArabic) + '</small></details>').join("");
+    } else if (data.differenceArabic) {
+      body = '<p>' + escapeHTML(data.differenceArabic) + '</p>' +
+        '<article><strong>متى تستخدم ' + escapeHTML(state.contrastWordA || "الكلمة الأولى") + '؟</strong><p>' +
+        escapeHTML(data.wordAUsageArabic) + '</p></article>' +
+        '<article><strong>متى تستخدم ' + escapeHTML(state.contrastWordB || "الكلمة الثانية") + '؟</strong><p>' +
+        escapeHTML(data.wordBUsageArabic) + '</p></article>' +
+        '<p class="smart-next-exercise"><strong>طريقة للتذكر:</strong> ' + escapeHTML(data.memoryTipArabic) + '</p>';
     } else if (Array.isArray(data.items)) {
       body = data.items.map(item => '<article><strong>' + escapeHTML(item.question) +
         '</strong><p dir="auto">' + escapeHTML(item.answer) + '</p><small>' +
@@ -218,7 +244,7 @@ function createSmartLearningUI(options = {}) {
       '<header class="smart-panel-head"><div><p class="smart-eyebrow">تعلم موجه بالبيانات</p><h2 id="smart-learning-title">مسار تعلمك الذكي</h2>' +
       '<p>Gemini عند توفره، ومحرك Mila المحلي بديل دائم عند انقطاع الخدمة.</p></div><div class="smart-panel-head-actions">' +
       '<button type="button" class="button button-primary button-small" data-action="smart-open-coach">اسأل مساعد Mila</button>' +
-      '<button type="button" class="button button-secondary button-small" data-action="smart-open-essay-review">راجع تعبيري</button>' +
+      '<button type="button" class="button button-secondary button-small" data-action="smart-open-essay-review">راجع تعبيري</button><button type="button" class="button button-secondary button-small" data-action="smart-open-essay-plan">خطّط لتعبيرك</button>' +
       '<button type="button" class="button button-secondary button-small" data-action="smart-open-palette">لوحة الأوامر · Ctrl K</button>' +
       (resume ? '<button type="button" class="button button-quiet button-small" data-action="smart-resume">متابعة آخر دراسة</button>' : "") +
       '</div></header>' +
@@ -290,7 +316,7 @@ function createSmartLearningUI(options = {}) {
     if (!host) return;
     if (!state.coachOpen) { host.innerHTML = ""; return; }
     const ctx = context();
-    const tab = state.coachTab === "essay" ? "essay" : "question";
+    const tab = ["essay", "plan"].includes(state.coachTab) ? state.coachTab : "question";
     const count = countHebrewWords(state.coachEssay);
     const areaLabel = ({
       dashboard: "الرئيسية", stages: "المراحل", stage: "المرحلة الحالية", studio: "مختبر التدريب",
@@ -300,15 +326,17 @@ function createSmartLearningUI(options = {}) {
     host.innerHTML = '<div class="smart-command-backdrop smart-coach-backdrop"><section class="smart-command-dialog smart-coach-dialog" role="dialog" aria-modal="true" aria-labelledby="smart-coach-title">' +
       '<header><div><strong id="smart-coach-title">مساعد Mila الدراسي</strong><small>خطوة واضحة، لا قائمة طويلة من المهام</small></div><button type="button" data-action="smart-close-coach" aria-label="إغلاق المساعد">×</button></header>' +
       '<div class="smart-coach-context">أنت في: ' + escapeHTML(areaLabel) + ' · يستخدم المساعد مؤشرات مختصرة عن المراجعات والكلمات التي تحتاج إلى تقوية فقط، ولا يرسل سجل تقدمك كاملًا.</div>' +
-      '<div class="smart-coach-tabs" role="tablist"><button type="button" role="tab" aria-selected="' + (tab === "question") + '" class="' + (tab === "question" ? "active" : "") + '" data-action="smart-coach-tab" data-tab="question">اسأل عن دراستك</button><button type="button" role="tab" aria-selected="' + (tab === "essay") + '" class="' + (tab === "essay" ? "active" : "") + '" data-action="smart-coach-tab" data-tab="essay">راجع تعبيرًا عبريًا</button></div>' +
+      '<div class="smart-coach-tabs" role="tablist"><button type="button" role="tab" aria-selected="' + (tab === "question") + '" class="' + (tab === "question" ? "active" : "") + '" data-action="smart-coach-tab" data-tab="question">اسأل عن دراستك</button><button type="button" role="tab" aria-selected="' + (tab === "plan") + '" class="' + (tab === "plan" ? "active" : "") + '" data-action="smart-coach-tab" data-tab="plan">خطّط للتعبير</button><button type="button" role="tab" aria-selected="' + (tab === "essay") + '" class="' + (tab === "essay" ? "active" : "") + '" data-action="smart-coach-tab" data-tab="essay">راجع تعبيرًا</button></div>' +
       (tab === "question"
         ? '<div class="smart-coach-form"><label for="smartCoachQuestion">ما الذي تريد المساعدة فيه؟</label><textarea id="smartCoachQuestion" class="control" rows="3" maxlength="700" data-smart-input="coach-question" placeholder="مثال: لدي وقت قصير اليوم، ما أفضل شيء أراجعه؟">' + escapeHTML(state.coachQuestion) + '</textarea><div class="smart-coach-suggestions"><button type="button" data-action="smart-coach-prompt" data-prompt="ماذا أدرس الآن بناءً على تقدمي؟">ماذا أدرس الآن؟</button><button type="button" data-action="smart-coach-prompt" data-prompt="لماذا أكرر الأخطاء وكيف أتدرب عليها؟">كيف أعالج أخطائي؟</button><button type="button" data-action="smart-coach-prompt" data-prompt="كيف أوزع عشر دقائق دراسة اليوم؟">خطة 10 دقائق</button></div><button type="button" class="button button-primary" data-action="smart-coach-ask" ' + (state.aiBusy || !state.coachQuestion.trim() ? "disabled" : "") + '>أرسل السؤال</button></div>'
-        : '<div class="smart-coach-form"><label for="smartCoachTopic">موضوع التعبير (اختياري)</label><input id="smartCoachTopic" class="control" maxlength="200" data-smart-input="coach-topic" value="' + escapeHTML(state.coachTopic) + '" placeholder="اكتب عنوان الموضوع بكلمات قليلة"><label for="smartCoachEssay">التعبير العبري</label><textarea id="smartCoachEssay" class="control smart-coach-essay" rows="8" maxlength="2500" data-smart-input="coach-essay" placeholder="الصق أو اكتب تعبيرك بالعبرية…">' + escapeHTML(state.coachEssay) + '</textarea><div class="smart-essay-count" aria-live="polite"><strong>' + count + ' كلمة عبرية</strong><span>' + (count < 100 ? 'أقل من مجال التدريب المقترح' : count > 130 ? 'أكثر من مجال التدريب المقترح' : 'ضمن مجال التدريب المقترح') + ' · الهدف التدريبي 100–130 كلمة</span></div><p class="smart-muted">التقييم تدريبي وليس علامة رسمية. سيعرض نقاط القوة وتعديلات قليلة تحافظ على فكرتك، ولا يعيد كتابة التعبير بدلًا منك.</p><button type="button" class="button button-primary" data-action="smart-coach-review-essay" ' + (state.aiBusy || !state.coachEssay.trim() ? "disabled" : "") + '>راجع التعبير</button></div>'
+        : tab === "essay"
+          ? '<div class="smart-coach-form"><label for="smartCoachTopic">موضوع التعبير (اختياري)</label><input id="smartCoachTopic" class="control" maxlength="200" data-smart-input="coach-topic" value="' + escapeHTML(state.coachTopic) + '" placeholder="اكتب عنوان الموضوع بكلمات قليلة"><label for="smartCoachEssay">التعبير العبري</label><textarea id="smartCoachEssay" class="control smart-coach-essay" rows="8" maxlength="2500" data-smart-input="coach-essay" placeholder="الصق أو اكتب تعبيرك بالعبرية…">' + escapeHTML(state.coachEssay) + '</textarea><div class="smart-essay-count" aria-live="polite"><strong>' + count + ' كلمة عبرية</strong><span>' + (count < 100 ? 'أقل من مجال التدريب المقترح' : count > 130 ? 'أكثر من مجال التدريب المقترح' : 'ضمن مجال التدريب المقترح') + ' · الهدف التدريبي 100–130 كلمة</span></div><p class="smart-muted">التقييم تدريبي وليس علامة رسمية. سيعرض نقاط القوة وتعديلات قليلة تحافظ على فكرتك، ولا يعيد كتابة التعبير بدلًا منك.</p><button type="button" class="button button-primary" data-action="smart-coach-review-essay" ' + (state.aiBusy || !state.coachEssay.trim() ? "disabled" : "") + '>راجع التعبير</button></div>'
+          : '<div class="smart-coach-form"><label for="smartCoachPlanTopic">موضوع التعبير</label><input id="smartCoachPlanTopic" class="control" maxlength="200" data-smart-input="coach-plan-topic" value="' + escapeHTML(state.coachPlanTopic) + '" placeholder="مثال: האם כדאי ללמוד באוניברסיטה?"><label for="smartCoachPlanStance">موقفك من الموضوع</label><select id="smartCoachPlanStance" class="control" data-smart-input="coach-plan-stance"><option value="unspecified">ساعدني في تحديد الموقف</option><option value="agree">أؤيد الفكرة</option><option value="disagree">أعارض الفكرة</option><option value="balanced">أعرض الجانبين بتوازن</option></select><p class="smart-muted">سيبني المساعد مخططًا من أربع فقرات وأسئلة توجيهية وبدايات جمل قصيرة؛ لن يكتب التعبير كاملًا بدلًا منك.</p><button type="button" class="button button-primary" data-action="smart-coach-build-essay-plan" ' + (state.aiBusy || !state.coachPlanTopic.trim() ? "disabled" : "") + '>ابنِ مخطط التعبير</button></div>'
       ) +
       '<div id="smart-coach-output" class="smart-coach-output" aria-live="polite">' + renderAIResult() + '</div>' +
-      '<footer><small>لا نحفظ السؤال أو التعبير في سجل التعلم. عند سؤال المساعد، يُرسل السؤال مع مؤشرات تعلم محدودة (المراجعات المستحقة وما يصل إلى خمس كلمات تحتاج إلى تقوية). عند مراجعة التعبير، يُرسل الموضوع الاختياري ونص التعبير إلى Google Gemini لمعالجتهما.</small></footer>' +
+      '<footer><small>لا نحفظ السؤال أو التعبير في سجل التعلم. عند سؤال المساعد، يُرسل السؤال مع مؤشرات تعلم محدودة (المراجعات المستحقة وما يصل إلى خمس كلمات تحتاج إلى تقوية). عند تخطيط التعبير، يُرسل عنوان الموضوع وموقفك إلى Google Gemini. عند مراجعة التعبير، يُرسل الموضوع ونص التعبير. وعند إنشاء أسئلة فهم من مختبر النصوص، يُرسل المقطع الذي اخترته فقط بعد ضغطك على زر الإنشاء.</small></footer>' +
       '</section></div>';
-    const area = host.querySelector(tab === "essay" ? "#smartCoachEssay" : "#smartCoachQuestion");
+    const area = host.querySelector(tab === "essay" ? "#smartCoachEssay" : tab === "plan" ? "#smartCoachPlanTopic" : "#smartCoachQuestion");
     if (state.coachFocus) {
       state.coachFocus = false;
       area?.focus?.();
@@ -318,7 +346,7 @@ function createSmartLearningUI(options = {}) {
     if (state.paletteOpen) closePalette();
     if (!state.coachOpen) state.coachReturnFocus = root?.activeElement || null;
     state.coachOpen = true;
-    state.coachTab = tab === "essay" ? "essay" : "question";
+    state.coachTab = ["essay", "plan"].includes(tab) ? tab : "question";
     state.aiResult = null;
     state.aiTask = "";
     state.coachFocus = true;
@@ -391,6 +419,7 @@ function createSmartLearningUI(options = {}) {
     return (context().words || []).find(word => word.id === wordId) || null;
   }
   async function runAI(task, input) {
+    if (state.aiBusy) return { ok: false, source: "local", error: "ai_busy" };
     state.aiBusy = true;
     state.aiResult = null;
     state.aiTask = task;
@@ -486,9 +515,10 @@ function createSmartLearningUI(options = {}) {
     const dataset = target?.dataset || {};
     if (action === "smart-open-coach") return openCoachDialog("question");
     if (action === "smart-open-essay-review") return openCoachDialog("essay");
+    if (action === "smart-open-essay-plan") return openCoachDialog("plan");
     if (action === "smart-close-coach") return closeCoachDialog();
     if (action === "smart-coach-tab") {
-      state.coachTab = dataset.tab === "essay" ? "essay" : "question";
+      state.coachTab = ["essay", "plan"].includes(dataset.tab) ? dataset.tab : "question";
       state.aiResult = null;
       state.coachFocus = true;
       renderCoachDialog();
@@ -502,6 +532,41 @@ function createSmartLearningUI(options = {}) {
     }
     if (action === "smart-coach-ask") return askCoach();
     if (action === "smart-coach-review-essay") return reviewEssay();
+    if (action === "smart-coach-build-essay-plan") {
+      const topic = readValue(root, "coach-plan-topic").trim().slice(0, 200);
+      const stance = readValue(root, "coach-plan-stance") || "unspecified";
+      if (topic.length < 5) {
+        options.onToast?.("اكتب موضوعًا واضحًا من خمس حروف على الأقل.");
+        return { ok: false, error: "topic_too_short" };
+      }
+      if (!["agree", "disagree", "balanced", "unspecified"].includes(stance)) return { ok: false, error: "invalid_stance" };
+      state.coachPlanTopic = topic;
+      return runAI("essay_plan", { topic, stance, level: state.preferences.level });
+    }
+    if (action === "smart-ai-reading-quiz") {
+      const sourceText = String(dataset.sourceText || "").trim();
+      if (!/[א-ת]/u.test(sourceText) || sourceText.length > 3000) {
+        options.onToast?.(sourceText.length > 3000 ? "قسّم النص إلى مقطع أقصر (حتى 3000 حرف) لإنشاء أسئلة دقيقة." : "أعد تحليل نص عبري قبل إنشاء أسئلة الفهم.");
+        return { ok: false, error: "invalid_reading_source" };
+      }
+      openCoachDialog("question");
+      state.coachQuestion = "أنشئ أسئلة فهم من النص الذي أعمل عليه في مختبر النصوص.";
+      state.coachFocus = false;
+      renderCoachDialog();
+      return runAI("reading_comprehension", { sourceText, level: state.preferences.level });
+    }
+    if (action === "smart-ai-contrast") {
+      const first = getWord(dataset.wordId);
+      const second = getWord(dataset.confusedWordId);
+      if (!first || !second || first.id === second.id) return { ok: false, error: "invalid_word_pair" };
+      state.contrastWordA = first.he;
+      state.contrastWordB = second.he;
+      openCoachDialog("question");
+      state.coachQuestion = "فسّر لي الفرق بين كلمتين أخلط بينهما اعتمادًا على معاني قاموسي.";
+      state.coachFocus = false;
+      renderCoachDialog();
+      return runAI("contrast_words", { wordHebrew: first.he, meaningArabic: first.ar, confusedHebrew: second.he, confusedMeaningArabic: second.ar });
+    }
     if (action === "smart-ai-explain-context") {
       const wordHebrew = String(dataset.wordHebrew || "").trim().slice(0, 120);
       const contextSentence = String(dataset.contextSentence || "").trim().slice(0, 260);
@@ -645,6 +710,12 @@ function createSmartLearningUI(options = {}) {
     if (name === "coach-topic") {
       state.coachTopic = String(target.value || "").slice(0, 200);
       return state.coachTopic;
+    }
+    if (name === "coach-plan-topic") {
+      state.coachPlanTopic = String(target.value || "").slice(0, 200);
+      const send = root?.querySelector?.('[data-action="smart-coach-build-essay-plan"]');
+      if (send) send.disabled = state.aiBusy || state.coachPlanTopic.trim().length < 5;
+      return state.coachPlanTopic;
     }
     if (name === "coach-essay") {
       state.coachEssay = String(target.value || "").slice(0, 2500);

@@ -382,3 +382,60 @@ test("reminder dismissal persists once-per-day and stays session-local for each-
   await visitUI.handleAction("smart-dismiss-reminder");
   assert.doesNotMatch(visitUI.renderDashboardPanel(), /smart-reminder-banner/);
 });
+
+
+test("essay planner sends only the topic, selected stance and learner level", async () => {
+  const { createSmartLearningUI } = await import("../static/smart-learning-ui.mjs");
+  const engine = await enginePromise;
+  const root = makeCoachRoot();
+  const values = {
+    "coach-plan-topic": { value: "האם כדאי ללמוד באוניברסיטה?" },
+    "coach-plan-stance": { value: "agree" }
+  };
+  root.querySelector = selector => {
+    const key = selector.match(/data-smart-input="([^"]+)"/)?.[1];
+    return key ? values[key] || null : null;
+  };
+  let sent = null;
+  const ui = createSmartLearningUI({
+    engine, root, getContext: () => context, getPreferences: () => ({ level: "intermediate" }),
+    aiClient: { run: async (task, input) => {
+      sent = { task, input };
+      return { ok: true, source: "gemini", data: { thesisIdeaArabic: "فكرة مركزية", paragraphs: [
+        { role: "introduction", purposeArabic: "مقدمة", guidingQuestionArabic: "لماذا؟", phraseHebrew: "לדעתי," },
+        { role: "support_one", purposeArabic: "سبب أول", guidingQuestionArabic: "ما السبب؟", phraseHebrew: "ראשית," },
+        { role: "support_two", purposeArabic: "سبب ثان", guidingQuestionArabic: "ما الآخر؟", phraseHebrew: "בנוסף לכך," },
+        { role: "conclusion", purposeArabic: "خاتمة", guidingQuestionArabic: "ما النتيجة؟", phraseHebrew: "לסיכום," }
+      ], nextStepArabic: "اكتب المقدمة بنفسك." } };
+    } }
+  });
+  await ui.handleAction("smart-open-essay-plan");
+  const html = root.getElementById("smart-coach-overlay-root").innerHTML;
+  assert.match(html, /ابنِ مخطط التعبير/);
+  const result = await ui.handleAction("smart-coach-build-essay-plan");
+  assert.equal(result.ok, true);
+  assert.equal(sent.task, "essay_plan");
+  assert.deepEqual(sent.input, { topic: "האם כדאי ללמוד באוניברסיטה?", stance: "agree", level: "intermediate" });
+  assert.match(root.getElementById("smart-coach-overlay-root").innerHTML, /الفكرة المركزية المقترحة/);
+});
+
+test("confusion coach uses the exact two vocabulary entries from recorded mistakes", async () => {
+  const { createSmartLearningUI } = await import("../static/smart-learning-ui.mjs");
+  const engine = await enginePromise;
+  let sent = null;
+  const ui = createSmartLearningUI({
+    engine, getContext: () => context,
+    aiClient: { run: async (task, input) => {
+      sent = { task, input };
+      return { ok: true, source: "gemini", data: {
+        differenceArabic: "يختلف الاستعمال بحسب المعنى المسجل.",
+        wordAUsageArabic: "المعنى الأول.", wordBUsageArabic: "المعنى الثاني.", memoryTipArabic: "اربط كل كلمة بمعناها."
+      } };
+    } }
+  });
+  const dashboard = ui.renderDashboardPanel();
+  assert.match(dashboard, /data-action="smart-ai-contrast"/);
+  await ui.handleAction("smart-ai-contrast", { dataset: { wordId: "a", confusedWordId: "b" } });
+  assert.equal(sent.task, "contrast_words");
+  assert.deepEqual(sent.input, { wordHebrew: "שלום", meaningArabic: "مرحبا", confusedHebrew: "שוויון", confusedMeaningArabic: "مساواة" });
+});

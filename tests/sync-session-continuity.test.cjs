@@ -48,6 +48,6 @@ test("new sync script is cache-busted and precached", () => {
   const html = read("index.html");
   const sw = read("static/sw.js");
   assert.match(html, /import\("\/sync.js\?v=15"\)/);
-  assert.equal(sw.includes("mila-yaelnet-v75"), true);
+  assert.equal(sw.includes("mila-yaelnet-v76"), true);
   assert.equal(sw.includes('"/sync.js?v=15"'), true);
 });

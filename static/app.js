@@ -80,6 +80,7 @@
       startStudioSession({ ...ui.studioDraft, source: "all", targetWordIds: ids, count: "all", mode: "he-ar", noRepeat: true });
       return ui.view === "session";
     },
+    onAI: (sourceText) => smartLearningUI?.handleAction("smart-ai-reading-quiz", { dataset: { sourceText } }) || false,
     onToast: (message, kind) => toast(message, kind)
   }) || null;
 

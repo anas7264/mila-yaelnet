@@ -98,7 +98,7 @@ try {
         }, { once: true });
       });
     }
-    const cache = await caches.open("mila-yaelnet-v75");
+    const cache = await caches.open("mila-yaelnet-v76");
     return {
       active: ready.active?.state,
       controlled: Boolean(navigator.serviceWorker.controller),
@@ -107,9 +107,9 @@ try {
       runtime: Boolean(await cache.match("https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm")),
       app: Boolean(await cache.match("/static/app.js")),
       catalogue: Boolean(await cache.match("/static/catalog.js?v=2")),
-      readingLab: Boolean(await cache.match("/static/reading-lab.mjs?v=2")),
-      smartCoach: Boolean(await cache.match("/static/smart-learning-ui.mjs?v=4")),
-      aiClient: Boolean(await cache.match("/static/ai-client.mjs?v=3"))
+      readingLab: Boolean(await cache.match("/static/reading-lab.mjs?v=3")),
+      smartCoach: Boolean(await cache.match("/static/smart-learning-ui.mjs?v=5")),
+      aiClient: Boolean(await cache.match("/static/ai-client.mjs?v=4"))
     };
   });
 
@@ -185,15 +185,33 @@ try {
     Object.keys(localStorage).some(key => (localStorage.getItem(key) || "").includes(essay)),
   offlineEssay);
   assert.equal(essayPersistence, false, "essay review must not persist learner text");
-  assert.deepEqual(offlineAIRequests, [], "offline essay review must never call Gemini");
+
+  // Planning is also transient and must degrade safely without a Gemini call.
+  await offlinePage.locator('[data-action="smart-coach-tab"][data-tab="plan"]').click();
+  const offlineTopic = "האם כדאי ללמוד באוניברסיטה?";
+  await offlinePage.locator("#smartCoachPlanTopic").fill(offlineTopic);
+  await offlinePage.locator('[data-action="smart-coach-build-essay-plan"]').click();
+  await offlinePage.locator(".smart-coach-output").getByText(/أنت دون اتصال؛ لم نرسل نصك/).waitFor();
+  const planPersistence = await offlinePage.evaluate(topic =>
+    Object.keys(localStorage).some(key => (localStorage.getItem(key) || "").includes(topic)),
+  offlineTopic);
+  assert.equal(planPersistence, false, "essay planning topic must not be persisted");
+
+  assert.deepEqual(offlineAIRequests, [], "offline AI tasks must never call Gemini");
   await offlinePage.keyboard.press("Escape");
   assert.equal(await offlinePage.locator(".smart-coach-dialog").count(), 0,
     "essay-review dialog must close before navigating to another learning area");
 
   // The new reading-lab module must be available and usable without network.
   await offlinePage.locator('#mainNav button[data-view="reading-lab"]').click();
-  await offlinePage.locator("#appView .reading-lab-source").fill("קוואזימטריצה מתארת מבנה מורכב. קוואזימטריצה דורשת בדיקה.");
+  const offlinePassage = "קוואזימטריצה מתארת מבנה מורכב. קוואזימטריצה דורשת בדיקה.";
+  await offlinePage.locator("#appView .reading-lab-source").fill(offlinePassage);
   await offlinePage.locator('[data-action="reading-lab-analyze"]').click();
+  await offlinePage.locator('[data-action="reading-lab-ai-quiz"]').click();
+  await offlinePage.locator(".smart-coach-dialog").waitFor();
+  await offlinePage.locator(".smart-coach-output").getByText(/أنت دون اتصال؛ لم نرسل نصك/).waitFor();
+  assert.deepEqual(offlineAIRequests, [], "reading comprehension must not call Gemini offline");
+  await offlinePage.keyboard.press("Escape");
   const offlineCandidate = offlinePage.locator('input[data-reading-select="קוואזימטריצה"]');
   await offlineCandidate.waitFor();
   await offlineCandidate.check();
