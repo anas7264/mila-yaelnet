@@ -190,3 +190,34 @@ test("server rejects AI examples, drills, and paragraph corrections not grounded
   paragraph.corrections[0].original = "לומד עברית";
   assert.equal(validateAIResult("review_paragraph", paragraph, { learnerText: "אני לומד עברית." }), true);
 });
+
+
+test("new AI learning tasks enforce bounded inputs and source-grounded outputs", () => {
+  const contrastInput = { task: "contrast_words", input: {
+    wordHebrew: "מחקר", meaningArabic: "بحث", confusedHebrew: "בדיקה", confusedMeaningArabic: "فحص"
+  } };
+  assert.equal(validateAIRequest(contrastInput).ok, true);
+  assert.equal(validateAIRequest({ ...contrastInput, input: { ...contrastInput.input, confusedHebrew: "מחקר" } }).ok, false);
+
+  const passage = "המחקר מצא כי פעילות גופנית משפרת את איכות החיים.";
+  const readingInput = { task: "reading_comprehension", input: { sourceText: passage, level: "intermediate" } };
+  assert.equal(validateAIRequest(readingInput).ok, true);
+  assert.equal(validateAIRequest({ task: "reading_comprehension", input: { sourceText: "English only", level: "intermediate" } }).ok, false);
+  const readingOutput = { items: [
+    { questionHebrew: "מה מצא המחקר?", answerHebrew: "פעילות גופנית משפרת את איכות החיים", evidenceHebrew: "פעילות גופנית משפרת את איכות החיים", explanationArabic: "الدليل يذكر النتيجة مباشرة." },
+    { questionHebrew: "ما موضوع البحث؟", answerHebrew: "פעילות גופנית", evidenceHebrew: "המחקר מצא", explanationArabic: "توضح بداية النص موضوع النتيجة." }
+  ] };
+  assert.equal(validateAIResult("reading_comprehension", readingOutput, { sourceText: passage }), true);
+  assert.equal(validateAIResult("reading_comprehension", { ...readingOutput, items: [readingOutput.items[0], { ...readingOutput.items[1], evidenceHebrew: "معلومة غير موجودة" }] }, { sourceText: passage }), false);
+
+  const planInput = { task: "essay_plan", input: { topic: "האם כדאי ללמוד באוניברסיטה?", stance: "agree", level: "intermediate" } };
+  assert.equal(validateAIRequest(planInput).ok, true);
+  const plan = { thesisIdeaArabic: "التعليم الجامعي يفتح فرصًا ويطور التفكير.", paragraphs: [
+    { role: "introduction", purposeArabic: "عرض الموضوع.", guidingQuestionArabic: "لماذا يهم الموضوع؟", phraseHebrew: "לדעתי,", phraseMeaningArabic: "برأيي" },
+    { role: "support_one", purposeArabic: "شرح الفائدة الأولى.", guidingQuestionArabic: "ما الفائدة؟", phraseHebrew: "ראשית,", phraseMeaningArabic: "أولًا" },
+    { role: "support_two", purposeArabic: "شرح فائدة ثانية.", guidingQuestionArabic: "ما الدليل؟", phraseHebrew: "בנוסף לכך,", phraseMeaningArabic: "إضافة إلى ذلك" },
+    { role: "conclusion", purposeArabic: "تلخيص الموقف.", guidingQuestionArabic: "ما النتيجة؟", phraseHebrew: "לסיכום,", phraseMeaningArabic: "خلاصة القول" }
+  ], nextStepArabic: "اكتب المقدمة بأسلوبك." };
+  assert.equal(validateAIResult("essay_plan", plan, planInput.input), true);
+  assert.equal(validateAIResult("essay_plan", { ...plan, paragraphs: plan.paragraphs.slice(1) }, planInput.input), false);
+});
