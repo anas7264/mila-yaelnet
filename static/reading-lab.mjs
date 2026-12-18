@@ -96,6 +96,7 @@ function createReadingLabUI(options = {}) {
   const getWords = typeof options.getWords === "function" ? options.getWords : () => [];
   const onImport = typeof options.onImport === "function" ? options.onImport : () => ({ ok: false });
   const onPractice = typeof options.onPractice === "function" ? options.onPractice : () => false;
+  const onAI = typeof options.onAI === "function" ? options.onAI : () => false;
   const onToast = typeof options.onToast === "function" ? options.onToast : () => {};
   const state = {
     text: "",
@@ -164,12 +165,14 @@ function createReadingLabUI(options = {}) {
         '<section class="panel-card"><div class="panel-heading"><div><h2>2. الكلمات التي تعرفها المنصة</h2>' +
         '<p>مطابقة حرفية بعد إزالة التشكيل العبري، وليست تحليلًا للجذور.</p></div></div>' + renderKnown() + '</section>' +
         '<section class="panel-card"><div class="panel-heading"><div><h2>3. ابنِ قاموس النص الشخصي</h2>' +
-        '<p>اختر الكلمات المهمة، ثم اكتب معناها الدقيق في سياق الجملة.</p></div><span class="badge badge-gold">' +
+        '<p>اختر الكلمات المهمة، ثم اكتب معناها الدقيق في سياق الجملة. يمكنك أيضًا إنشاء أسئلة فهم؛ عند الضغط على الزر سيُرسل النص الكامل إلى Google Gemini، ولا يحدث ذلك تلقائيًا.</p></div><span class="badge badge-gold">' +
         selectedCount + ' محددة</span></div>' +
         (analysis.truncated ? '<p class="reading-lab-notice">عُرضت أكثر ' + MAX_CANDIDATES + ' مفردة تكرارًا؛ يمكنك تقسيم النص الطويل إلى مقاطع لتحليل أدق.</p>' : '') +
         '<div class="reading-lab-candidates">' + renderCandidates() + '</div>' +
         '<div class="reading-lab-actions"><button type="button" class="button button-primary" data-action="reading-lab-import"' +
         (selectedCount ? "" : " disabled") + '>أضف المحدد إلى مكتبتي (' + selectedCount + ')</button>' +
+        (state.text.length <= 3000 ? '<button type="button" class="button button-secondary" data-action="reading-lab-ai-quiz">أنشئ أسئلة فهم من النص ✦</button>' :
+          '<p class="reading-lab-muted">لإنشاء أسئلة فهم بالذكاء الاصطناعي، قسّم النص إلى مقاطع لا تتجاوز 3000 حرف.</p>') +
         (importedIds.length ? '<button type="button" class="button button-secondary" data-action="reading-lab-practice">اختبر الكلمات المضافة (' + importedIds.length + ')</button>' : '') +
         '<button type="button" class="button button-quiet" data-action="reading-lab-clear">مسح المختبر</button></div>' +
         (state.status ? '<p class="reading-lab-status" role="status">' + escapeHTML(state.status) + '</p>' : '') +
@@ -240,6 +243,10 @@ function createReadingLabUI(options = {}) {
   }
 
   function handleAction(action) {
+    if (action === "reading-lab-ai-quiz") {
+      if (!state.analysis || !/[א-ת]/u.test(state.text) || state.text.length > 3000) return { ok: false, error: "invalid_reading_source" };
+      return onAI(state.text);
+    }
     if (action === "reading-lab-analyze") {
       const result = analyzeHebrewText(state.text, getWords());
       if (!result.ok) {
