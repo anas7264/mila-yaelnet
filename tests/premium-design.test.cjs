@@ -28,6 +28,8 @@ test("premium design is self-contained, responsive, and accessible", () => {
   assert.match(css, /:focus-visible/);
   assert.match(css, /@keyframes\s+mila-orb-float/);
   assert.match(css, /transform-style|perspective/);
+  assert.match(css, /\.main-area::before, \.main-area::after/);
+  assert.match(css, /@keyframes\\s+mila-ambient-orbit/);
   assert.doesNotMatch(css, /@import\s+url/i, "the visual layer must not introduce another network dependency");
 });
 
