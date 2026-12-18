@@ -288,6 +288,7 @@ test("the official catalogue loads and adaptive bridge rejects unknown word IDs"
     navigator: {}, crypto: { randomUUID: () => "reset-empty-catalog-test" },
     addEventListener() {}, scrollTo() {}, setTimeout, clearTimeout
   };
+  context.YaelCatalog = require("../static/catalog.js");
   context.window = context;
   context.MilaFSRS = createFakeFSRS();
   vm.createContext(context);
@@ -363,6 +364,7 @@ test("returnToPlatform renders newly saved adaptive answers and analytics in the
     navigator: {}, crypto: { randomUUID: () => "live-return-test" },
     addEventListener() {}, scrollTo() {}, setTimeout, clearTimeout, setInterval, clearInterval
   };
+  context.YaelCatalog = require("../static/catalog.js");
   context.window = context;
   context.MilaFSRS = createFakeFSRS();
   vm.createContext(context);
@@ -657,6 +659,7 @@ test("main learning progress uses directional FSRS and preserves spaced-success 
     crypto: { randomUUID: () => "mastery-test-uuid" },
     addEventListener() {}, scrollTo() {}, setTimeout, clearTimeout
   };
+  context.YaelCatalog = require("../static/catalog.js");
   context.window = context;
   context.MilaFSRS = createFakeFSRS();
   vm.createContext(context);
@@ -738,6 +741,7 @@ test("beginSession creates the declared config, defers end feedback, and saves c
     crypto: { randomUUID: () => "begin-session-test" },
     addEventListener() {}, scrollTo() {}, setTimeout, clearTimeout, setInterval, clearInterval
   };
+  context.YaelCatalog = require("../static/catalog.js");
   context.window = context;
   context.MilaFSRS = createFakeFSRS();
   vm.createContext(context);
@@ -803,6 +807,7 @@ test("adaptive answer bridge bounds persisted idempotency history to prevent loc
     crypto: { randomUUID: () => "bounded-ledger-test" },
     addEventListener() {}, scrollTo() {}, setTimeout, clearTimeout
   };
+  context.YaelCatalog = require("../static/catalog.js");
   context.window = context;
   context.MilaFSRS = createFakeFSRS();
   vm.createContext(context);
