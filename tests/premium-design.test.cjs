@@ -35,7 +35,7 @@ test("premium design is self-contained, responsive, and accessible", () => {
 
 test("service worker precaches the versioned premium stylesheet in a fresh shell cache", () => {
   const sw = read("static/sw.js");
-  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v77"/);
+  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v78"/);
   assert.match(sw, /"\/static\/premium-design\.css\?v=1"/);
 });
 
@@ -52,5 +52,5 @@ test("premium stylesheet has balanced CSS blocks", () => {
 
 test("offline browser verification follows the active service-worker cache", () => {
   const offlineCheck = read("scripts/verify-pwa-offline.mjs");
-  assert.match(offlineCheck, /caches\.open\("mila-yaelnet-v77"\)/);
+  assert.match(offlineCheck, /caches\.open\("mila-yaelnet-v78"\)/);
 });
