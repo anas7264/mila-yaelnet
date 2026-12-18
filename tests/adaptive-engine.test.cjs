@@ -628,7 +628,9 @@ test("sidebar close helper clears the backdrop on navigation, Escape, backdrop c
   assert.match(app, /function navigate\([\s\S]*?closeSidebar\(\)/);
   assert.match(app, /if\(event\.key==="Escape"\)[\s\S]*?closeSidebar\(\)/);
   assert.match(app, /addEventListener\("click", closeSidebar\)/);
-  assert.match(app, /addEventListener\("resize", \(\) => \{\s*if \(window\.innerWidth > 920\) closeSidebar\(\)/);
+  assert.match(app, /let wasDesktopLayout = window\.innerWidth > 920/);
+  assert.match(app, /if \(isDesktopLayout !== wasDesktopLayout\)[\s\S]*?if \(isDesktopLayout\) closeSidebar\(\)/);
+  assert.match(app, /\}, \{ passive: true \}\)/);
 });
 
 
