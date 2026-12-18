@@ -293,6 +293,8 @@
     selectWordsCached("mastered", source, word => Boolean(progressOf(word.id).mastered));
   const newWords = (source = allWords()) =>
     selectWordsCached("new", source, word => !(Number(progressOf(word.id).attempts) || 0));
+  const expandedWords = (source = allWords()) =>
+    selectWordsCached("expanded", source, word => word.source === "expanded" || (Array.isArray(word.expandedTopics) && word.expandedTopics.length > 0));
 
   /**
    * Build a read-only snapshot for smart recommendations. Existing modules remain
