@@ -87,6 +87,35 @@ try {
     { timeout: 60000 }
   );
 
+  // Verify the production visual layer in a real browser, not only by checking
+  // that the stylesheet exists in the repository.
+  const desktopDesign = await onlinePage.evaluate(() => {
+    const link = document.querySelector('link[href="/static/premium-design.css?v=1"]');
+    const hero = document.querySelector(".dashboard-hero");
+    const main = document.querySelector(".main-area");
+    return {
+      stylesheetLoaded: Boolean(link?.sheet),
+      backgroundToken: getComputedStyle(document.documentElement).getPropertyValue("--bg").trim(),
+      heroOrbAnimation: hero ? getComputedStyle(hero, "::after").animationName : "",
+      ambientAnimation: main ? getComputedStyle(main, "::before").animationName : ""
+    };
+  });
+  assert.equal(desktopDesign.stylesheetLoaded, true, "premium stylesheet must load in Chromium");
+  assert.equal(desktopDesign.backgroundToken, "#f4f5f7", "premium theme tokens must be active");
+  assert.equal(desktopDesign.heroOrbAnimation, "mila-orb-float", "dashboard 3D accent must animate");
+  assert.equal(desktopDesign.ambientAnimation, "mila-ambient-orbit", "ambient 3D accents must persist across views");
+
+  await onlinePage.setViewportSize({ width: 390, height: 844 });
+  const mobileDesign = await onlinePage.evaluate(() => ({
+    sidebarPosition: getComputedStyle(document.querySelector(".sidebar")).position,
+    menuDisplay: getComputedStyle(document.querySelector("#mobileMenuButton")).display,
+    appShellDisplay: getComputedStyle(document.querySelector(".app-shell")).display
+  }));
+  assert.equal(mobileDesign.sidebarPosition, "fixed", "mobile navigation must remain a slide-in drawer");
+  assert.notEqual(mobileDesign.menuDisplay, "none", "mobile menu control must remain visible");
+  assert.equal(mobileDesign.appShellDisplay, "block", "mobile shell must not stack a full-height desktop sidebar");
+  await onlinePage.setViewportSize({ width: 1366, height: 900 });
+
   const registration = await onlinePage.evaluate(async () => {
     const ready = await navigator.serviceWorker.ready;
     if (!navigator.serviceWorker.controller) {
@@ -98,7 +127,7 @@ try {
         }, { once: true });
       });
     }
-    const cache = await caches.open("mila-yaelnet-v76");
+    const cache = await caches.open("mila-yaelnet-v77");
     return {
       active: ready.active?.state,
       controlled: Boolean(navigator.serviceWorker.controller),
@@ -109,6 +138,7 @@ try {
       catalogue: Boolean(await cache.match("/static/catalog.js?v=2")),
       readingLab: Boolean(await cache.match("/static/reading-lab.mjs?v=3")),
       smartCoach: Boolean(await cache.match("/static/smart-learning-ui.mjs?v=5")),
+      premiumDesign: Boolean(await cache.match("/static/premium-design.css?v=1")),
       aiClient: Boolean(await cache.match("/static/ai-client.mjs?v=4"))
     };
   });
@@ -122,6 +152,7 @@ try {
   assert.equal(registration.catalogue, true, "the full 1,400-word catalogue must be cached");
   assert.equal(registration.readingLab, true, "contextual reading lab module must be cached for offline use");
   assert.equal(registration.smartCoach, true, "study coach must be cached as part of the offline shell");
+  assert.equal(registration.premiumDesign, true, "premium visual layer must be available offline");
   assert.equal(registration.aiClient, true, "AI client fallback dispatcher must be cached offline");
 
   await context.setOffline(true);
