@@ -205,7 +205,7 @@ test("new AI learning tasks enforce bounded inputs and source-grounded outputs",
   assert.equal(validateAIRequest({ task: "reading_comprehension", input: { sourceText: "English only", level: "intermediate" } }).ok, false);
   const readingOutput = { items: [
     { questionHebrew: "מה מצא המחקר?", answerHebrew: "פעילות גופנית משפרת את איכות החיים", evidenceHebrew: "פעילות גופנית משפרת את איכות החיים", explanationArabic: "الدليل يذكر النتيجة مباشرة." },
-    { questionHebrew: "ما موضوع البحث؟", answerHebrew: "פעילות גופנית", evidenceHebrew: "המחקר מצא", explanationArabic: "توضح بداية النص موضوع النتيجة." }
+    { questionHebrew: "ما موضوع البحث؟", answerHebrew: "פעילות גופנית", evidenceHebrew: "המחקר מצא כי פעילות גופנית", explanationArabic: "توضح بداية النص موضوع النتيجة." }
   ] };
   assert.equal(validateAIResult("reading_comprehension", readingOutput, { sourceText: passage }), true);
   assert.equal(validateAIResult("reading_comprehension", { ...readingOutput, items: [readingOutput.items[0], { ...readingOutput.items[1], evidenceHebrew: "معلومة غير موجودة" }] }, { sourceText: passage }), false);
