@@ -295,6 +295,15 @@ try {
   assert.ok(offlineImported, "selected reading word must persist locally while offline");
   assert.equal(offlineImported.ar, "مصفوفة زائفة");
   assert.match(offlineImported.notes, /קוואזימטריצה/);
+
+  // Expression modules are also deferred on first load, but remain available
+  // from the service-worker cache when the learner opens that workspace offline.
+  await offlinePage.locator('#mainNav button[data-view="expressions"]').click();
+  await offlinePage.waitForFunction(() => Boolean(window.MilaExpressionUI?.createExpressionUI));
+  await offlinePage.locator("#appView .mila-expression-library").waitFor();
+  await offlinePage.locator('#mainNav button[data-view="reading-lab"]').click();
+  await offlinePage.locator("#appView .reading-lab-source").waitFor();
+
   await offlinePage.locator('[data-action="reading-lab-practice"]').click();
   await offlinePage.locator("#appView .session-controls").first().waitFor();
 
