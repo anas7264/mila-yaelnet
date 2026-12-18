@@ -511,7 +511,7 @@
       }).join("");
       stageNavRevision = derivedVersion;
     }
-    for (const button of stageNav.children) {
+    for (const button of Array.from(stageNav.children || [])) {
       button.classList.toggle("active", ui.view === "stage" && button.dataset.stageId === ui.stageId);
     }
   }
