@@ -184,10 +184,19 @@ function createAIClient(options = {}) {
 
     const generation = sessionGeneration;
     let promise;
-    promise = execute(task, input, token).then(result => {
-      // Do not let a request started by a previous account repopulate the
-      // current session's cache or surface its private response after a switch.
-      if (generation !== sessionGeneration) {
+    promise = execute(task, input, token).then(async result => {
+      // Re-read the active session after the network round-trip. This catches a
+      // logout/account switch even when no second AI request has started yet.
+      let latestToken = null;
+      try { latestToken = await getAccessToken(); } catch { /* fail closed below */ }
+      latestToken = typeof latestToken === "string" && latestToken.trim() ? latestToken : null;
+      if (generation !== sessionGeneration || latestToken !== token) {
+        if (latestToken !== activeSessionToken) {
+          activeSessionToken = latestToken;
+          sessionGeneration += 1;
+          responseCache.clear();
+          inFlight.clear();
+        }
         return { ok: false, source: "local", error: "session_changed", fallbackReason: "session_changed" };
       }
       if (result?.ok === true && result.source === "gemini") {
