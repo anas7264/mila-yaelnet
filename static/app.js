@@ -195,19 +195,20 @@
     state.settings?.defaultMode === "ar-he" ? "ar-he" : "he-ar"
   )) => {
     const now = Date.now();
-    const timeBucket = Math.floor(now / 30000);
     let cached = dueWordsCache.get(source);
     if (!cached) {
       cached = new Map();
       dueWordsCache.set(source, cached);
     }
-    const key = direction + ":" + timeBucket;
-    if (cached.has(key)) return cached.get(key);
+    const previous = cached.get(direction);
+    // A short TTL keeps repeated dashboard calculations cheap without hiding
+    // a card that becomes due while the learner is on the page.
+    if (previous && now - previous.computedAt < 750) return previous.words;
     const result = source.filter(word => {
       const dueAt = window.MilaFSRS.getDueAt(progressOf(word.id), direction);
       return dueAt > 0 && dueAt <= now;
     });
-    cached.set(key, result);
+    cached.set(direction, { computedAt: now, words: result });
     return result;
   };
 
@@ -377,24 +378,36 @@
     const now = Date.now();
     if (statsCache && now < statsCacheUntil) return statsCache;
     const words = allWords();
+    const direction = window.MilaFSRS.directionForMode(
+      ui.studioDraft?.mode,
+      state.settings?.defaultMode === "ar-he" ? "ar-he" : "he-ar"
+    );
     let attempted = 0;
     let correct = 0;
     let mastered = 0;
+    let due = 0;
+    let weak = 0;
+    let favorites = 0;
+    let expanded = 0;
+    // One pass replaces three separate array filters plus the main totals loop.
     for (const word of words) {
       const progress = progressOf(word.id);
-      attempted += Number(progress.attempts) || 0;
+      const attempts = Number(progress.attempts) || 0;
+      attempted += attempts;
       correct += Number(progress.correct) || 0;
       if (progress.mastered) mastered += 1;
+      if (progress.favorite) favorites += 1;
+      if (attempts > 0 && (Number(progress.correct) || 0) / attempts < 0.7) weak += 1;
+      const dueAt = window.MilaFSRS.getDueAt(progress, direction);
+      if (dueAt > 0 && dueAt <= now) due += 1;
+      if (word.source === "expanded" || (Array.isArray(word.expandedTopics) && word.expandedTopics.length > 0)) expanded += 1;
     }
     statsCache = {
       words: words.length,
       attempted,
       correct,
       accuracy: attempted ? Math.round(correct / attempted * 100) : 0,
-      mastered,
-      due: dueWords(words).length,
-      weak: weakWords(words).length,
-      favorites: favoriteWords(words).length,
+      mastered, due, weak, favorites, expanded,
       sessions: state.sessions.length
     };
     statsCacheUntil = now + 5000;
