@@ -85,7 +85,7 @@ The dashboard is an orchestration layer over existing Mila state; it is not a se
 ### AI and data boundaries
 
 - Gemini is used only for the seven allowlisted tasks in `server/gemini-core.js`; local selection, plans, progress analytics, and quizzes do not depend on Gemini.
-- The browser client never stores the Gemini key. AI responses remain transient and do not change FSRS, mastery, saved answers, or progress.
+- The browser client never stores the Gemini key. Successful responses may be cached briefly in page memory to avoid duplicate paid calls; the cache and in-flight requests are cleared whenever the authenticated session changes or disappears, and old-session requests cannot populate a new session's cache. AI responses never enter localStorage, IndexedDB, backups, or sync, and do not change FSRS, mastery, saved answers, or progress.
 - The contextual study coach sends only the learner's current question, active area, bounded study preferences, due-review count, and at most five weak-word summaries; it does not send the full progress ledger.
 - Essay review is a separate allowlisted task. It sends only the optional topic and the submitted essay; the server and browser both require each proposed correction's original text to be present in that essay.
 - A timed vocabulary simulation is not a full Yael exam. Do not infer reading-comprehension or essay readiness from vocabulary-only data.
