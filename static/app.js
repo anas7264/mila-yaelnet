@@ -72,6 +72,37 @@
   });
   const allWords = () => wordIndex.getWords();
   const wordMap = () => wordIndex.getMap();
+
+  // Stable catalogue indexes avoid rescanning all 1,400 words every time a
+  // sidebar item or stage card is rendered.
+  const EMPTY_WORDS = Object.freeze([]);
+  const stageByIdIndex = new Map(CATALOG.stages.map(stage => [stage.id, stage]));
+  const wordsByStage = new Map(CATALOG.stages.map(stage => [stage.id, []]));
+  for (const word of OFFICIAL) {
+    const bucket = wordsByStage.get(word.stageId);
+    if (bucket) bucket.push(word);
+  }
+  for (const [stageId, words] of wordsByStage) wordsByStage.set(stageId, Object.freeze(words));
+
+  let derivedVersion = 0;
+  let stageAccuracyCache = new Map();
+  let stageMistakesCache = null;
+  let wordSelectorCache = new WeakMap();
+  let dueWordsCache = new WeakMap();
+  let statsCache = null;
+  let statsCacheUntil = 0;
+  let stageNavRevision = -1;
+  const viewNavButtons = Array.from(document.querySelectorAll("[data-view]"));
+
+  function invalidateDerivedCaches() {
+    derivedVersion += 1;
+    stageAccuracyCache = new Map();
+    stageMistakesCache = null;
+    wordSelectorCache = new WeakMap();
+    dueWordsCache = new WeakMap();
+    statsCache = null;
+    statsCacheUntil = 0;
+  }
   const readingLabUI = window.MilaReadingLab?.createReadingLabUI?.({
     root: $("appView"),
     getWords: allWords,
@@ -91,41 +122,85 @@
     window.MilaAdaptiveBridge?.refreshVocabulary?.();
   }
   const progressOf = (id) => state.progress[id] || {};
-  const stageById = (id) => CATALOG.stages.find((s) => s.id === id) || CATALOG.stages[0];
-  const stageWords = (id) => OFFICIAL.filter((w) => w.stageId === id);
-  const stageMistakes = (id) => {
+  const stageById = (id) => stageByIdIndex.get(id) || CATALOG.stages[0];
+  const stageWords = (id) => wordsByStage.get(id) || EMPTY_WORDS;
+
+  function getStageMistakesIndex() {
+    if (stageMistakesCache) return stageMistakesCache;
     const index = wordMap();
-    return state.mistakes.filter((m) => index.get(m.wordId)?.stageId === id);
-  };
+    stageMistakesCache = new Map(CATALOG.stages.map(stage => [stage.id, []]));
+    for (const mistake of state.mistakes) {
+      const stageId = index.get(mistake.wordId)?.stageId;
+      const bucket = stageMistakesCache.get(stageId);
+      if (bucket) bucket.push(mistake);
+    }
+    return stageMistakesCache;
+  }
+  const stageMistakes = (id) => getStageMistakesIndex().get(id) || EMPTY_WORDS;
+
   const stageAccuracy = (id) => {
+    if (stageAccuracyCache.has(id)) return stageAccuracyCache.get(id);
     const words = stageWords(id);
-    const records = words.map((w) => progressOf(w.id));
-    const attempted = records.reduce((n, p) => n + (Number(p.attempts) || 0), 0);
-    const correct = records.reduce((n, p) => n + (Number(p.correct) || 0), 0);
-    return { attempted, correct, accuracy: attempted ? Math.round(correct / attempted * 100) : 0 };
+    let attempted = 0;
+    let correct = 0;
+    for (const word of words) {
+      const progress = progressOf(word.id);
+      attempted += Number(progress.attempts) || 0;
+      correct += Number(progress.correct) || 0;
+    }
+    const result = { attempted, correct, accuracy: attempted ? Math.round(correct / attempted * 100) : 0 };
+    stageAccuracyCache.set(id, result);
+    return result;
   };
+
+  function selectWordsCached(name, source, predicate) {
+    let selectors = wordSelectorCache.get(source);
+    if (!selectors) {
+      selectors = new Map();
+      wordSelectorCache.set(source, selectors);
+    }
+    if (!selectors.has(name)) selectors.set(name, source.filter(predicate));
+    return selectors.get(name);
+  }
+
   const dueWords = (source = allWords(), direction = window.MilaFSRS.directionForMode(
     ui.studioDraft?.mode,
     state.settings?.defaultMode === "ar-he" ? "ar-he" : "he-ar"
   )) => {
     const now = Date.now();
-    return source.filter((word) => {
+    const timeBucket = Math.floor(now / 30000);
+    let cached = dueWordsCache.get(source);
+    if (!cached) {
+      cached = new Map();
+      dueWordsCache.set(source, cached);
+    }
+    const key = direction + ":" + timeBucket;
+    if (cached.has(key)) return cached.get(key);
+    const result = source.filter(word => {
       const dueAt = window.MilaFSRS.getDueAt(progressOf(word.id), direction);
       return dueAt > 0 && dueAt <= now;
     });
+    cached.set(key, result);
+    return result;
   };
-  const weakWords = (source = allWords()) => source.filter((w) => {
-    const p = progressOf(w.id);
-    const a = Number(p.attempts) || 0;
-    return a > 0 && (Number(p.correct) || 0) / a < 0.7;
+
+  const weakWords = (source = allWords()) => selectWordsCached("weak", source, word => {
+    const progress = progressOf(word.id);
+    const attempts = Number(progress.attempts) || 0;
+    return attempts > 0 && (Number(progress.correct) || 0) / attempts < 0.7;
   });
   const mistakeWords = (source = allWords()) => {
-    const ids = new Set(state.mistakes.map((m) => m.wordId));
-    return source.filter((w) => ids.has(w.id) || (Number(progressOf(w.id).mistakes) || 0) > 0);
+    const ids = new Set(state.mistakes.map(mistake => mistake.wordId));
+    return selectWordsCached("mistakes", source, word =>
+      ids.has(word.id) || (Number(progressOf(word.id).mistakes) || 0) > 0
+    );
   };
-  const favoriteWords = (source = allWords()) => source.filter((w) => progressOf(w.id).favorite);
-  const masteredWords = (source = allWords()) => source.filter((w) => progressOf(w.id).mastered);
-  const newWords = (source = allWords()) => source.filter((w) => !(Number(progressOf(w.id).attempts) || 0));
+  const favoriteWords = (source = allWords()) =>
+    selectWordsCached("favorites", source, word => Boolean(progressOf(word.id).favorite));
+  const masteredWords = (source = allWords()) =>
+    selectWordsCached("mastered", source, word => Boolean(progressOf(word.id).mastered));
+  const newWords = (source = allWords()) =>
+    selectWordsCached("new", source, word => !(Number(progressOf(word.id).attempts) || 0));
 
   /**
    * Build a read-only snapshot for smart recommendations. Existing modules remain
@@ -178,6 +253,9 @@
     : null;
 
   function persist() {
+    // State mutations invalidate only derived views; the saved learning schema
+    // and localStorage key remain unchanged.
+    invalidateDerivedCaches();
     const ok = STORE.saveState(state, localStorage);
     if (!ok) {
       window.MilaErrorMonitor?.captureException?.(new Error("Local learning state persistence failed"), { area: "storage", action: "save-main-state" });
@@ -267,12 +345,19 @@
   }
 
   function stats() {
+    const now = Date.now();
+    if (statsCache && now < statsCacheUntil) return statsCache;
     const words = allWords();
-    const records = words.map((w) => progressOf(w.id));
-    const attempted = records.reduce((n, p) => n + (Number(p.attempts) || 0), 0);
-    const correct = records.reduce((n, p) => n + (Number(p.correct) || 0), 0);
-    const mastered = words.filter((w) => progressOf(w.id).mastered).length;
-    return {
+    let attempted = 0;
+    let correct = 0;
+    let mastered = 0;
+    for (const word of words) {
+      const progress = progressOf(word.id);
+      attempted += Number(progress.attempts) || 0;
+      correct += Number(progress.correct) || 0;
+      if (progress.mastered) mastered += 1;
+    }
+    statsCache = {
       words: words.length,
       attempted,
       correct,
@@ -283,15 +368,17 @@
       favorites: favoriteWords(words).length,
       sessions: state.sessions.length
     };
+    statsCacheUntil = now + 5000;
+    return statsCache;
   }
 
   function renderShell() {
     // The adaptive navigation item is injected separately and has no data-view
     // attribute, so clear its active state whenever the platform renders.
     $("adaptiveNavButton")?.classList.remove("active");
-    document.querySelectorAll("[data-view]").forEach((button) => {
+    for (const button of viewNavButtons) {
       button.classList.toggle("active", button.dataset.view === ui.view);
-    });
+    }
     const names = {
       dashboard: "الرئيسية", stages: "المراحل التعليمية", studio: "مختبر التدريب",
       library: "مكتبة الكلمات", review: "مركز المراجعة", analytics: "التحليلات والأداء",
@@ -304,12 +391,19 @@
     const today = localDate();
     const yesterday = localDate(new Date(Date.now() - 86400000));
     $("streakCount").textContent = String(state.daily.lastDate === today || state.daily.lastDate === yesterday ? (state.daily.streak || 0) : 0);
-    $("stageNav").innerHTML = CATALOG.stages.map((stage) => {
-      const a = stageAccuracy(stage.id);
-      return `<button type="button" class="stage-nav-item ${ui.view === "stage" && ui.stageId === stage.id ? "active" : ""}" data-action="open-stage" data-stage-id="${esc(stage.id)}">
-        <span class="stage-nav-number">${stage.number}</span><span>${esc(stage.title)}</span><small class="stage-nav-progress">${a.accuracy}%</small>
-      </button>`;
-    }).join("");
+    const stageNav = $("stageNav");
+    if (stageNavRevision !== derivedVersion) {
+      stageNav.innerHTML = CATALOG.stages.map(stage => {
+        const accuracy = stageAccuracy(stage.id);
+        return `<button type="button" class="stage-nav-item" data-action="open-stage" data-stage-id="${esc(stage.id)}">
+          <span class="stage-nav-number">${stage.number}</span><span>${esc(stage.title)}</span><small class="stage-nav-progress">${accuracy.accuracy}%</small>
+        </button>`;
+      }).join("");
+      stageNavRevision = derivedVersion;
+    }
+    for (const button of stageNav.children) {
+      button.classList.toggle("active", ui.view === "stage" && button.dataset.stageId === ui.stageId);
+    }
   }
 
   function statCard(label, value, icon, note, trend = "") {
@@ -884,6 +978,15 @@
     if (backdrop) backdrop.hidden = true;
   }
 
+  let navigationSaveTimer = 0;
+  function scheduleNavigationContextSave() {
+    window.clearTimeout(navigationSaveTimer);
+    navigationSaveTimer = window.setTimeout(() => {
+      navigationSaveTimer = 0;
+      persist();
+    }, 100);
+  }
+
   function navigate(view, params = {}) {
     if (ui.session && view !== "session") {
       if (!confirm("الجلسة الحالية لم تكتمل. هل تريد الخروج منها؟")) return;
@@ -899,7 +1002,7 @@
       const target = { view, ...(view === "stage" ? { stageId: params.stageId || ui.stageId } : {}) };
       if (JSON.stringify(previous.lastLearningContext || null) !== JSON.stringify(target)) {
         state.settings.smartLearning = { ...previous, lastLearningContext: target };
-        persist();
+        scheduleNavigationContextSave();
       }
     }
     ui.view = view;
@@ -908,7 +1011,7 @@
     if (view === "review" && params.filter) ui.reviewFilter = params.filter;
     closeSidebar();
     render();
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (window.scrollY > 0) window.scrollTo(0, 0);
   }
 
   function updateDailyStreak() {
@@ -2265,9 +2368,14 @@
     });
 
     $("sidebarBackdrop")?.addEventListener("click", closeSidebar);
+    let wasDesktopLayout = window.innerWidth > 920;
     window.addEventListener("resize", () => {
-      if (window.innerWidth > 920) closeSidebar();
-    });
+      const isDesktopLayout = window.innerWidth > 920;
+      if (isDesktopLayout !== wasDesktopLayout) {
+        wasDesktopLayout = isDesktopLayout;
+        if (isDesktopLayout) closeSidebar();
+      }
+    }, { passive: true });
   }
 
   function registerPwa() {
