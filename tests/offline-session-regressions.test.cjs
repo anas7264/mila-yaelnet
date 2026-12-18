@@ -111,6 +111,6 @@ test("service worker requires the pinned FSRS runtime before activating the offl
   const activate = sw.indexOf("await self.skipWaiting()");
   assert.ok(cacheAdapter >= 0 && cacheRuntime > cacheAdapter && activate > cacheRuntime);
   assert.match(sw, /const FSRS_ADAPTER_URL = "\/static\/fsrs-engine\.mjs\?v=4"/);
-  assert.match(sw, /Required FSRS runtime could not be cached/);
+  assert.match(sw, /Required catalogue or FSRS runtime could not be cached/);
   assert.match(sw, /throw error/);
 });
