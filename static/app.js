@@ -74,8 +74,16 @@
         import("/static/expression-session.js?v=1"),
         import("/static/expression-memory.mjs?v=1"),
         import("/static/expression-ui.js?v=3")
-      ]).then(([, , sessionModule, , uiModule]) => {
-        window.MilaExpressionSession = sessionModule;
+      ]).then(() => {
+        // These legacy browser modules expose their APIs on window as a
+        // deliberate side effect; they do not provide named ESM exports.
+        const uiModule = window.MilaExpressionUI;
+        if (typeof uiModule?.createExpressionUI !== "function" ||
+            typeof window.MilaExpressionStorage?.createExpressionStorage !== "function" ||
+            typeof window.MilaExpressionLibrary?.createExpressionLibrary !== "function" ||
+            typeof window.MilaExpressionSession?.createExpressionSession !== "function") {
+          throw new Error("Expression workspace modules loaded without their public APIs.");
+        }
         expressionUI = uiModule.createExpressionUI({
           confirm: message => window.confirm(message),
           isActive: () => ui.view === "expressions"
