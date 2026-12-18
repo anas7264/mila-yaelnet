@@ -351,7 +351,7 @@
 
 /* Keep vowel/diacritic marks attached and unclipped in both study directions. */
 .adaptive-prompt[lang="he"],.adaptive-answer[lang="he"],.adaptive-choice-text[lang="he"]{
-  font-family:"Noto Sans Hebrew","Heebo",sans-serif;
+  font-family:"Heebo",sans-serif;
   font-feature-settings:"mark" 1,"mkmk" 1;
   line-height:1.95;
   unicode-bidi:isolate;
