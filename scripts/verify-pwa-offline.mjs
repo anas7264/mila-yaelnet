@@ -90,7 +90,7 @@ try {
   // Verify the production visual layer in a real browser, not only by checking
   // that the stylesheet exists in the repository.
   const desktopDesign = await onlinePage.evaluate(() => {
-    const link = document.querySelector('link[href="/static/premium-design.css?v=1"]');
+    const link = document.querySelector('link[href="/static/premium-design.css?v=2"]');
     const hero = document.querySelector(".dashboard-hero");
     const main = document.querySelector(".main-area");
     return {
@@ -127,7 +127,7 @@ try {
         }, { once: true });
       });
     }
-    const cache = await caches.open("mila-yaelnet-v78");
+    const cache = await caches.open("mila-yaelnet-v79");
     return {
       active: ready.active?.state,
       controlled: Boolean(navigator.serviceWorker.controller),
@@ -139,7 +139,7 @@ try {
       catalogueLoader: Boolean(await cache.match("/static/catalog.js?v=3")),
       readingLab: Boolean(await cache.match("/static/reading-lab.mjs?v=3")),
       smartCoach: Boolean(await cache.match("/static/smart-learning-ui.mjs?v=5")),
-      premiumDesign: Boolean(await cache.match("/static/premium-design.css?v=1")),
+      premiumDesign: Boolean(await cache.match("/static/premium-design.css?v=2")),
       aiClient: Boolean(await cache.match("/static/ai-client.mjs?v=4"))
     };
   });
