@@ -22,8 +22,8 @@ This release focuses on time-to-interactive, navigation work, list rendering, br
 16. **Require the catalogue cache before activating a new service worker.** A failed cache install keeps the previous working worker.
 17. **Require the loader cache before activation.** The offline shell cannot become active with only half of its catalogue path.
 18. **Keep FSRS adapter and CDN availability as install prerequisites.** The worker does not announce offline readiness without its scheduler runtime.
-19. **Start FSRS imports concurrently with optional modules.** The scheduling engine no longer waits until after the reading, expression, and smart-learning modules have finished downloading.
-20. **Keep optional modules in parallel batches.** Their independent network waits do not serialize one another.
+19. **Start FSRS imports concurrently with catalogue and smart-learning startup.** The pinned scheduler download begins before the app waits for validated catalogue data and smart-learning UI readiness.
+20. **Load the independent smart-learning modules in parallel.** The engine, AI client, and coach UI are fetched together rather than as a serial network waterfall.
 
 ## Network and font loading
 
@@ -83,9 +83,9 @@ This release focuses on time-to-interactive, navigation work, list rendering, br
 68. **Disable hover lift on touch devices.** Mobile taps do not trigger unnecessary transforms and shadows.
 69. **Disable page entrance animations on touch layouts.** Repeated view changes do not animate every card on small devices.
 70. **Reduce mobile card shadows.** Smaller devices paint fewer large shadow regions.
-71. **Keep mobile topbar blur off.** The fixed navigation remains inexpensive during scroll.
-72. **Keep ambient 3D decorations off on coarse pointers and narrow layouts.** Battery and GPU load take priority over decorative motion.
-73. **Shorten touch feedback transitions.** Interactive state feedback stays brief.
+71. **Defer the reading lab until first navigation.** Its parser, dictionary matching, and AI-quiz interface are not downloaded or initialized on a dashboard visit.
+72. **Defer the expression workspace until first navigation.** Its storage, library, memory, and memorization modules stay outside the first-view critical path.
+73. **Deduplicate and recover lazy module loads.** Shared in-flight Promises avoid repeated imports; rejected Promises reset for retry, and account-scope events remain observable before the workspace is opened.
 74. **Honor reduced-motion preferences.** The operating system preference disables animation.
 75. **Turn off smooth scrolling in the runtime profile.** Scroll operations are deterministic and avoid overlapping motion.
 
