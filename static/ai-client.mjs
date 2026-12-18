@@ -14,18 +14,28 @@ function validateAIResult(task, data, input = {}) {
   if (!isRecord(data)) return false;
   if (task === "explain_word") return text(data.meaningArabic, 500) && text(data.nuanceArabic, 500) &&
     Array.isArray(data.examples) && data.examples.length <= 4 &&
-    data.examples.every(item => isRecord(item) && text(item.hebrew, 300) && text(item.arabic, 400));
+    data.examples.every(item => isRecord(item) && text(item.hebrew, 300) &&
+      item.hebrew.includes(input.wordHebrew) && text(item.arabic, 400));
   if (task === "context_examples") return Array.isArray(data.examples) && data.examples.length > 0 &&
-    data.examples.length <= 4 && data.examples.every(item => isRecord(item) && text(item.hebrew, 300) && text(item.arabic, 400));
+    data.examples.length <= 4 && data.examples.every(item => isRecord(item) && text(item.hebrew, 300) &&
+      item.hebrew.includes(input.wordHebrew) && text(item.arabic, 400));
   if (task === "diagnose_answer") return text(data.summaryArabic, 800) && Array.isArray(data.errors) &&
     data.errors.length <= 20 && text(data.correctedText, 2000) &&
     data.errors.every(item => isRecord(item) && ["missing", "extra", "substitution", "order", "grammar", "spelling"].includes(item.type) &&
       text(item.explanationArabic, 500));
-  if (task === "generate_drill") return Array.isArray(data.items) && data.items.length > 0 && data.items.length <= 8 &&
-    data.items.every(item => isRecord(item) && text(item.question, 500) && text(item.answer, 300) && text(item.explanationArabic, 500));
-  if (task === "review_paragraph") return text(data.correctedText, 2500) && text(data.feedbackArabic, 1000) &&
-    Array.isArray(data.corrections) && data.corrections.length <= 30 &&
-    data.corrections.every(item => isRecord(item) && text(item.original, 300) && text(item.suggestion, 300) && text(item.reasonArabic, 500));
+  if (task === "generate_drill") {
+    const suppliedWords = Array.isArray(input.words) ? input.words.filter(word => typeof word === "string" && word.trim()) : [];
+    return Array.isArray(data.items) && data.items.length > 0 && data.items.length <= 8 &&
+      data.items.every(item => isRecord(item) && text(item.question, 500) && text(item.answer, 300) &&
+        (!suppliedWords.length || suppliedWords.some(word => item.answer.includes(word))) && text(item.explanationArabic, 500));
+  }
+  if (task === "review_paragraph") {
+    const learnerText = typeof input.learnerText === "string" ? input.learnerText : "";
+    return text(data.correctedText, 2500) && text(data.feedbackArabic, 1000) &&
+      Array.isArray(data.corrections) && data.corrections.length <= 30 &&
+      data.corrections.every(item => isRecord(item) && text(item.original, 300) &&
+        learnerText.includes(item.original) && text(item.suggestion, 300) && text(item.reasonArabic, 500));
+  }
   if (task === "study_coach") {
     const allowedActions = ["practice_due", "practice_weak", "open_reading_lab", "open_library", "write_essay", "none"];
     const weakWords = new Set((Array.isArray(input.weakWords) ? input.weakWords : []).map(item => item?.he));
