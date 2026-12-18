@@ -278,3 +278,34 @@ test("browser client rejects examples, drills, and paragraph corrections not gro
     corrections: [{ original: "טקסט לא קיים", suggestion: "מילים נכונות", reasonArabic: "تصحيح." }]
   }, { learnerText: "אני לומד עברית." }), false);
 });
+
+
+test("an in-flight Gemini response is discarded after logout even without another AI request", async () => {
+  const { createAIClient } = await import("../static/ai-client.mjs");
+  let token = "user-one-token";
+  let release;
+  const client = createAIClient({
+    getAccessToken: async () => token,
+    fetchImpl: async () => {
+      await new Promise(resolve => { release = resolve; });
+      return { ok: true, status: 200, json: async () => ({ ok: true, source: "gemini", data: {
+        answerArabic: "رد قديم.",
+        steps: [],
+        suggestedAction: "none",
+        suggestedWordHebrew: "",
+        confidence: "high"
+      } }) };
+    },
+    localFallback: async () => ({ answerArabic: "محلي.", steps: [], suggestedAction: "none", suggestedWordHebrew: "", confidence: "low" })
+  });
+  const pending = client.run("study_coach", {
+    question: "ماذا أدرس؟", area: "dashboard", level: "beginner",
+    dailyMinutes: 15, dueCount: 0, weakWords: []
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  token = null;
+  release();
+  const result = await pending;
+  assert.equal(result.error, "session_changed");
+  assert.equal(result.source, "local");
+});
