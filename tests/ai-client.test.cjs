@@ -184,3 +184,79 @@ test("Gemini client rejects malformed essay feedback before rendering", async ()
   assert.equal(result.error, "local_fallback_unavailable");
   assert.equal(fallbackReason, "invalid_ai_output");
 });
+
+
+test("Gemini response cache is isolated across logout and account switches", async () => {
+  const { createAIClient } = await import("../static/ai-client.mjs");
+  let token = "user-one-token";
+  let providerCalls = 0;
+  let fallbackCalls = 0;
+  const payload = {
+    answerArabic: "إجابة المستخدم الأول.",
+    steps: ["راجع كلمة واحدة."],
+    suggestedAction: "none",
+    suggestedWordHebrew: "",
+    confidence: "high"
+  };
+  const client = createAIClient({
+    getAccessToken: async () => token,
+    fetchImpl: async () => {
+      providerCalls += 1;
+      return { ok: true, status: 200, json: async () => ({ ok: true, source: "gemini", data: payload }) };
+    },
+    localFallback: async () => {
+      fallbackCalls += 1;
+      return { answerArabic: "إرشاد محلي.", steps: [], suggestedAction: "none", suggestedWordHebrew: "", confidence: "low" };
+    }
+  });
+  const input = { question: "ماذا أدرس؟", area: "dashboard", level: "beginner", dailyMinutes: 15, dueCount: 0, weakWords: [] };
+
+  const first = await client.run("study_coach", input);
+  assert.equal(first.source, "gemini");
+  assert.equal(providerCalls, 1);
+
+  token = null;
+  const signedOut = await client.run("study_coach", input);
+  assert.equal(signedOut.source, "local", "a signed-out user must never receive a previous session's cached Gemini reply");
+  assert.equal(signedOut.data.answerArabic, "إرشاد محلي.");
+  assert.equal(providerCalls, 1);
+
+  token = "user-two-token";
+  const second = await client.run("study_coach", input);
+  assert.equal(second.source, "gemini");
+  assert.equal(providerCalls, 2, "a different authenticated session must make its own request");
+  assert.equal(fallbackCalls, 1);
+});
+
+test("an older in-flight Gemini request cannot populate a newer session cache", async () => {
+  const { createAIClient } = await import("../static/ai-client.mjs");
+  let token = "user-one-token";
+  let releaseFirst;
+  let calls = 0;
+  const client = createAIClient({
+    getAccessToken: async () => token,
+    fetchImpl: async () => {
+      calls += 1;
+      if (calls === 1) await new Promise(resolve => { releaseFirst = resolve; });
+      return { ok: true, status: 200, json: async () => ({ ok: true, source: "gemini", data: {
+        answerArabic: "رد خاص بالجلسة الحالية.",
+        steps: [],
+        suggestedAction: "none",
+        suggestedWordHebrew: "",
+        confidence: "high"
+      } }) };
+    },
+    localFallback: async () => ({ answerArabic: "محلي.", steps: [], suggestedAction: "none", suggestedWordHebrew: "", confidence: "low" })
+  });
+  const input = { question: "ماذا أدرس؟", area: "dashboard", level: "beginner", dailyMinutes: 15, dueCount: 0, weakWords: [] };
+  const firstRequest = client.run("study_coach", input);
+  await new Promise(resolve => setImmediate(resolve));
+  token = "user-two-token";
+  const second = await client.run("study_coach", input);
+  assert.equal(second.source, "gemini");
+  releaseFirst();
+  const first = await firstRequest;
+  assert.equal(first.error, "session_changed");
+  await client.run("study_coach", input);
+  assert.equal(calls, 2, "the old session's result must not be cached for the new session");
+});
