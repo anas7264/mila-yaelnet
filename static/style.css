@@ -307,7 +307,7 @@ body.focus-mode .app-view{max-width:980px;padding-top:42px}
 
 /* Script-aware vocabulary typography: preserve Hebrew niqqud and Arabic tashkeel. */
 .word-he,.hebrew-chip,.word-example [lang="he"],.question-prompt:not(.arabic){
-  font-family:"Noto Sans Hebrew","Heebo",sans-serif;
+  font-family:"Heebo",sans-serif;
   font-feature-settings:"mark" 1,"mkmk" 1;
   font-variant-ligatures:normal;
   line-height:1.95;
@@ -637,7 +637,7 @@ body.focus-mode .app-view{max-width:980px;padding-top:42px}
 .reading-lab-hero p{max-width:680px;margin:0;color:var(--muted);line-height:1.9}
 .reading-lab-hero-mark{display:grid;place-items:center;flex:0 0 92px;width:92px;height:92px;border-radius:25px;background:var(--surface-soft);border:1px solid var(--line);font-size:25px;font-weight:900;color:var(--accent)}
 .reading-lab-input .panel-heading{align-items:flex-start}
-.reading-lab-source{width:100%;min-height:190px;resize:vertical;line-height:2;font-family:"Noto Sans Hebrew","Heebo",sans-serif;font-size:17px}
+.reading-lab-source{width:100%;min-height:190px;resize:vertical;line-height:2;font-family:"Heebo",sans-serif;font-size:17px}
 .reading-lab-input-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px}
 .reading-lab-input-footer small,.reading-lab-muted,.reading-lab-footnote{color:var(--muted)}
 .reading-lab-results{display:grid;gap:16px}
@@ -647,16 +647,16 @@ body.focus-mode .app-view{max-width:980px;padding-top:42px}
 .reading-lab-stats small{color:var(--muted)}
 .reading-lab-known-list{display:flex;flex-wrap:wrap;gap:8px}
 .reading-lab-known-list span{display:grid;gap:3px;padding:9px 12px;border:1px solid var(--line);border-radius:11px;background:var(--surface-soft)}
-.reading-lab-known-list strong{font-family:"Noto Sans Hebrew","Heebo",sans-serif}
+.reading-lab-known-list strong{font-family:"Heebo",sans-serif}
 .reading-lab-known-list small{color:var(--muted);font-size:11px}
 .reading-lab-candidates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .reading-lab-word{min-width:0;padding:13px;border:1px solid var(--line);border-radius:13px;background:var(--surface-soft);display:grid;gap:9px}
 .reading-lab-word.is-imported{border-color:var(--success,#32956c);background:var(--surface)}
 .reading-lab-word-select{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
 .reading-lab-word-select input{accent-color:var(--accent);width:17px;height:17px}
-.reading-lab-hebrew{font-family:"Noto Sans Hebrew","Heebo",sans-serif;font-size:19px;font-weight:800}
+.reading-lab-hebrew{font-family:"Heebo",sans-serif;font-size:19px;font-weight:800}
 .reading-lab-word-select small{margin-inline-start:auto;color:var(--muted);font-size:11px}
-.reading-lab-context{margin:0;padding:8px 10px;border-inline-start:3px solid var(--accent);border-radius:7px;background:var(--surface);color:var(--muted);font-family:"Noto Sans Hebrew","Heebo",sans-serif;font-size:13px;line-height:1.9}
+.reading-lab-context{margin:0;padding:8px 10px;border-inline-start:3px solid var(--accent);border-radius:7px;background:var(--surface);color:var(--muted);font-family:"Heebo",sans-serif;font-size:13px;line-height:1.9}
 .reading-lab-meaning{display:grid;gap:5px;font-size:12px;font-weight:700}
 .reading-lab-imported{color:var(--success,#32956c);font-size:12px;font-weight:800}
 .reading-lab-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:16px}
@@ -683,7 +683,7 @@ body.focus-mode .app-view{max-width:980px;padding-top:42px}
 .smart-coach-form{display:grid;gap:10px}
 .smart-coach-form label{font-weight:750;font-size:13px}
 .smart-coach-form textarea,.smart-coach-form input{width:100%;min-width:0}
-.smart-coach-essay{min-height:180px;line-height:2;font-family:"Noto Sans Hebrew","Heebo",sans-serif}
+.smart-coach-essay{min-height:180px;line-height:2;font-family:"Heebo",sans-serif}
 .smart-essay-count{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:var(--muted);font-size:12px}
 .smart-essay-count strong{color:var(--ink)}
 .smart-coach-output{min-width:0;display:grid;gap:10px}
@@ -731,4 +731,4 @@ body.focus-mode .app-view{max-width:980px;padding-top:42px}
 .smart-reading-question blockquote{margin:0;padding:9px 12px;border-inline-start:3px solid var(--gold);background:var(--surface-2);white-space:pre-wrap;line-height:1.9}
 .smart-reading-question small,.smart-essay-plan-item small{color:var(--muted);line-height:1.8}
 .smart-essay-plan-item>b,.smart-essay-plan-item>strong{font-size:13px}
-.smart-essay-plan-item [lang="he"]{font-family:"Noto Sans Hebrew","Heebo",sans-serif;font-weight:750}
+.smart-essay-plan-item [lang="he"]{font-family:"Heebo",sans-serif;font-weight:750}
