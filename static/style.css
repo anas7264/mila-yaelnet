@@ -719,3 +719,16 @@ body.focus-mode .app-view{max-width:980px;padding-top:42px}
   .word-actions{gap:3px;flex-wrap:wrap}
   .word-actions .icon-action{width:28px;height:28px}
 }
+
+
+/* Focused AI learning affordances: source-grounded reading and writing scaffolds. */
+.smart-confusion-help{border:1px solid var(--line);border-radius:999px;padding:5px 10px;background:var(--surface);color:var(--ink-2);font:inherit;font-size:11px;font-weight:750}
+.smart-confusion-help:hover{border-color:var(--gold);color:var(--ink)}
+.smart-reading-question,.smart-essay-plan-item{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.smart-reading-question summary{display:grid;gap:6px;cursor:pointer;line-height:1.8}
+.smart-reading-question summary span{color:var(--muted);font-size:11px;font-weight:750}
+.smart-reading-question p,.smart-essay-plan-item p{margin:0;line-height:1.8}
+.smart-reading-question blockquote{margin:0;padding:9px 12px;border-inline-start:3px solid var(--gold);background:var(--surface-2);white-space:pre-wrap;line-height:1.9}
+.smart-reading-question small,.smart-essay-plan-item small{color:var(--muted);line-height:1.8}
+.smart-essay-plan-item>b,.smart-essay-plan-item>strong{font-size:13px}
+.smart-essay-plan-item [lang="he"]{font-family:"Noto Sans Hebrew","Heebo",sans-serif;font-weight:750}
