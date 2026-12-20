@@ -87,6 +87,43 @@ test("concurrent creates append to the latest library revision without a stale-r
   assert.deepEqual(new Set(listed.expressions.map(item => item.id)), new Set([first.id, second.id]));
 });
 
+test("concurrent creates from independent tabs sharing localStorage both commit", async () => {
+  const sharedStorage = new MemoryStorage();
+  const firstStorage = createExpressionStorage({
+    storage: sharedStorage, scope: "guest", now: clock(), createId: ids()
+  });
+  const secondStorage = createExpressionStorage({
+    storage: sharedStorage, scope: "guest", now: clock(), createId: ids()
+  });
+  const firstLibrary = createExpressionLibrary({ storage: firstStorage, now: clock(), createId: ids() });
+  const secondLibrary = createExpressionLibrary({ storage: secondStorage, now: clock(), createId: ids() });
+
+  assert.equal((await firstLibrary.initialize()).ok, true);
+  assert.equal((await secondLibrary.initialize()).ok, true);
+
+  const firstExpression = await makeExpression(["مقدمة أولى", "متن أول", "خاتمة أولى"], "First tab");
+  const secondBase = await makeExpression(["مقدمة ثانية", "متن ثان", "خاتمة ثانية"], "Second tab");
+  const secondExpression = {
+    ...secondBase,
+    id: "53000000-0000-4000-8000-000000000011"
+  };
+
+  const [firstResult, secondResult] = await Promise.all([
+    firstLibrary.create(firstExpression),
+    secondLibrary.create(secondExpression)
+  ]);
+
+  assert.equal(firstResult.ok, true, JSON.stringify(firstResult.error));
+  assert.equal(secondResult.ok, true, JSON.stringify(secondResult.error));
+  const snapshot = await firstLibrary.getState();
+  assert.equal(snapshot.ok, true);
+  assert.equal(snapshot.revision, 2);
+  assert.deepEqual(
+    new Set(snapshot.library.expressions.map(item => item.id)),
+    new Set([firstExpression.id, secondExpression.id])
+  );
+});
+
 test("editing preserves unchanged paragraph IDs and progress and resets only changed content", async () => {
   const library = makeLibrary();
   const { completeParagraph, createParagraph } = await import("../static/expression-model.mjs");
