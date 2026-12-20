@@ -477,7 +477,8 @@ test("revision conflicts remain visible and refresh reads the newer expression",
   const otherLibrary = makeLibrary({ storage: rawStorage, scope: "guest" });
   const expression = await buildExpression(["First paragraph", "Last paragraph"], "Original title");
   await library.create(expression);
-  const ui = createExpressionUI({ library, confirm: () => true, onRender() {} });
+  let confirmReapply = false;
+  const ui = createExpressionUI({ library, confirm: () => confirmReapply, onRender() {} });
   const container = fakeContainer();
   await ui.initialize();
   ui.renderTo(container);
@@ -500,6 +501,15 @@ test("revision conflicts remain visible and refresh reads the newer expression",
   const refreshed = await library.get(expression.id);
   assert.equal(refreshed.expression.title, "Updated elsewhere");
 
+  const blockedReapply = await ui.handleSubmit({
+    target: { id: "expression-edit-form", elements: { title: { value: "Stale edit" } } },
+    preventDefault() {}
+  });
+  assert.equal(blockedReapply.cancelled, true);
+  assert.equal(ui.getSnapshot().draft.title, "Stale edit");
+  assert.equal((await library.get(expression.id)).expression.title, "Updated elsewhere");
+
+  confirmReapply = true;
   const savedAfterRefresh = await ui.handleSubmit({
     target: { id: "expression-edit-form", elements: { title: { value: "Stale edit" } } },
     preventDefault() {}
