@@ -387,10 +387,20 @@ test("revision conflicts remain visible and refresh reads the newer expression",
   assert.equal(staleSave.ok, false);
   assert.equal(staleSave.error.code, "revision-conflict");
   assert.match(container.innerHTML, /تغيّرت المكتبة في مكان آخر/);
-  await ui.handleAction("expression-refresh-conflict");
-  assert.equal(ui.getSnapshot().screen, "details");
+  const refreshedUI = await ui.handleAction("expression-refresh-conflict");
+  assert.equal(refreshedUI.ok, true);
+  assert.equal(refreshedUI.draftPreserved, true);
+  assert.equal(ui.getSnapshot().screen, "editor");
+  assert.equal(ui.getSnapshot().draft.title, "Stale edit");
   const refreshed = await library.get(expression.id);
   assert.equal(refreshed.expression.title, "Updated elsewhere");
+
+  const savedAfterRefresh = await ui.handleSubmit({
+    target: { id: "expression-edit-form", elements: { title: { value: "Stale edit" } } },
+    preventDefault() {}
+  });
+  assert.equal(savedAfterRefresh.ok, true);
+  assert.equal((await library.get(expression.id)).expression.title, "Stale edit");
 });
 
 test("hint controls stop at available words in both memorisation modes", async () => {
