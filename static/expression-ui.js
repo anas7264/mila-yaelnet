@@ -1412,7 +1412,15 @@ function createExpressionUI(options = {}) {
         case "expression-retry-progress": return persistPendingProgress([...state.pendingProgressIds]);
         case "expression-refresh-conflict": {
           const confirm = options.confirm || globalThis.confirm;
-          if (state.session && typeof confirm === "function" && !confirm("سيؤدي تحديث التعبير إلى إنهاء المحاولة الحالية غير المحفوظة. هل تريد المتابعة؟")) return { ok: false, cancelled: true };
+          if (state.session) {
+            if (typeof confirm !== "function" || !confirm("سيؤدي تحديث التعبير إلى إنهاء المحاولة الحالية غير المحفوظة. هل تريد المتابعة؟")) {
+              state.message = "أبقينا محاولتك الحالية دون تغيير. لن تُفقد إجابتك.";
+              state.messageKind = "error";
+              state.messageAction = "expression-refresh-conflict";
+              emit();
+              return { ok: false, cancelled: true };
+            }
+          }
 
           const library = state.library;
           const generation = state.identityGeneration;
