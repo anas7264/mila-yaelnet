@@ -64,6 +64,29 @@ test("library creates, lists, opens, and rejects duplicate expression IDs", asyn
   assert.equal(duplicate.error.code, "expression-exists");
 });
 
+test("concurrent creates append to the latest library revision without a stale-read conflict", async () => {
+  const library = makeLibrary();
+  assert.equal((await library.initialize()).ok, true);
+  const first = await makeExpression(["מقدمة أولى", "متن أول", "خاتمة أولى"], "First");
+  const baseSecond = await makeExpression(["مقدمة ثانية", "متن ثان", "خاتمة ثانية"], "Second");
+  const second = {
+    ...baseSecond,
+    id: "53000000-0000-4000-8000-000000000010"
+  };
+
+  const [firstResult, secondResult] = await Promise.all([
+    library.create(first),
+    library.create(second)
+  ]);
+
+  assert.equal(firstResult.ok, true, JSON.stringify(firstResult.error));
+  assert.equal(secondResult.ok, true, JSON.stringify(secondResult.error));
+  const listed = await library.list();
+  assert.equal(listed.ok, true);
+  assert.equal(listed.revision, 2);
+  assert.deepEqual(new Set(listed.expressions.map(item => item.id)), new Set([first.id, second.id]));
+});
+
 test("editing preserves unchanged paragraph IDs and progress and resets only changed content", async () => {
   const library = makeLibrary();
   const { completeParagraph, createParagraph } = await import("../static/expression-model.mjs");
