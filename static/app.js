@@ -70,7 +70,7 @@
     if (!expressionModulesPromise) {
       expressionModulesPromise = Promise.all([
         import("/static/expression-storage.js?v=1"),
-        import("/static/expression-library.js?v=1"),
+        import("/static/expression-library.js?v=2"),
         import("/static/expression-session.js?v=1"),
         import("/static/expression-memory.mjs?v=1"),
         import("/static/expression-ui.js?v=4")
