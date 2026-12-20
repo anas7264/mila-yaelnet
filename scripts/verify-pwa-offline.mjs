@@ -186,8 +186,15 @@ try {
   await onlinePage.locator('[data-action="expression-back-to-library"]').click();
 
   // Clean up only the two temporary QA records in this disposable browser context.
-  await onlinePage.locator('[data-action="expression-delete"][data-expression-id="' + duplicateId + '"]').click();
-  await onlinePage.locator('[data-action="expression-delete"][data-expression-id="' + originalId + '"]').click();
+  async function deleteAndWaitForRemoval(expressionId) {
+    await onlinePage.locator('[data-action="expression-delete"][data-expression-id="' + expressionId + '"]').click();
+    await onlinePage.waitForFunction(id =>
+      !Array.from(document.querySelectorAll("#appView .mila-expression-card [data-action='expression-delete']"))
+        .some(button => button.dataset.expressionId === id),
+    expressionId);
+  }
+  await deleteAndWaitForRemoval(duplicateId);
+  await deleteAndWaitForRemoval(originalId);
   const remainingCards = await onlinePage.locator(".mila-expression-card").evaluateAll(cards =>
     cards.map(card => ({ title: card.querySelector("h2")?.textContent || "", id: card.querySelector('[data-action="expression-delete"]')?.dataset.expressionId || "" }))
   );
