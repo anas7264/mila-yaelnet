@@ -196,6 +196,71 @@ try {
   assert.equal(await deletedDetails.locator('[data-action="expression-restore"]').count(), 2,
     "both temporary QA expressions should remain recoverable in the deleted archive");
 
+  // Two independent application instances emulate two tabs sharing the same
+  // guest localStorage. Their creates must serialize through navigator.locks.
+  assert.equal(await onlinePage.evaluate(() => Boolean(navigator.locks?.request)), true,
+    "Chromium must expose Web Locks in the secure local test origin");
+  const secondTab = await context.newPage();
+  secondTab.on("pageerror", error => pageErrors.push("second-tab: " + error.message));
+  await secondTab.goto(baseUrl + "/", { waitUntil: "domcontentloaded" });
+  await secondTab.waitForFunction(() =>
+    Boolean(window.MilaFSRSReady && window.MilaFSRS && document.querySelector("#appView .page-title")),
+    undefined,
+    { timeout: 60000 }
+  );
+  await secondTab.locator('#mainNav button[data-view="expressions"]').click();
+  await secondTab.locator("#appView .mila-expression-library").waitFor();
+
+  async function prepareTabExpression(page, title) {
+    await page.locator('[data-action="expression-new"]').click();
+    await page.locator("#expression-title").fill(title);
+    await page.locator("#expression-pasted-text").fill(`مقدمة ${title}\nمتن ${title}\nخاتمة ${title}`);
+    await page.locator('[data-action="expression-parse-paste"]').click();
+    assert.equal(await page.locator(".mila-expression-paragraph-edit").count(), 3);
+  }
+  const tabATitle = "MILA_QA_TAB_A_20261220";
+  const tabBTitle = "MILA_QA_TAB_B_20261220";
+  await Promise.all([
+    prepareTabExpression(onlinePage, tabATitle),
+    prepareTabExpression(secondTab, tabBTitle)
+  ]);
+  await Promise.all([
+    onlinePage.locator('#expression-create-form button[type="submit"]').click(),
+    secondTab.locator('#expression-create-form button[type="submit"]').click()
+  ]);
+  await Promise.all([
+    onlinePage.locator("#appView .mila-expression-detail-paragraph").first().waitFor(),
+    secondTab.locator("#appView .mila-expression-detail-paragraph").first().waitFor()
+  ]);
+
+  // Reload both views to prove both records reached the shared durable snapshot.
+  await Promise.all([
+    onlinePage.reload({ waitUntil: "domcontentloaded" }),
+    secondTab.reload({ waitUntil: "domcontentloaded" })
+  ]);
+  await Promise.all([
+    onlinePage.waitForFunction(() =>
+      Boolean(window.MilaFSRSReady && window.MilaFSRS && document.querySelector("#appView .page-title")),
+      undefined, { timeout: 60000 }
+    ),
+    secondTab.waitForFunction(() =>
+      Boolean(window.MilaFSRSReady && window.MilaFSRS && document.querySelector("#appView .page-title")),
+      undefined, { timeout: 60000 }
+    )
+  ]);
+  await Promise.all([
+    onlinePage.locator('#mainNav button[data-view="expressions"]').click(),
+    secondTab.locator('#mainNav button[data-view="expressions"]').click()
+  ]);
+  const tabACard = onlinePage.locator(".mila-expression-card").filter({ hasText: tabATitle });
+  const tabBCard = onlinePage.locator(".mila-expression-card").filter({ hasText: tabBTitle });
+  const secondTabACard = secondTab.locator(".mila-expression-card").filter({ hasText: tabATitle });
+  const secondTabBCard = secondTab.locator(".mila-expression-card").filter({ hasText: tabBTitle });
+  await Promise.all([tabACard.waitFor(), tabBCard.waitFor(), secondTabACard.waitFor(), secondTabBCard.waitFor()]);
+  assert.equal(await onlinePage.locator(".mila-expression-card").count(), 2,
+    "both concurrent tab-created expressions must be present in the shared library");
+  await secondTab.close();
+
   // Return to the initial view before checking PWA shell and theme contracts.
   await onlinePage.locator('#mainNav button[data-view="dashboard"]').click();
   await onlinePage.locator("#appView .dashboard-hero").waitFor();
