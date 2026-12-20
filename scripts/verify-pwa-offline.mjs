@@ -270,8 +270,12 @@ try {
   // Remove only the two additional QA records before closing the isolated context.
   const tabACardAgain = onlinePage.locator(".mila-expression-card").filter({ hasText: tabATitle });
   const tabBCardAgain = onlinePage.locator(".mila-expression-card").filter({ hasText: tabBTitle });
-  await tabACardAgain.locator('[data-action="expression-delete"]').click();
-  await tabBCardAgain.locator('[data-action="expression-delete"]').click();
+  const tabAId = await tabACardAgain.locator('[data-action="expression-delete"]').getAttribute("data-expression-id");
+  const tabBId = await tabBCardAgain.locator('[data-action="expression-delete"]').getAttribute("data-expression-id");
+  assert.ok(tabAId && tabBId && tabAId !== tabBId, "each tab-created expression must have its own ID");
+  await deleteAndWaitForRemoval(tabAId);
+  await deleteAndWaitForRemoval(tabBId);
+  await onlinePage.waitForFunction(() => document.querySelectorAll("#appView .mila-expression-card").length === 0);
   assert.equal(await onlinePage.locator(".mila-expression-card").count(), 0,
     "cross-tab QA records must be removed from the active test library");
   await secondTab.close();
