@@ -27,6 +27,27 @@ class MemoryStorage {
   }
 }
 
+class SerialLockManager {
+  constructor() {
+    this.queues = new Map();
+    this.requests = [];
+    this.active = new Set();
+    this.maxActive = 0;
+  }
+  request(name, options, callback) {
+    this.requests.push({ name, mode: options?.mode });
+    const previous = this.queues.get(name) || Promise.resolve();
+    const task = previous.then(async () => {
+      this.active.add(name);
+      this.maxActive = Math.max(this.maxActive, this.active.size);
+      try { return await callback({ name, mode: options?.mode || "exclusive" }); }
+      finally { this.active.delete(name); }
+    });
+    this.queues.set(name, task.then(() => undefined, () => undefined));
+    return task;
+  }
+}
+
 function idSequence(ids = PARAGRAPH_IDS) {
   let index = 0;
   return () => ids[index++];
@@ -64,6 +85,31 @@ test("initialization creates scoped library and outbox documents independently o
   assert.equal(memory.getItem("mila-expression-library-v1:guest") !== null, true);
   assert.equal(memory.getItem("mila-expression-outbox-v1:guest") !== null, true);
   assert.equal([...memory.values.keys()].some(key => /vocabulary|adaptive|learning/i.test(key)), false);
+});
+
+test("independent storage instances share one exclusive lock per expression scope", async () => {
+  const memory = new MemoryStorage();
+  const locks = new SerialLockManager();
+  const first = createExpressionStorage({ storage: memory, scope: "guest", now: () => NOW, lockManager: locks });
+  const second = createExpressionStorage({ storage: memory, scope: "guest", now: () => NOW, lockManager: locks });
+  assert.equal((await first.initialize()).ok, true);
+  assert.equal((await second.initialize()).ok, true);
+
+  const firstExpression = await makeExpression("פתיחה\nגוף ראשון");
+  const secondBase = await makeExpression("פתיחה\nגוף שני");
+  const secondExpression = { ...secondBase, id: "51000000-0000-4000-8000-000000000099" };
+  const [firstSaved, secondSaved] = await Promise.all([
+    first.createExpression(firstExpression),
+    second.createExpression(secondExpression)
+  ]);
+
+  assert.equal(firstSaved.ok, true, JSON.stringify(firstSaved.error));
+  assert.equal(secondSaved.ok, true, JSON.stringify(secondSaved.error));
+  assert.ok(locks.requests.length >= 4, "reads and mutations must acquire the shared lock");
+  assert.equal(new Set(locks.requests.map(request => request.name)).size, 1);
+  assert.ok(locks.requests.every(request => request.mode === "exclusive"));
+  assert.equal(locks.maxActive, 1);
+  assert.equal((await first.listExpressions()).expressions.length, 2);
 });
 
 test("create, retrieve, list, update, and delete use validated local documents and an ordered outbox", async () => {
