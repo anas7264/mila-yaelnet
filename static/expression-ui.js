@@ -432,7 +432,10 @@ function createExpressionUI(options = {}) {
   }
 
   async function refreshLists() {
-    const result = await loadLists();
+    const library = state.library;
+    const generation = state.identityGeneration;
+    const result = await loadLists(library);
+    if (generation !== state.identityGeneration || library !== state.library) return result;
     if (!result.ok) state.message = errorMessage(result, "تعذر تحديث المكتبة.");
     emit();
     return result;
@@ -492,12 +495,20 @@ function createExpressionUI(options = {}) {
   }
 
   async function parsePaste() {
+    const draft = state.draft;
+    const library = state.library;
+    const generation = state.identityGeneration;
+    if (!draft || !library) return { ok: false, error: { code: "editor-unavailable" } };
+
     const { parser, model } = await dependencies();
-    const parsed = parser.parsePastedText(state.draft?.pastedText ?? "", { now: nowValue(model) });
-    state.draft.errors = parsed.errors;
+    if (generation !== state.identityGeneration || library !== state.library || draft !== state.draft) {
+      return { ok: false, error: { code: "identity-changed" } };
+    }
+    const parsed = parser.parsePastedText(draft.pastedText ?? "", { now: nowValue(model) });
+    draft.errors = parsed.errors;
     if (parsed.ok) {
-      state.draft.paragraphs = parsed.paragraphs.map(item => ({ ...item, original: null }));
-      state.draft.pasteDirty = false;
+      draft.paragraphs = parsed.paragraphs.map(item => ({ ...item, original: null }));
+      draft.pasteDirty = false;
     }
     state.message = parsed.ok ? "تم تقسيم النص. راجع الفقرات وعناوينها قبل الحفظ." : "راجع الأسطر المظللة؛ لم يُحفظ شيء بعد.";
     state.messageKind = parsed.ok ? "success" : "error";
