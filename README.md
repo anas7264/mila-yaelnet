@@ -7,7 +7,7 @@ Mila is a browser-based Hebrew learning workspace with an Arabic right-to-left i
 - The official Hebrew catalogue contains **1,400 validated entries in 18 stages**. `static/catalog.js` rejects a malformed catalogue or an unexpected record count at startup.
 - Learner vocabulary, review history, adaptive state, mistakes, and study sessions are maintained separately from the read-only catalogue.
 - The adaptive engine uses FSRS scheduling and supports Hebrew-to-Arabic and Arabic-to-Hebrew practice.
-- The app is a PWA. Its current service-worker cache namespace is `mila-yaelnet-v88`.
+- The app is a PWA. Its current service-worker cache namespace is `mila-yaelnet-v89`.
 
 ## Learning modules
 
