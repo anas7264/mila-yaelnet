@@ -668,14 +668,33 @@ function createExpressionUI(options = {}) {
   }
 
   async function persistPendingProgress(ids) {
-    for (const id of ids) state.pendingProgressIds.add(id);
-    if (state.progressSaving || state.pendingProgressIds.size === 0) return;
+    const library = state.library;
+    const generation = state.identityGeneration;
+    const expressionId = state.currentExpression?.id;
+    const session = state.session;
+    const pendingIds = state.pendingProgressIds;
+    if (!library || !expressionId || !session) return { ok: false, error: { code: "no-current-session" } };
+
+    for (const id of ids) pendingIds.add(id);
+    if (state.progressSaving || pendingIds.size === 0) return { ok: true, queued: true };
+
+    const isCurrentSession = () =>
+      generation === state.identityGeneration &&
+      library === state.library &&
+      expressionId === state.currentExpression?.id &&
+      session === state.session &&
+      pendingIds === state.pendingProgressIds;
+
     state.progressSaving = true;
     state.progressError = "";
     updateProgressStatus();
-    while (state.pendingProgressIds.size) {
-      const batch = [...state.pendingProgressIds];
-      const result = await state.library.completeParagraphs(state.currentExpression.id, batch, { expectedRevision: state.currentExpressionRevision });
+    while (pendingIds.size) {
+      if (!isCurrentSession()) return { ok: false, error: { code: "identity-changed" } };
+      const batch = [...pendingIds];
+      const result = await library.completeParagraphs(expressionId, batch, {
+        expectedRevision: state.currentExpressionRevision
+      });
+      if (!isCurrentSession()) return result.ok ? { ...result, staleUI: true } : result;
       if (!result.ok) {
         state.progressError = errorMessage(result, "تعذر حفظ التقدم. بقيت المحاولة في الذاكرة فقط.");
         state.progressSaving = false;
@@ -685,14 +704,15 @@ function createExpressionUI(options = {}) {
       state.currentExpression = result.expression;
       state.currentExpressionRevision = result.revision;
       state.revision = result.revision;
-      state.session.markCompletionsPersisted(batch);
-      for (const id of batch) state.pendingProgressIds.delete(id);
+      session.markCompletionsPersisted(batch);
+      for (const id of batch) pendingIds.delete(id);
     }
+    if (!isCurrentSession()) return { ok: false, error: { code: "identity-changed" } };
     state.progressSaving = false;
     state.progressError = "";
     const status = state.container?.querySelector?.("[data-expression-progress]");
     if (status) status.textContent = "اكتمل الحفظ، وتم تسجيل التقدم محليًا.";
-    await loadLists();
+    await loadLists(library);
     return { ok: true, revision: state.revision };
   }
 
