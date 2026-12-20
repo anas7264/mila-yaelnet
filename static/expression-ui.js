@@ -504,21 +504,28 @@ function createExpressionUI(options = {}) {
     return parsed;
   }
 
-  async function saveEditor(event) {
+  async function saveEditor(event, context) {
+    const draft = context.draft;
+    const sameIdentity = () =>
+      context.generation === state.identityGeneration && context.library === state.library;
+    const sameDraft = () => sameIdentity() && state.draft === draft;
+
     const { model } = await dependencies();
+    if (!sameDraft()) return { ok: false, error: { code: "identity-changed" } };
+
     const form = event.target;
-    if (state.draft.pasteDirty) {
+    if (draft.pasteDirty) {
       state.message = "النص الملصق تغيّر. قسّمه وراجع المعاينة قبل الحفظ.";
       state.messageKind = "error";
       emit();
       return { ok: false, error: { code: "preview-required" } };
     }
-    const title = form?.elements?.title?.value ?? state.draft.title;
-    state.draft.title = title;
+    const title = form?.elements?.title?.value ?? draft.title;
+    draft.title = title;
     const timestamp = nowValue(model);
     let paragraphs;
     try {
-      paragraphs = state.draft.paragraphs.map(item => {
+      paragraphs = draft.paragraphs.map(item => {
         const text = item.sourceText;
         if (item.original && item.original.sourceText === text) return item.original;
         return model.createParagraph({
@@ -531,41 +538,53 @@ function createExpressionUI(options = {}) {
       });
     } catch (cause) {
       const validation = cause.validation?.errors || [];
-      state.draft.errors = validation.map(item => ({ code: item.code, message: item.message }));
+      draft.errors = validation.map(item => ({ code: item.code, message: item.message }));
       state.message = errorMessage({ error: { code: "invalid-expression" } }, "راجع العنوان وكل فقرة؛ لا يمكن حفظ فقرة فارغة.");
       state.messageKind = "error";
       emit();
       return { ok: false, error: { code: "invalid-expression", validation } };
     }
+
     let result;
-    if (state.draft.mode === "edit") {
-      result = await state.library.update(state.draft.expressionId, { title, paragraphs }, { expectedRevision: state.currentExpressionRevision });
+    if (draft.mode === "edit") {
+      result = await context.library.update(
+        draft.expressionId,
+        { title, paragraphs },
+        { expectedRevision: context.currentExpressionRevision }
+      );
     } else {
       try {
         const expression = model.createExpression({ id: model.createId(), title, paragraphs, createdAt: timestamp, updatedAt: timestamp });
-        result = await state.library.create(expression);
+        result = await context.library.create(expression);
       } catch (cause) {
         result = { ok: false, error: { code: "invalid-expression", validation: cause.validation?.errors } };
       }
     }
+
+    // A save may finish after logout, account switching, or another editor has
+    // replaced this draft. Its write belongs to the captured library only; it
+    // must never overwrite the newly active workspace's UI state.
+    if (!sameDraft()) return result;
     if (!result.ok) {
       state.message = errorMessage(result, "تعذر حفظ التعبير. لم تُستبدل النسخة المحفوظة.");
       state.messageKind = "error";
       state.messageAction = result.error?.code === "revision-conflict" ? "expression-refresh-conflict" : "";
-      state.draft.errors = result.error?.validation || [];
+      draft.errors = result.error?.validation || [];
       emit();
       return result;
     }
+
     state.currentExpression = result.expression;
     state.currentExpressionRevision = result.revision;
     state.revision = result.revision;
     state.draft = null;
+    state.editorSaving = false;
     state.screen = "details";
     state.message = "تم حفظ التعبير محليًا.";
     state.messageKind = "success";
     state.messageAction = "";
-    await loadLists();
-    emit();
+    await loadLists(context.library);
+    if (sameIdentity()) emit();
     return result;
   }
 
@@ -1251,13 +1270,40 @@ function createExpressionUI(options = {}) {
       if (event?.target?.id !== "expression-create-form" && event?.target?.id !== "expression-edit-form") return { ok: false, error: { code: "unknown-form" } };
       event.preventDefault?.();
       if (submitInFlight) return submitInFlight;
-      const pending = saveEditor(event);
-      submitInFlight = pending;
-      try {
-        return await pending;
-      } finally {
-        if (submitInFlight === pending) submitInFlight = null;
+      if (!state.library || !state.draft || state.screen !== "editor") {
+        return { ok: false, error: { code: "editor-unavailable" } };
       }
+
+      const context = {
+        library: state.library,
+        generation: state.identityGeneration,
+        draft: state.draft,
+        currentExpressionRevision: state.currentExpressionRevision
+      };
+      state.editorSaving = true;
+      emit();
+
+      let pending;
+      pending = (async () => {
+        try {
+          return await saveEditor(event, context);
+        } catch (cause) {
+          if (context.generation === state.identityGeneration && context.library === state.library) {
+            state.message = errorMessage({ error: { code: "save-failed" } }, cause?.message || "تعذر حفظ التعبير. بقيت بياناتك في المحرر.");
+            state.messageKind = "error";
+            emit();
+          }
+          return { ok: false, error: { code: "save-failed" } };
+        } finally {
+          if (context.generation === state.identityGeneration && context.library === state.library) {
+            state.editorSaving = false;
+            emit();
+          }
+          if (submitInFlight === pending) submitInFlight = null;
+        }
+      })();
+      submitInFlight = pending;
+      return pending;
     },
     async handleChange(event) {
       if (event?.target?.dataset?.expressionInput !== "backup-file") return null;
