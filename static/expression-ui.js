@@ -995,16 +995,26 @@ function createExpressionUI(options = {}) {
   }
 
   async function rateCurrentMemory(rating) {
+    const library = state.library;
+    const generation = state.identityGeneration;
     const session = state.memorySession;
     const current = session?.queue?.[session.index];
-    if (!current) return { ok: false, error: { code: "no-current-review" } };
-    const result = await state.library.updateMemory(current.id, { rating }, { expectedRevision: state.revision });
+    const revision = state.revision;
+    const isCurrent = () =>
+      generation === state.identityGeneration && library === state.library && session === state.memorySession;
+    if (!library || !current) return { ok: false, error: { code: "no-current-review" } };
+
+    const { model } = await dependencies();
+    if (!isCurrent()) return { ok: false, error: { code: "identity-changed" } };
+    const result = await library.updateMemory(current.id, { rating }, { expectedRevision: revision });
+    if (!isCurrent()) return { ...result, staleUI: true };
     if (!result.ok) {
       state.message = errorMessage(result, "تعذر حفظ تقييم المراجعة.");
       state.messageKind = "error";
       emit();
       return result;
     }
+
     state.revision = result.revision;
     state.expressions = state.expressions.map(item => item.id === result.expression.id ? result.expression : item);
     if (state.currentExpression?.id === result.expression.id) {
@@ -1016,7 +1026,7 @@ function createExpressionUI(options = {}) {
     session.revealed = false;
     session.selectedChoice = null;
     if (session.index < session.queue.length && session.mode === "challenge") {
-      session.challenge = challengeFor(session.queue[session.index], nowValue(await dependencies().then(value => value.model)));
+      session.challenge = challengeFor(session.queue[session.index], nowValue(model));
     }
     if (session.index < session.queue.length && session.mode === "cloze") {
       session.cloze = state.memoryModule.createCloze(memoryExpressionText(session.queue[session.index]), 3);
@@ -1030,12 +1040,22 @@ function createExpressionUI(options = {}) {
   }
 
   async function saveMemoryHint() {
-    if (!state.currentExpression) return { ok: false, error: { code: "not-found" } };
-    const result = await state.library.updateMemory(
-      state.currentExpression.id,
-      { personalHint: state.memoryHintDraft || "" },
-      { expectedRevision: state.revision }
+    const library = state.library;
+    const generation = state.identityGeneration;
+    const expressionId = state.currentExpression?.id;
+    const revision = state.revision;
+    const personalHint = state.memoryHintDraft || "";
+    const isCurrent = () =>
+      generation === state.identityGeneration && library === state.library &&
+      expressionId === state.currentExpression?.id;
+    if (!library || !expressionId) return { ok: false, error: { code: "not-found" } };
+
+    const result = await library.updateMemory(
+      expressionId,
+      { personalHint },
+      { expectedRevision: revision }
     );
+    if (!isCurrent()) return { ...result, staleUI: true };
     if (!result.ok) {
       state.message = errorMessage(result, "تعذر حفظ التلميح الشخصي.");
       state.messageKind = "error";
@@ -1053,7 +1073,14 @@ function createExpressionUI(options = {}) {
   }
 
   async function setExpressionStatus(expressionId, status) {
-    const result = await state.library.updateMemory(expressionId, { status }, { expectedRevision: state.revision });
+    const library = state.library;
+    const generation = state.identityGeneration;
+    const revision = state.revision;
+    const isCurrent = () => generation === state.identityGeneration && library === state.library;
+    if (!library) return { ok: false, error: { code: "identity-pending" } };
+
+    const result = await library.updateMemory(expressionId, { status }, { expectedRevision: revision });
+    if (!isCurrent()) return { ...result, staleUI: true };
     if (!result.ok) {
       state.message = errorMessage(result, "تعذر تغيير حالة التعبير.");
       state.messageKind = "error";
