@@ -562,7 +562,7 @@ test("UI source is wired into delegated navigation, scoped auth identity, and re
   const worker = fs.readFileSync(path.join(ROOT, "static/sw.js"), "utf8");
   assert.match(index, /data-view="expressions"/);
   assert.match(app, /import\("\/static\/expression-session\.js\?v=1"\)/);
-  assert.match(app, /import\("\/static\/expression-ui\.js\?v=6"\)/);
+  assert.match(app, /import\("\/static\/expression-ui\.js\?v=7"\)/);
   assert.doesNotMatch(index, /import\("\/static\/expression-ui\.js/);
   assert.match(app, /expressionUI\.renderTo/);
   assert.match(app, /expressionUI\.handleAction/);
@@ -570,7 +570,7 @@ test("UI source is wired into delegated navigation, scoped auth identity, and re
   assert.match(css, /\.mila-expression-library/);
   assert.match(css, /direction:rtl/);
   assert.match(css, /@media\(max-width:680px\)/);
-  assert.match(worker, /expression-ui\.js\?v=6/);
+  assert.match(worker, /expression-ui\.js\?v=7/);
 });
 
 test("expression memory filters, personal hints, flashcards, and cloze reviews persist ratings", async () => {
