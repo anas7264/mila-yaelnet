@@ -801,3 +801,60 @@ test("challenge countdown updates only the timer node and preserves choice contr
   assert.equal(container.renderCount, initialRenderCount + 1, "only expiry may render the completed challenge state");
   assert.match(container.innerHTML, /انتهى الوقت/);
 });
+
+
+test("personal hint drafts never carry from one expression into a newly created record", async () => {
+  const library = makeLibrary();
+  const container = fakeContainer();
+  const ui = createExpressionUI({ library, now: () => NOW, onRender() {} });
+  await ui.initialize();
+  ui.renderTo(container);
+
+  async function createThroughEditor(title, text) {
+    await ui.beginCreate();
+    ui.handleInput({
+      target: { dataset: { expressionInput: "pasted-text" }, value: text }
+    });
+    assert.equal((await ui.handleAction("expression-parse-paste")).ok, true);
+    ui.handleInput({
+      target: { dataset: { expressionInput: "title" }, value: title }
+    });
+    return ui.handleSubmit({
+      target: {
+        id: "expression-create-form",
+        elements: { title: { value: title } }
+      },
+      preventDefault() {}
+    });
+  }
+
+  const first = await createThroughEditor(
+    "First expression",
+    "פתיחה ראשונה\nפסקה אמצעית ראשונה\nסיום ראשון"
+  );
+  assert.equal(first.ok, true);
+  const firstHint = "Hint that belongs only to the first expression.";
+  ui.handleInput({
+    target: { dataset: { expressionInput: "personal-hint" }, value: firstHint }
+  });
+  assert.equal((await ui.handleAction("expression-memory-hint-save")).ok, true);
+  assert.equal(
+    (await library.get(first.expression.id)).expression.memory.personalHint,
+    firstHint
+  );
+
+  await ui.handleAction("expression-back-to-library");
+  const second = await createThroughEditor(
+    "Second expression",
+    "פתיחה שנייה\nפסקה אמצעית שנייה\nסיום שני"
+  );
+  assert.equal(second.ok, true);
+  assert.doesNotMatch(container.innerHTML, /Hint that belongs only to the first expression/);
+
+  // Saving the new expression's empty hint must not copy the previous record's hint.
+  assert.equal((await ui.handleAction("expression-memory-hint-save")).ok, true);
+  const persistedSecond = await library.get(second.expression.id);
+  assert.equal(persistedSecond.expression.memory?.personalHint || "", "");
+  const persistedFirst = await library.get(first.expression.id);
+  assert.equal(persistedFirst.expression.memory.personalHint, firstHint);
+});
