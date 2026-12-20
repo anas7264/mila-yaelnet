@@ -518,6 +518,27 @@ test("revision conflicts remain visible and refresh reads the newer expression",
   assert.equal((await library.get(expression.id)).expression.title, "Stale edit");
 });
 
+test("refreshing a memorization session fails closed when confirmation is unavailable", async () => {
+  const library = makeLibrary();
+  const expression = await buildExpression(["مقدمة المحاولة", "فقرة المحتوى", "خاتمة المحاولة"]);
+  assert.equal((await library.create(expression)).ok, true);
+  const ui = createExpressionUI({ library, now: () => NOW });
+  await ui.initialize();
+  await ui.handleAction("expression-open", { dataset: { expressionId: expression.id } });
+  await ui.handleAction("expression-begin-memorize", { dataset: { expressionId: expression.id } });
+  assert.equal((await ui.handleAction("expression-mode-paragraph")).ok, true);
+  const before = ui.getSnapshot();
+
+  const refresh = await ui.handleAction("expression-refresh-conflict");
+  const after = ui.getSnapshot();
+
+  assert.equal(refresh.cancelled, true);
+  assert.equal(after.screen, "session");
+  assert.equal(after.session.selectedParagraphId, before.session.selectedParagraphId);
+  assert.equal(after.session.answer, before.session.answer);
+  assert.match(after.message, /دون تغيير/);
+});
+
 test("hint controls stop at available words in both memorisation modes", async () => {
   for (const mode of ["paragraph", "whole"]) {
     const library = makeLibrary();
