@@ -121,9 +121,10 @@ function createExpressionLibrary(options = {}) {
       return run(async model => {
         const prepared = await prepareExpression(input, model);
         if (!prepared.ok) return prepared;
-        const state = await readCurrent(model);
-        if (!state.ok) return state;
-        return storage.createExpression(prepared.expression, { expectedRevision: state.revision });
+        // Creation is an insert into the latest library, not an edit of a
+        // previously observed snapshot. The storage queue performs the unique-ID
+        // check and mutation together, avoiding a read-then-write revision race.
+        return storage.createExpression(prepared.expression);
       });
     },
 
