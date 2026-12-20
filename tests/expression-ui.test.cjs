@@ -49,16 +49,22 @@ function fakeContainer(paragraphIds = []) {
   const feedbackPanels = paragraphIds.map(id => ({ dataset: { expressionFeedback: id }, innerHTML: "" }));
   const paragraphCounts = paragraphIds.map(id => ({ dataset: { expressionCount: id }, textContent: "0/0 صحيحة" }));
   const progress = { textContent: "" };
+  const countdown = { textContent: "60" };
   const hintButtons = paragraphIds.map(id => ({
     dataset: { paragraphId: id },
     textContent: "",
     disabled: false
   }));
-  return {
-    innerHTML: "",
+  let markup = "";
+  let renderCount = 0;
+  const container = {
+    get innerHTML() { return markup; },
+    set innerHTML(value) { markup = String(value); renderCount += 1; },
+    get renderCount() { return renderCount; },
     querySelector(selector) {
       if (selector === "[data-expression-feedback]") return feedbackPanels[0] || feedback;
       if (selector === "[data-expression-progress]") return progress;
+      if (selector === "[data-expression-countdown]") return countdown;
       return null;
     },
     querySelectorAll(selector) {
@@ -71,8 +77,10 @@ function fakeContainer(paragraphIds = []) {
     feedbackPanels,
     paragraphCounts,
     hintButtons,
-    progress
+    progress,
+    countdown
   };
+  return container;
 }
 
 async function buildExpression(texts, title = "Template") {
@@ -724,4 +732,72 @@ test("typing updates remaining hint counters and disabled states immediately in 
   assert.equal(container.hintButtons[0].disabled, true);
   assert.equal(container.hintButtons[1].textContent, "تلميح لهذه الفقرة (0 متبقٍ)");
   assert.equal(container.hintButtons[1].disabled, true);
+});
+
+
+test("challenge countdown updates only the timer node and preserves choice controls until expiry", async () => {
+  const library = makeLibrary();
+  const base = await buildExpression(["חשוב أن نختار التعبير المناسب لهذا الموقف"], "Target");
+  await library.create(base);
+  const current = await library.get(base.id);
+  await library.updateMemory(base.id, { personalHint: "عندما أريد تقديم رأي مدروس" }, { expectedRevision: current.revision });
+  const alternative = {
+    ...base,
+    id: "55000000-0000-4000-8000-000000000099",
+    title: "Alternative"
+  };
+  await library.create(alternative);
+
+  let nowMs = 10_000;
+  let timerCallback = null;
+  let timerDelay = null;
+  const clearedTimers = [];
+  const timerHandle = { id: "challenge-clock" };
+  const container = fakeContainer();
+  const ui = createExpressionUI({
+    library,
+    now: () => NOW,
+    nowMs: () => nowMs,
+    setInterval(callback, delay) {
+      timerCallback = callback;
+      timerDelay = delay;
+      return timerHandle;
+    },
+    clearInterval(handle) {
+      clearedTimers.push(handle);
+    }
+  });
+  await ui.setLibrary(library);
+  ui.renderTo(container);
+
+  const started = await ui.handleAction("expression-review-start", {
+    dataset: { mode: "challenge", dueOnly: "false" }
+  });
+  assert.equal(started.ok, true);
+  assert.equal(timerDelay, 1000);
+  assert.equal(container.countdown.textContent, "60");
+  assert.match(container.innerHTML, /data-action="expression-memory-choice"/);
+  const initialRenderCount = container.renderCount;
+  const initialMarkup = container.innerHTML;
+
+  nowMs += 1_000;
+  timerCallback();
+  assert.equal(ui.getSnapshot().memorySession.remainingSeconds, 59);
+  assert.equal(container.countdown.textContent, "59");
+  assert.equal(container.renderCount, initialRenderCount, "a clock tick must not replace the challenge DOM");
+  assert.equal(container.innerHTML, initialMarkup, "choice buttons must remain mounted while the clock ticks");
+
+  nowMs += 1_000;
+  timerCallback();
+  assert.equal(ui.getSnapshot().memorySession.remainingSeconds, 58);
+  assert.equal(container.countdown.textContent, "58");
+  assert.equal(container.renderCount, initialRenderCount);
+
+  nowMs = 70_000;
+  timerCallback();
+  assert.equal(ui.getSnapshot().memorySession.remainingSeconds, 0);
+  assert.equal(clearedTimers.length, 1);
+  assert.equal(clearedTimers[0], timerHandle);
+  assert.equal(container.renderCount, initialRenderCount + 1, "only expiry may render the completed challenge state");
+  assert.match(container.innerHTML, /انتهى الوقت/);
 });
