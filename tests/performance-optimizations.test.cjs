@@ -109,7 +109,7 @@ test("reading lab and expression workspace are loaded only on first navigation",
     "/static/expression-library.js?v=2",
     "/static/expression-session.js?v=1",
     "/static/expression-memory.mjs?v=1",
-    "/static/expression-ui.js?v=4"
+    "/static/expression-ui.js?v=5"
   ]) assert.ok(sw.includes('"' + asset + '"'), asset + " must remain precached for offline lazy loading");
   const offline = read("scripts/verify-pwa-offline.mjs");
   assert.match(offline, /optionalModuleRequests/);
