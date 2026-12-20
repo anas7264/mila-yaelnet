@@ -78,6 +78,33 @@ async function buildExpression(texts, title = "Template") {
   return createExpression({ id: EXPRESSION_ID, title, paragraphs: parsed.paragraphs, now: NOW });
 }
 
+test("library refresh uses one consistent snapshot instead of racing separate list reads", async () => {
+  const base = makeLibrary();
+  const first = await buildExpression(["פתיחה ראשונה"], "First");
+  const secondBase = await buildExpression(["פתיחה שנייה"], "Second");
+  const second = { ...secondBase, id: "55000000-0000-4000-8000-000000000099" };
+  assert.equal((await base.create(first)).ok, true);
+
+  let splitListCalls = 0;
+  const racingLibrary = {
+    initialize: () => base.initialize(),
+    getState: () => base.getState(),
+    list: async () => {
+      splitListCalls += 1;
+      const stale = await base.list();
+      await base.create(second);
+      return stale;
+    },
+    listDeleted: () => base.listDeleted()
+  };
+  const ui = createExpressionUI({ library: racingLibrary, now: () => NOW });
+  assert.equal((await ui.initialize()).ok, true);
+
+  assert.equal(splitListCalls, 0, "the UI must not combine two independently timed reads");
+  assert.deepEqual(ui.getSnapshot().expressions, [first.id]);
+  assert.equal(ui.getSnapshot().revision, 1);
+});
+
 test("incorrect feedback renders user words without leaking target text", async () => {
   const { compareParagraph, tokenize } = await import("../static/expression-engine.mjs");
   const comparison = compareParagraph("SECRET_TARGET שלום", "wrong שלום");
