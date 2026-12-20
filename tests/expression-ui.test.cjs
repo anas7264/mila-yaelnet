@@ -249,6 +249,61 @@ test("an in-flight save cannot replace the UI after switching account scope", as
   assert.equal(ui.getSnapshot().draft, null);
 });
 
+test("a pending save for an old draft cannot replace a newer editor result", async () => {
+  const base = makeLibrary();
+  let createCalls = 0;
+  let markFirstStarted;
+  let releaseFirst;
+  const firstStarted = new Promise(resolve => { markFirstStarted = resolve; });
+  const holdFirst = new Promise(resolve => { releaseFirst = resolve; });
+  const delayedLibrary = {
+    initialize: () => base.initialize(),
+    getState: () => base.getState(),
+    create: async expression => {
+      const saved = await base.create(expression);
+      createCalls += 1;
+      if (createCalls === 1) {
+        markFirstStarted();
+        await holdFirst;
+      }
+      return saved;
+    }
+  };
+
+  const ui = createExpressionUI({ library: delayedLibrary, now: () => NOW });
+  await ui.initialize();
+  ui.renderTo(fakeContainer());
+  const prepareDraft = async title => {
+    await ui.beginCreate();
+    ui.handleInput({
+      target: { dataset: { expressionInput: "pasted-text" }, value: `مقدمة ${title}\nمتن ${title}\nخاتمة ${title}` }
+    });
+    assert.equal((await ui.handleAction("expression-parse-paste")).ok, true);
+  };
+
+  await prepareDraft("أول");
+  const firstPending = ui.handleSubmit({
+    target: { id: "expression-create-form", elements: { title: { value: "First draft" } } },
+    preventDefault() {}
+  });
+  await firstStarted;
+
+  await prepareDraft("ثان");
+  const secondSaved = await ui.handleSubmit({
+    target: { id: "expression-create-form", elements: { title: { value: "Second draft" } } },
+    preventDefault() {}
+  });
+  assert.equal(secondSaved.ok, true);
+  const activeExpressionId = secondSaved.expression.id;
+  assert.equal(ui.getSnapshot().expressionId, activeExpressionId);
+
+  releaseFirst();
+  const firstSaved = await firstPending;
+  assert.equal(firstSaved.ok, true);
+  assert.equal(ui.getSnapshot().expressionId, activeExpressionId);
+  assert.equal((await base.list()).expressions.length, 2);
+});
+
 test("both memorization choices exist and active mode UI never includes target source", async () => {
   const library = makeLibrary();
   const expression = await buildExpression(["PRIVATE_INTRO hello", "PRIVATE_BODY words", "PRIVATE_END finish"]);
