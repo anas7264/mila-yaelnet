@@ -712,7 +712,45 @@ function createExpressionUI(options = {}) {
         if (local) count.textContent = paragraphFeedbackSummary(local);
       }
     }
+    updateSessionHintControls(snapshot, answerTokens);
     updateProgressStatus(snapshot);
+  }
+
+  // Reconcile the live hint buttons with the same word-level comparison that
+  // drives feedback. In particular, completing a paragraph must disable its
+  // hint button immediately instead of waiting for another click or rerender.
+  function updateSessionHintControls(snapshot, answerTokens) {
+    const expression = state.currentExpression;
+    if (!expression || !state.container || !snapshot) return;
+
+    const buttons = state.container.querySelectorAll?.('[data-action="expression-hint"]') || [];
+    if (!buttons.length) return;
+
+    const ranges = new Map();
+    let offset = 0;
+    for (const paragraphId of expression.paragraphOrder) {
+      const tokenCount = engineModule.tokenize(expression.paragraphsById[paragraphId].sourceText).length;
+      ranges.set(paragraphId, { offset, tokenCount });
+      offset += tokenCount;
+    }
+
+    for (const button of buttons) {
+      const paragraphId = button.dataset?.paragraphId;
+      const range = ranges.get(paragraphId);
+      if (!range) continue;
+      if (snapshot.mode === "paragraph" && paragraphId !== snapshot.selectedParagraphId) continue;
+      if (snapshot.mode !== "paragraph" && snapshot.mode !== "whole") continue;
+
+      const localAnswerTokens = snapshot.mode === "whole"
+        ? answerTokens.slice(range.offset, range.offset + range.tokenCount)
+        : answerTokens;
+      const hintState = snapshot.hintStates?.[paragraphId] || { used: 0, revealedTokenIndices: [] };
+      const control = hintControlState(expression, paragraphId, localAnswerTokens, hintState, engineModule);
+      button.textContent = snapshot.mode === "whole"
+        ? "تلميح لهذه الفقرة (" + control.remaining + " متبقٍ)"
+        : "تلميح (" + control.remaining + " متبقٍ)";
+      button.disabled = control.disabled;
+    }
   }
 
   function updateProgressStatus(snapshot = state.session?.getSnapshot()) {
