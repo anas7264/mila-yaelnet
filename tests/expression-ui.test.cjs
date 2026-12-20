@@ -49,6 +49,11 @@ function fakeContainer(paragraphIds = []) {
   const feedbackPanels = paragraphIds.map(id => ({ dataset: { expressionFeedback: id }, innerHTML: "" }));
   const paragraphCounts = paragraphIds.map(id => ({ dataset: { expressionCount: id }, textContent: "0/0 صحيحة" }));
   const progress = { textContent: "" };
+  const hintButtons = paragraphIds.map(id => ({
+    dataset: { paragraphId: id },
+    textContent: "",
+    disabled: false
+  }));
   return {
     innerHTML: "",
     querySelector(selector) {
@@ -59,11 +64,13 @@ function fakeContainer(paragraphIds = []) {
     querySelectorAll(selector) {
       if (selector === "[data-expression-feedback]") return feedbackPanels;
       if (selector === "[data-expression-count]") return paragraphCounts;
+      if (selector === '[data-action="expression-hint"]') return hintButtons;
       return [];
     },
     feedback,
     feedbackPanels,
     paragraphCounts,
+    hintButtons,
     progress
   };
 }
@@ -676,4 +683,45 @@ test("quick daily session selects no more than five expressions", async () => {
   assert.equal(started.count, 5);
   assert.equal(ui.getSnapshot().memorySession.count, 5);
   await ui.handleAction("expression-memory-exit");
+});
+
+
+test("typing updates remaining hint counters and disabled states immediately in both memorization modes", async () => {
+  const library = makeLibrary();
+  const firstText = "אחד שתיים שלוש ארבע חמש שש";
+  const secondText = "שבע שמונה תשע עשר אחת עשרה שתים עשרה";
+  const expression = await buildExpression([firstText, secondText], "Live hint controls");
+  await library.create(expression);
+
+  const container = fakeContainer(expression.paragraphOrder);
+  const ui = createExpressionUI({ library, onRender() {} });
+  await ui.initialize();
+  ui.renderTo(container);
+  await ui.handleAction("expression-open", { dataset: { expressionId: expression.id } });
+  await ui.handleAction("expression-begin-memorize");
+  await ui.handleAction("expression-mode-paragraph");
+
+  ui.handleInput({
+    target: { dataset: { expressionInput: "answer" }, value: firstText }
+  });
+  assert.equal(container.hintButtons[0].textContent, "تلميح (0 متبقٍ)");
+  assert.equal(container.hintButtons[0].disabled, true);
+
+  await ui.handleAction("expression-back-to-modes");
+  await ui.handleAction("expression-mode-whole");
+  ui.handleInput({
+    target: { dataset: { expressionInput: "whole-answer" }, value: firstText }
+  });
+  assert.equal(container.hintButtons[0].textContent, "تلميح لهذه الفقرة (0 متبقٍ)");
+  assert.equal(container.hintButtons[0].disabled, true);
+  assert.equal(container.hintButtons[1].textContent, "تلميح لهذه الفقرة (5 متبقٍ)");
+  assert.equal(container.hintButtons[1].disabled, false);
+
+  ui.handleInput({
+    target: { dataset: { expressionInput: "whole-answer" }, value: firstText + " " + secondText }
+  });
+  assert.equal(container.hintButtons[0].textContent, "تلميح لهذه الفقرة (0 متبقٍ)");
+  assert.equal(container.hintButtons[0].disabled, true);
+  assert.equal(container.hintButtons[1].textContent, "تلميح لهذه الفقرة (0 متبقٍ)");
+  assert.equal(container.hintButtons[1].disabled, true);
 });
