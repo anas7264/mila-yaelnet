@@ -322,6 +322,9 @@ function createExpressionUI(options = {}) {
     memoryTimer: null,
     container: null
   };
+  // Ignore repeated submits while the same editor save is in flight. A second
+  // click must not generate a second expression ID and create a duplicate.
+  let submitInFlight = null;
   let dependenciesPromise;
 
   function dependencies() {
@@ -1232,7 +1235,14 @@ function createExpressionUI(options = {}) {
     async handleSubmit(event) {
       if (event?.target?.id !== "expression-create-form" && event?.target?.id !== "expression-edit-form") return { ok: false, error: { code: "unknown-form" } };
       event.preventDefault?.();
-      return saveEditor(event);
+      if (submitInFlight) return submitInFlight;
+      const pending = saveEditor(event);
+      submitInFlight = pending;
+      try {
+        return await pending;
+      } finally {
+        if (submitInFlight === pending) submitInFlight = null;
+      }
     },
     async handleChange(event) {
       if (event?.target?.dataset?.expressionInput !== "backup-file") return null;
