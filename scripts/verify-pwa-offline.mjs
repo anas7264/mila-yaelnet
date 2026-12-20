@@ -126,7 +126,7 @@ try {
   const qaTitle = "MILA_QA_TEMP_20261220";
   const editedTitle = qaTitle + "_EDITED";
   const duplicateTitle = editedTitle + " — نسخة";
-  await onlinePage.locator('[data-action="expression-new"]').click();
+  await onlinePage.locator('.mila-expression-toolbar [data-action="expression-new"]').click();
   await onlinePage.locator('#expression-title').fill(qaTitle);
   await onlinePage.locator('#expression-pasted-text').fill("פתיחה זמנית לבדיקה\nפסקת גוף זמנית לבדיקה\nסיום זמני לבדיקה");
   await onlinePage.locator('[data-action="expression-parse-paste"]').click();
@@ -212,7 +212,7 @@ try {
   await secondTab.locator("#appView .mila-expression-library").waitFor();
 
   async function prepareTabExpression(page, title) {
-    await page.locator('[data-action="expression-new"]').click();
+    await page.locator('.mila-expression-toolbar [data-action="expression-new"]').click();
     await page.locator("#expression-title").fill(title);
     await page.locator("#expression-pasted-text").fill(`مقدمة ${title}\nمتن ${title}\nخاتمة ${title}`);
     await page.locator('[data-action="expression-parse-paste"]').click();
