@@ -1398,7 +1398,7 @@ function createExpressionUI(options = {}) {
           const generation = state.identityGeneration;
           const draft = state.draft;
           const reviewExpression = state.memorySession?.queue?.[state.memorySession.index];
-          const id = draft?.mode === "edit" ? draft.expressionId : state.currentExpression?.id || reviewExpression?.id;
+          const id = draft?.mode === "edit" ? draft.expressionId : reviewExpression?.id || state.currentExpression?.id;
           if (!library) return { ok: false, error: { code: "identity-pending" } };
           if (!id) {
             const refreshed = await initialize();
