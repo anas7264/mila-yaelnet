@@ -46,7 +46,7 @@ test("versioned catalogue assets receive immutable browser cache headers", () =>
 });
 
 test("service worker will not activate without the JSON catalogue and its loader", () => {
-  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v82"/);
+  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v83"/);
   assert.match(sw, /if \(!\(await cache\.match\("\/static\/catalog-data\.json\?v=1"\)\)\) await cache\.add/);
   assert.match(sw, /if \(!\(await cache\.match\("\/static\/catalog\.js\?v=3"\)\)\) await cache\.add/);
   assert.match(sw, /if \(!\(await cache\.match\(FSRS_ADAPTER_URL\)\)\)/);
@@ -109,7 +109,7 @@ test("reading lab and expression workspace are loaded only on first navigation",
     "/static/expression-library.js?v=2",
     "/static/expression-session.js?v=1",
     "/static/expression-memory.mjs?v=1",
-    "/static/expression-ui.js?v=5"
+    "/static/expression-ui.js?v=6"
   ]) assert.ok(sw.includes('"' + asset + '"'), asset + " must remain precached for offline lazy loading");
   const offline = read("scripts/verify-pwa-offline.mjs");
   assert.match(offline, /optionalModuleRequests/);
