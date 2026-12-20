@@ -121,6 +121,81 @@ try {
     assert.ok(optionalModuleRequests.includes(modulePath), "expression module loaded on demand: " + modulePath);
   }
 
+  // Exercise the real expression editor and its local-first lifecycle in a
+  // fresh, isolated browser context. This does not sign in or touch user data.
+  const qaTitle = "MILA_QA_TEMP_20261220";
+  const editedTitle = qaTitle + "_EDITED";
+  const duplicateTitle = editedTitle + " — نسخة";
+  await onlinePage.locator('[data-action="expression-new"]').click();
+  await onlinePage.locator('#expression-title').fill(qaTitle);
+  await onlinePage.locator('#expression-pasted-text').fill("פתיחה זמנית לבדיקה\nפסקת גוף זמנית לבדיקה\nסיום זמני לבדיקה");
+  await onlinePage.locator('[data-action="expression-parse-paste"]').click();
+  assert.equal(await onlinePage.locator(".mila-expression-paragraph-edit").count(), 3,
+    "pasted text must be split into three previewed paragraphs");
+  await onlinePage.locator('#expression-create-form button[type="submit"]').click();
+  await onlinePage.locator("#appView .mila-expression-detail-paragraph").first().waitFor();
+  assert.equal(await onlinePage.locator("#appView h1").first().textContent(), qaTitle,
+    "new expression must open after save");
+
+  await onlinePage.locator('[data-action="expression-back-to-library"]').click();
+  const createdCard = onlinePage.locator(".mila-expression-card").filter({ hasText: qaTitle });
+  await createdCard.waitFor();
+  const originalId = await createdCard.locator('[data-action="expression-edit"]').getAttribute("data-expression-id");
+  assert.ok(originalId, "saved expression must have a stable ID");
+
+  // A page reload must keep the locally saved expression in this isolated guest scope.
+  await onlinePage.reload({ waitUntil: "domcontentloaded" });
+  await onlinePage.waitForFunction(() =>
+    Boolean(window.MilaFSRSReady && window.MilaFSRS && document.querySelector("#appView .page-title")),
+    undefined,
+    { timeout: 60000 }
+  );
+  await onlinePage.locator('#mainNav button[data-view="expressions"]').click();
+  const reloadedCard = onlinePage.locator(".mila-expression-card").filter({ hasText: qaTitle });
+  await reloadedCard.waitFor();
+
+  await reloadedCard.locator('[data-action="expression-edit"]').click();
+  await onlinePage.locator("#expression-title").fill(editedTitle);
+  await onlinePage.locator('#expression-edit-form button[type="submit"]').click();
+  await onlinePage.locator("#appView .mila-expression-detail-paragraph").first().waitFor();
+  assert.equal(await onlinePage.locator("#appView h1").first().textContent(), editedTitle,
+    "editing an expression must persist its updated title");
+  await onlinePage.locator('[data-action="expression-back-to-library"]').click();
+
+  const editedCard = onlinePage.locator(".mila-expression-card").filter({ hasText: editedTitle });
+  await editedCard.waitFor();
+  await editedCard.locator('[data-action="expression-duplicate"]').click();
+  await onlinePage.locator("#appView .mila-expression-detail-paragraph").first().waitFor();
+  assert.equal(await onlinePage.locator("#appView h1").first().textContent(), duplicateTitle,
+    "duplicating an expression must create an independent copy");
+  const duplicateId = await onlinePage.locator('#appView [data-action="expression-edit"]').first().getAttribute("data-expression-id");
+  assert.ok(duplicateId && duplicateId !== originalId, "duplicate must have a different stable identity");
+  await onlinePage.locator('[data-action="expression-back-to-library"]').click();
+
+  onlinePage.on("dialog", dialog => dialog.accept());
+  const duplicateCard = onlinePage.locator(".mila-expression-card").filter({ hasText: duplicateTitle });
+  await duplicateCard.locator('[data-action="expression-delete"]').click();
+  const deletedDetails = onlinePage.locator(".mila-expression-deleted");
+  await deletedDetails.locator("summary").click();
+  const restoreDuplicate = deletedDetails.locator('[data-action="expression-restore"][data-expression-id="' + duplicateId + '"]');
+  await restoreDuplicate.waitFor();
+  await restoreDuplicate.click();
+  await onlinePage.locator("#appView .mila-expression-detail-paragraph").first().waitFor();
+  assert.equal(await onlinePage.locator("#appView h1").first().textContent(), duplicateTitle,
+    "restoring a deleted expression must retain its content");
+  await onlinePage.locator('[data-action="expression-back-to-library"]').click();
+
+  // Clean up only the two temporary QA records in this disposable browser context.
+  const duplicateCardAgain = onlinePage.locator(".mila-expression-card").filter({ hasText: duplicateTitle });
+  await duplicateCardAgain.locator('[data-action="expression-delete"]').click();
+  const originalCardAgain = onlinePage.locator(".mila-expression-card").filter({ hasText: editedTitle });
+  await originalCardAgain.locator('[data-action="expression-delete"]').click();
+  const remainingActive = await onlinePage.locator(".mila-expression-card").count();
+  assert.equal(remainingActive, 0, "temporary QA expressions must be absent from active library");
+  await deletedDetails.locator("summary").click();
+  assert.equal(await deletedDetails.locator('[data-action="expression-restore"]').count(), 2,
+    "both temporary QA expressions should remain recoverable in the deleted archive");
+
   // Return to the initial view before checking PWA shell and theme contracts.
   await onlinePage.locator('#mainNav button[data-view="dashboard"]').click();
   await onlinePage.locator("#appView .dashboard-hero").waitFor();
