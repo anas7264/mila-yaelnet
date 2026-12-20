@@ -910,7 +910,13 @@ function createExpressionUI(options = {}) {
   }
 
   async function startMemorySession(mode, sessionOptions = {}) {
+    const library = state.library;
+    const generation = state.identityGeneration;
+    const isCurrent = () => generation === state.identityGeneration && library === state.library;
+    if (!library) return { ok: false, error: { code: "identity-pending" } };
+
     const { model, memory } = await dependencies();
+    if (!isCurrent()) return { ok: false, error: { code: "identity-changed" } };
     if (!["flashcard", "cloze", "challenge"].includes(mode)) return { ok: false, error: { code: "invalid-review-mode" } };
     const now = nowValue(model);
     let queue = [];
@@ -918,14 +924,16 @@ function createExpressionUI(options = {}) {
       let selected = state.expressions.find(item => item.id === sessionOptions.expressionId);
       if (!selected && state.currentExpression?.id === sessionOptions.expressionId) selected = state.currentExpression;
       if (!selected) {
-        const loaded = await loadExpression(sessionOptions.expressionId);
+        const loaded = await library.get(sessionOptions.expressionId);
+        if (!isCurrent()) return { ok: false, error: { code: "identity-changed" } };
         if (!loaded.ok) return loaded;
+        if (!loaded.expression) return { ok: false, error: { code: "not-found" } };
         selected = loaded.expression;
       }
       queue = [selected];
     } else if (mode === "challenge") {
       const hinted = state.expressions.filter(item => String(item.memory?.personalHint || "").trim());
-      queue = memory.buildReviewQueue(hinted, { now, limit: sessionOptions.quick ? 5 : 5, dueOnly: false });
+      queue = memory.buildReviewQueue(hinted, { now, limit: 5, dueOnly: false });
     } else {
       queue = memory.buildReviewQueue(state.expressions, {
         now,
@@ -946,9 +954,10 @@ function createExpressionUI(options = {}) {
       emit();
       return { ok: false, error: { code: "insufficient-challenge-data" } };
     }
+
     clearMemoryTimer();
     const first = queue[0];
-    const challenge = mode === "challenge" ? challengeFor(first, now) : null;
+    const challenge = mode === "challenge" ? memory.selectChallenge(state.expressions, { now, targetId: first.id }) : null;
     if (mode === "challenge" && !challenge) {
       state.message = "أضف تلميحًا شخصيًا إلى تعبير واحد على الأقل، مع وجود تعبيرين على الأقل في المكتبة.";
       state.messageKind = "error";
@@ -974,7 +983,7 @@ function createExpressionUI(options = {}) {
     if (mode === "challenge") {
       const deadline = Date.now() + 60000;
       state.memoryTimer = setInterval(() => {
-        if (!state.memorySession || state.screen !== "memory-session") return clearMemoryTimer();
+        if (!isCurrent() || !state.memorySession || state.screen !== "memory-session") return clearMemoryTimer();
         state.memorySession.remainingSeconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
         if (state.memorySession.remainingSeconds === 0) clearMemoryTimer();
         emit();
