@@ -89,14 +89,16 @@ test("concurrent creates append to the latest library revision without a stale-r
 
 test("concurrent creates from independent tabs sharing localStorage both commit", async () => {
   const sharedStorage = new MemoryStorage();
+  // Keep mutation-ID generators independent, just as separate browser tabs
+  // have independent crypto.randomUUID() calls.
   const firstStorage = createExpressionStorage({
-    storage: sharedStorage, scope: "guest", now: clock(), createId: ids()
+    storage: sharedStorage, scope: "guest", now: clock()
   });
   const secondStorage = createExpressionStorage({
-    storage: sharedStorage, scope: "guest", now: clock(), createId: ids()
+    storage: sharedStorage, scope: "guest", now: clock()
   });
-  const firstLibrary = createExpressionLibrary({ storage: firstStorage, now: clock(), createId: ids() });
-  const secondLibrary = createExpressionLibrary({ storage: secondStorage, now: clock(), createId: ids() });
+  const firstLibrary = createExpressionLibrary({ storage: firstStorage, now: clock() });
+  const secondLibrary = createExpressionLibrary({ storage: secondStorage, now: clock() });
 
   assert.equal((await firstLibrary.initialize()).ok, true);
   assert.equal((await secondLibrary.initialize()).ok, true);
