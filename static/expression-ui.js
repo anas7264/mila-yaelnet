@@ -369,16 +369,29 @@ function createExpressionUI(options = {}) {
   }
 
   async function loadLists(library = state.library) {
-    if (!library) return { ok: false, error: { code: "storage-unavailable" } };
-    const listed = await library.list();
-    if (!listed.ok) return listed;
-    const deleted = typeof library.listDeleted === "function" ? await library.listDeleted() : { ok: true, expressions: [] };
-    if (!deleted.ok) return deleted;
+    if (!library || typeof library.getState !== "function") {
+      return { ok: false, error: { code: "storage-unavailable" } };
+    }
+    const generation = state.identityGeneration;
     if (library !== state.library) return { ok: false, error: { code: "identity-changed" } };
-    state.expressions = listed.expressions;
-    state.deleted = deleted.expressions;
-    state.revision = listed.revision;
-    return { ok: true };
+
+    // Read expressions, deletion archive, and revision from one validated
+    // storage snapshot. Two independent reads can straddle a mutation and
+    // combine an old expression list with a newer revision/archive.
+    const snapshot = await library.getState();
+    if (!snapshot.ok) return snapshot;
+    if (generation !== state.identityGeneration || library !== state.library) {
+      return { ok: false, error: { code: "identity-changed" } };
+    }
+    if (!snapshot.library || !Array.isArray(snapshot.library.expressions) ||
+        !Number.isSafeInteger(snapshot.revision) || !Array.isArray(snapshot.outbox?.archive)) {
+      return { ok: false, error: { code: "corrupt-library" } };
+    }
+
+    state.expressions = snapshot.library.expressions;
+    state.deleted = snapshot.outbox.archive;
+    state.revision = snapshot.revision;
+    return { ok: true, revision: snapshot.revision };
   }
 
   async function initialize() {
