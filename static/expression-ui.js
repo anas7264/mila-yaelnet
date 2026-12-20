@@ -55,7 +55,7 @@ function renderOperationMessage(state) {
   if (!state.message) return "";
   const actionLabels = {
     "expression-retry": "تحديث المكتبة",
-    "expression-refresh-conflict": "فتح أحدث نسخة"
+    "expression-refresh-conflict": "جلب النسخة الأحدث مع الاحتفاظ بتعديلاتي"
   };
   const action = actionLabels[state.messageAction];
   return `<div class="mila-expression-alert ${state.messageKind === "error" ? "is-error" : ""}" role="${state.messageKind === "error" ? "alert" : "status"}"><span>${escapeHTML(state.message)}</span>${action ? `<button type="button" class="button button-secondary button-small" data-action="${escapeHTML(state.messageAction)}">${escapeHTML(action)}</button>` : ""}</div>`;
@@ -1361,11 +1361,51 @@ function createExpressionUI(options = {}) {
         case "expression-refresh-conflict": {
           const confirm = options.confirm || globalThis.confirm;
           if (state.session && typeof confirm === "function" && !confirm("سيؤدي تحديث التعبير إلى إنهاء المحاولة الحالية غير المحفوظة. هل تريد المتابعة؟")) return { ok: false, cancelled: true };
-          const id = state.currentExpression?.id;
-          if (!id) return initialize();
-          const loaded = await loadExpression(id);
-          if (loaded.ok) { state.session = null; state.screen = "details"; state.progressError = ""; state.pendingProgressIds.clear(); emit(); }
-          return loaded;
+
+          const library = state.library;
+          const generation = state.identityGeneration;
+          const draft = state.draft;
+          const id = draft?.mode === "edit" ? draft.expressionId : state.currentExpression?.id;
+          if (!library) return { ok: false, error: { code: "identity-pending" } };
+          if (!id) {
+            const refreshed = await initialize();
+            if (generation !== state.identityGeneration || library !== state.library) return { ok: false, error: { code: "identity-changed" } };
+            return refreshed;
+          }
+
+          const loaded = await library.get(id);
+          if (generation !== state.identityGeneration || library !== state.library) return { ok: false, error: { code: "identity-changed" } };
+          if (!loaded.ok) {
+            state.message = errorMessage(loaded, "تعذر جلب أحدث نسخة.");
+            state.messageKind = "error";
+            emit();
+            return loaded;
+          }
+          if (!loaded.expression) return { ok: false, error: { code: "not-found" } };
+
+          state.currentExpression = loaded.expression;
+          state.currentExpressionRevision = loaded.revision;
+          state.revision = loaded.revision;
+          state.progressError = "";
+          state.pendingProgressIds = new Set();
+
+          if (draft?.mode === "edit" && state.draft === draft) {
+            // Keep the learner's unsaved title and paragraph text. The next
+            // save reconciles those edits against this freshly loaded baseline.
+            draft.originalExpression = loaded.expression;
+            state.screen = "editor";
+            state.message = "جُلبت أحدث نسخة مع الاحتفاظ بتعديلاتك غير المحفوظة. راجعها ثم احفظ مجددًا.";
+            state.messageKind = "success";
+            state.messageAction = "";
+          } else {
+            state.session = null;
+            state.screen = "details";
+            state.message = "تم تحديث التعبير إلى أحدث نسخة.";
+            state.messageKind = "success";
+            state.messageAction = "";
+          }
+          emit();
+          return { ok: true, expression: loaded.expression, revision: loaded.revision, draftPreserved: Boolean(draft?.mode === "edit") };
         }
         case "expression-export-backup": return exportBackup();
         case "expression-import-backup": state.container?.querySelector?.('[data-expression-input="backup-file"]')?.click(); return { ok: true };
