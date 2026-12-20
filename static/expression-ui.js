@@ -590,10 +590,24 @@ function createExpressionUI(options = {}) {
   }
 
   async function duplicateExpression(expressionId) {
-    const { model } = await dependencies();
-    const loaded = await loadExpression(expressionId);
-    if (!loaded.ok) return loaded;
+    const library = state.library;
+    const generation = state.identityGeneration;
+    const isCurrent = () => generation === state.identityGeneration && library === state.library;
+    if (!library) return { ok: false, error: { code: "identity-pending" } };
+
     try {
+      const { model } = await dependencies();
+      if (!isCurrent()) return { ok: false, error: { code: "identity-changed" } };
+      const loaded = await library.get(expressionId);
+      if (!isCurrent()) return { ok: false, error: { code: "identity-changed" } };
+      if (!loaded.ok || !loaded.expression) {
+        const result = loaded.ok ? { ok: false, error: { code: "not-found" } } : loaded;
+        state.message = errorMessage(result, "تعذر فتح التعبير لنسخه.");
+        state.messageKind = "error";
+        emit();
+        return result;
+      }
+
       const timestamp = nowValue(model);
       const paragraphs = loaded.expression.paragraphOrder.map(id => model.createParagraph({
         id: model.createId(), sourceText: loaded.expression.paragraphsById[id].sourceText,
@@ -603,7 +617,8 @@ function createExpressionUI(options = {}) {
         id: model.createId(), title: `${loaded.expression.title || "تعبير بلا عنوان"} — نسخة`,
         paragraphs, createdAt: timestamp, updatedAt: timestamp
       });
-      const result = await state.library.create(duplicate);
+      const result = await library.create(duplicate);
+      if (!isCurrent()) return { ...result, staleUI: true };
       if (result.ok) {
         state.currentExpression = result.expression;
         state.currentExpressionRevision = result.revision;
@@ -611,18 +626,20 @@ function createExpressionUI(options = {}) {
         state.screen = "details";
         state.message = "تم إنشاء نسخة مستقلة بلا تقدم سابق.";
         state.messageKind = "success";
-        await loadLists();
+        await loadLists(library);
       } else {
         state.message = errorMessage(result, "تعذر نسخ التعبير.");
         state.messageKind = "error";
       }
-      emit();
+      if (isCurrent()) emit();
       return result;
     } catch (cause) {
       const result = { ok: false, error: { code: "duplicate-failed" } };
-      state.message = errorMessage(result, cause.message || "تعذر نسخ التعبير بأمان.");
-      state.messageKind = "error";
-      emit();
+      if (isCurrent()) {
+        state.message = errorMessage(result, cause.message || "تعذر نسخ التعبير بأمان.");
+        state.messageKind = "error";
+        emit();
+      }
       return result;
     }
   }
@@ -731,8 +748,18 @@ function createExpressionUI(options = {}) {
   }
 
   async function deleteExpression(expressionId) {
-    if (typeof options.confirm === "function" && !options.confirm("هل تريد حذف هذا التعبير؟ يمكن استعادته لاحقًا.")) return { ok: false, cancelled: true };
-    const result = await state.library.delete(expressionId, { expectedRevision: state.revision });
+    const library = state.library;
+    const generation = state.identityGeneration;
+    const revision = state.revision;
+    const isCurrent = () => generation === state.identityGeneration && library === state.library;
+    if (!library) return { ok: false, error: { code: "identity-pending" } };
+    if (typeof options.confirm === "function" && !options.confirm("هل تريد حذف هذا التعبير؟ يمكن استعادته لاحقًا.")) {
+      return { ok: false, cancelled: true };
+    }
+    if (!isCurrent()) return { ok: false, error: { code: "identity-changed" } };
+
+    const result = await library.delete(expressionId, { expectedRevision: revision });
+    if (!isCurrent()) return { ...result, staleUI: true };
     if (!result.ok) {
       state.message = errorMessage(result, "تعذر حذف التعبير؛ لم تُحذف بياناته.");
       state.messageKind = "error";
@@ -742,16 +769,24 @@ function createExpressionUI(options = {}) {
     }
     state.revision = result.revision;
     state.currentExpression = null;
+    state.currentExpressionRevision = 0;
     state.screen = "library";
     state.message = "حُذف التعبير ويمكن استعادته من قائمة المحذوفة.";
     state.messageKind = "success";
-    await loadLists();
-    emit();
+    await loadLists(library);
+    if (isCurrent()) emit();
     return result;
   }
 
   async function restoreExpression(expressionId) {
-    const result = await state.library.restore(expressionId, { expectedRevision: state.revision });
+    const library = state.library;
+    const generation = state.identityGeneration;
+    const revision = state.revision;
+    const isCurrent = () => generation === state.identityGeneration && library === state.library;
+    if (!library) return { ok: false, error: { code: "identity-pending" } };
+
+    const result = await library.restore(expressionId, { expectedRevision: revision });
+    if (!isCurrent()) return { ...result, staleUI: true };
     if (!result.ok) {
       state.message = errorMessage(result, "تعذر استعادة التعبير.");
       state.messageKind = "error";
@@ -765,8 +800,8 @@ function createExpressionUI(options = {}) {
     state.screen = "details";
     state.message = "تمت استعادة التعبير مع تقدمه المحفوظ.";
     state.messageKind = "success";
-    await loadLists();
-    emit();
+    await loadLists(library);
+    if (isCurrent()) emit();
     return result;
   }
 
