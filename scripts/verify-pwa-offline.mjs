@@ -186,10 +186,8 @@ try {
   await onlinePage.locator('[data-action="expression-back-to-library"]').click();
 
   // Clean up only the two temporary QA records in this disposable browser context.
-  const duplicateCardAgain = onlinePage.locator(".mila-expression-card").filter({ hasText: duplicateTitle });
-  await duplicateCardAgain.locator('[data-action="expression-delete"]').click();
-  const originalCardAgain = onlinePage.locator(".mila-expression-card").filter({ hasText: editedTitle });
-  await originalCardAgain.locator('[data-action="expression-delete"]').click();
+  await onlinePage.locator('[data-action="expression-delete"][data-expression-id="' + duplicateId + '"]').click();
+  await onlinePage.locator('[data-action="expression-delete"][data-expression-id="' + originalId + '"]').click();
   const remainingActive = await onlinePage.locator(".mila-expression-card").count();
   assert.equal(remainingActive, 0, "temporary QA expressions must be absent from active library");
   await deletedDetails.locator("summary").click();
