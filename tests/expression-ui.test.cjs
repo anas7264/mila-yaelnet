@@ -142,6 +142,36 @@ test("create, edit, reorder, duplicate, and delete UI actions use library operat
   assert.equal((await library.listDeleted()).expressions.length, 1);
 });
 
+test("repeated submit events share one in-flight expression save", async () => {
+  const library = makeLibrary();
+  const ui = createExpressionUI({ library, now: () => NOW });
+  await ui.initialize();
+  await ui.beginCreate();
+  ui.handleInput({
+    target: { dataset: { expressionInput: "pasted-text" }, value: "مقدمة\nمتن\nخاتمة" }
+  });
+  assert.equal((await ui.handleAction("expression-parse-paste")).ok, true);
+
+  const makeEvent = () => ({
+    target: {
+      id: "expression-create-form",
+      elements: { title: { value: "Saved once" } }
+    },
+    preventDefault() {}
+  });
+  const [first, second] = await Promise.all([
+    ui.handleSubmit(makeEvent()),
+    ui.handleSubmit(makeEvent())
+  ]);
+
+  assert.equal(first.ok, true);
+  assert.equal(second.ok, true);
+  assert.equal(second.expression.id, first.expression.id);
+  const listed = await library.list();
+  assert.equal(listed.expressions.length, 1);
+  assert.equal(listed.expressions[0].title, "Saved once");
+});
+
 test("both memorization choices exist and active mode UI never includes target source", async () => {
   const library = makeLibrary();
   const expression = await buildExpression(["PRIVATE_INTRO hello", "PRIVATE_BODY words", "PRIVATE_END finish"]);
