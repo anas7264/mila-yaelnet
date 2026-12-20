@@ -585,7 +585,7 @@ try {
 
   assert.deepEqual(pageErrors, [], "the application must not throw uncaught browser exceptions");
   await context.close();
-  console.log("Mila platform Chromium smoke test passed: learner-data isolation, full 1,400-word catalogue, FSRS-7 short-term learning, bidirectional adaptive MCQ, optional retention telemetry, and responsive adaptive layouts.");
+  console.log("Mila platform " + browserName + " smoke test passed: learner-data isolation, full 1,400-word catalogue, FSRS-7 short-term learning, bidirectional adaptive MCQ, optional retention telemetry, and responsive adaptive layouts.");
 } finally {
   await browser.close();
   await new Promise(resolveClose => server.close(resolveClose));
