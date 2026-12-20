@@ -46,7 +46,7 @@ test("versioned catalogue assets receive immutable browser cache headers", () =>
 });
 
 test("service worker will not activate without the JSON catalogue and its loader", () => {
-  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v80"/);
+  assert.match(sw, /const CACHE_NAME = "mila-yaelnet-v81"/);
   assert.match(sw, /if \(!\(await cache\.match\("\/static\/catalog-data\.json\?v=1"\)\)\) await cache\.add/);
   assert.match(sw, /if \(!\(await cache\.match\("\/static\/catalog\.js\?v=3"\)\)\) await cache\.add/);
   assert.match(sw, /if \(!\(await cache\.match\(FSRS_ADAPTER_URL\)\)\)/);
