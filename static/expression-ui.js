@@ -55,7 +55,7 @@ function renderOperationMessage(state) {
   if (!state.message) return "";
   const actionLabels = {
     "expression-retry": "تحديث المكتبة",
-    "expression-refresh-conflict": "جلب النسخة الأحدث مع الاحتفاظ بتعديلاتي"
+    "expression-refresh-conflict": "جلب النسخة الأحدث"
   };
   const action = actionLabels[state.messageAction];
   return `<div class="mila-expression-alert ${state.messageKind === "error" ? "is-error" : ""}" role="${state.messageKind === "error" ? "alert" : "status"}"><span>${escapeHTML(state.message)}</span>${action ? `<button type="button" class="button button-secondary button-small" data-action="${escapeHTML(state.messageAction)}">${escapeHTML(action)}</button>` : ""}</div>`;
@@ -997,7 +997,7 @@ function createExpressionUI(options = {}) {
       emit();
       return { ok: false, error: { code: "missing-challenge-hints" } };
     }
-    state.memorySession = {
+    const activeSession = {
       mode,
       queue,
       index: 0,
@@ -1012,13 +1012,16 @@ function createExpressionUI(options = {}) {
       remainingSeconds: mode === "challenge" ? 60 : null,
       startedAt: now
     };
+    state.memorySession = activeSession;
     state.screen = "memory-session";
     if (mode === "challenge") {
       const deadline = Date.now() + 60000;
       state.memoryTimer = setInterval(() => {
-        if (!isCurrent() || !state.memorySession || state.screen !== "memory-session") return clearMemoryTimer();
-        state.memorySession.remainingSeconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-        if (state.memorySession.remainingSeconds === 0) clearMemoryTimer();
+        if (!isCurrent() || state.memorySession !== activeSession || state.screen !== "memory-session") {
+          return clearMemoryTimer();
+        }
+        activeSession.remainingSeconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+        if (activeSession.remainingSeconds === 0) clearMemoryTimer();
         emit();
       }, 1000);
       state.memoryTimer?.unref?.();
@@ -1363,7 +1366,11 @@ function createExpressionUI(options = {}) {
         case "expression-restore": return restoreExpression(data.expressionId);
         case "expression-duplicate": return duplicateExpression(data.expressionId || state.currentExpression?.id);
         case "expression-begin-memorize":
-          if (!state.currentExpression && data.expressionId) await loadExpression(data.expressionId);
+          if (!state.currentExpression && data.expressionId) {
+            const loaded = await loadExpression(data.expressionId);
+            if (!loaded.ok) return loaded;
+          }
+          if (!state.currentExpression) return { ok: false, error: { code: "not-found" } };
           state.screen = "modes";
           emit();
           return { ok: true };
