@@ -817,7 +817,13 @@ function createExpressionUI(options = {}) {
   }
 
   async function exportBackup() {
-    const result = await state.library.createBackup();
+    const library = state.library;
+    const generation = state.identityGeneration;
+    const isCurrent = () => generation === state.identityGeneration && library === state.library;
+    if (!library) return { ok: false, error: { code: "identity-pending" } };
+
+    const result = await library.createBackup();
+    if (!isCurrent()) return { ...result, staleUI: true };
     if (!result.ok) {
       state.message = errorMessage(result, "تعذر إنشاء النسخة الاحتياطية.");
       state.messageKind = "error";
@@ -835,6 +841,7 @@ function createExpressionUI(options = {}) {
       link.click();
       URL.revokeObjectURL(url);
     }
+    if (!isCurrent()) return { ok: true, backup: result.backup, staleUI: true };
     state.message = "تم تجهيز نسخة احتياطية لمكتبة التعابير فقط.";
     state.messageKind = "success";
     emit();
@@ -1288,10 +1295,17 @@ function createExpressionUI(options = {}) {
         case "expression-new": return openEditor();
         case "expression-parse-paste": return parsePaste();
         case "expression-add-paragraph": {
+          const draft = state.draft;
+          const library = state.library;
+          const generation = state.identityGeneration;
+          if (!draft || !library || state.editorSaving) return { ok: false, error: { code: "editor-unavailable" } };
           const { model } = await dependencies();
+          if (generation !== state.identityGeneration || library !== state.library || draft !== state.draft) {
+            return { ok: false, error: { code: "identity-changed" } };
+          }
           const timestamp = nowValue(model);
-          state.draft.paragraphs.push({ id: model.createId(), sourceText: "", contentRevision: 1, createdAt: timestamp, updatedAt: timestamp, schemaVersion: 1, original: null });
-          state.draft.errors = [];
+          draft.paragraphs.push({ id: model.createId(), sourceText: "", contentRevision: 1, createdAt: timestamp, updatedAt: timestamp, schemaVersion: 1, original: null });
+          draft.errors = [];
           emit();
           return { ok: true };
         }
