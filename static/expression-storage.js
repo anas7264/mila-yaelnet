@@ -287,7 +287,20 @@ function createExpressionStorage(options = {}) {
   }
 
   function enqueue(callback) {
-    const task = queue.then(callback, callback);
+    const execute = () => {
+      let lockManager = options.lockManager;
+      if (!lockManager) {
+        try { lockManager = globalThis.navigator?.locks ?? null; }
+        catch { lockManager = null; }
+      }
+      // Each browser tab owns a separate in-memory queue. Web Locks add the
+      // missing same-origin, cross-tab critical section around the complete
+      // read/validate/commit/recovery sequence for this account scope.
+      if (typeof lockManager?.request !== "function") return callback();
+      const lockName = `mila-expression-storage:${prefix ?? "invalid"}`;
+      return lockManager.request(lockName, { mode: "exclusive" }, callback);
+    };
+    const task = queue.then(execute, execute);
     queue = task.then(() => undefined, () => undefined);
     return task;
   }
