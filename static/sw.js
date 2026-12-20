@@ -1,4 +1,4 @@
-const CACHE_NAME = "mila-yaelnet-v85";
+const CACHE_NAME = "mila-yaelnet-v86";
 const FSRS_ADAPTER_URL = "/static/fsrs-engine.mjs?v=4";
 const FSRS_CDN_URL = "https://cdn.jsdelivr.net/npm/ts-fsrs@6.0.1/+esm";
 const CORE_ASSETS = [
@@ -27,7 +27,7 @@ const CORE_ASSETS = [
   "/static/ai-client.mjs?v=4",
   "/static/smart-learning-ui.mjs?v=5",
   "/static/reading-lab.mjs?v=3",
-  "/static/expression-storage.js?v=1",
+  "/static/expression-storage.js?v=2",
   "/static/expression-library.js?v=2",
   "/static/expression-session.js?v=1",
   "/static/expression-memory.mjs?v=1",
