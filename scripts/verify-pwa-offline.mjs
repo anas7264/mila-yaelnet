@@ -188,8 +188,10 @@ try {
   // Clean up only the two temporary QA records in this disposable browser context.
   await onlinePage.locator('[data-action="expression-delete"][data-expression-id="' + duplicateId + '"]').click();
   await onlinePage.locator('[data-action="expression-delete"][data-expression-id="' + originalId + '"]').click();
-  const remainingActive = await onlinePage.locator(".mila-expression-card").count();
-  assert.equal(remainingActive, 0, "temporary QA expressions must be absent from active library");
+  const remainingCards = await onlinePage.locator(".mila-expression-card").evaluateAll(cards =>
+    cards.map(card => ({ title: card.querySelector("h2")?.textContent || "", id: card.querySelector('[data-action="expression-delete"]')?.dataset.expressionId || "" }))
+  );
+  assert.deepEqual(remainingCards, [], "temporary QA expressions must be absent from active library");
   await deletedDetails.locator("summary").click();
   assert.equal(await deletedDetails.locator('[data-action="expression-restore"]').count(), 2,
     "both temporary QA expressions should remain recoverable in the deleted archive");
