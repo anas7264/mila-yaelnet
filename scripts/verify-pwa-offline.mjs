@@ -259,6 +259,14 @@ try {
   await Promise.all([tabACard.waitFor(), tabBCard.waitFor(), secondTabACard.waitFor(), secondTabBCard.waitFor()]);
   assert.equal(await onlinePage.locator(".mila-expression-card").count(), 2,
     "both concurrent tab-created expressions must be present in the shared library");
+
+  // Remove only the two additional QA records before closing the isolated context.
+  const tabACardAgain = onlinePage.locator(".mila-expression-card").filter({ hasText: tabATitle });
+  const tabBCardAgain = onlinePage.locator(".mila-expression-card").filter({ hasText: tabBTitle });
+  await tabACardAgain.locator('[data-action="expression-delete"]').click();
+  await tabBCardAgain.locator('[data-action="expression-delete"]').click();
+  assert.equal(await onlinePage.locator(".mila-expression-card").count(), 0,
+    "cross-tab QA records must be removed from the active test library");
   await secondTab.close();
 
   // Return to the initial view before checking PWA shell and theme contracts.
