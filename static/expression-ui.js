@@ -211,7 +211,8 @@ function renderMemorySessionMarkup(state) {
   const current = session.queue[session.index];
   const done = !current || session.remainingSeconds === 0;
   const progress = session.queue.length ? Math.min(session.index + (done ? 0 : 1), session.queue.length) : 0;
-  const head = "<header class=\"mila-expression-page-head\"><div><p class=\"mila-expression-eyebrow\">مراجعة متباعدة · " + progress + "/" + session.queue.length + "</p><h1>" + (session.mode === "challenge" ? "تحدّي المواقف" : session.mode === "cloze" ? "إكمال الناقص" : "بطاقات التقليب") + "</h1><p>" + (session.mode === "challenge" ? "الوقت المتبقي: " + session.remainingSeconds + " ثانية · النقاط: " + session.score : "استرجع الإجابة قبل كشفها، ثم قيّم صعوبتها.") + "</p></div><button type=\"button\" class=\"button button-quiet\" data-action=\"expression-memory-exit\">إنهاء المراجعة</button></header>";
+  const countdown = session.mode === "challenge" ? "<span data-expression-countdown role=\"timer\" aria-label=\"الوقت المتبقي\">" + session.remainingSeconds + "</span>" : "";
+  const head = "<header class=\"mila-expression-page-head\"><div><p class=\"mila-expression-eyebrow\">مراجعة متباعدة · " + progress + "/" + session.queue.length + "</p><h1>" + (session.mode === "challenge" ? "تحدّي المواقف" : session.mode === "cloze" ? "إكمال الناقص" : "بطاقات التقليب") + "</h1><p>" + (session.mode === "challenge" ? "الوقت المتبقي: " + countdown + " ثانية · النقاط: " + session.score : "استرجع الإجابة قبل كشفها، ثم قيّم سهولة استرجاعها.") + "</p></div><button type=\"button\" class=\"button button-quiet\" data-action=\"expression-memory-exit\">إنهاء المراجعة</button></header>";
   if (done) {
     return "<section class=\"mila-expression-library mila-expression-memory-session\" dir=\"rtl\">" + head +
       "<div class=\"mila-expression-empty\"><div class=\"mila-expression-empty-mark\" aria-hidden=\"true\">✓</div><h2>" + (session.remainingSeconds === 0 ? "انتهى الوقت!" : "أحسنت، انتهت الجلسة") + "</h2><p>أكملت " + session.index + " من " + session.queue.length + " تعابير. تم حفظ تقييماتك وجدولة المراجعات القادمة.</p><button type=\"button\" class=\"button button-primary\" data-action=\"expression-memory-exit\">العودة للمكتبة</button></div></section>";
@@ -329,6 +330,13 @@ function createExpressionUI(options = {}) {
   let submitInFlight = null;
   let submitInFlightContext = null;
   let dependenciesPromise;
+  const setIntervalFn = typeof options.setInterval === "function"
+    ? options.setInterval
+    : (callback, delay) => globalThis.setInterval(callback, delay);
+  const clearIntervalFn = typeof options.clearInterval === "function"
+    ? options.clearInterval
+    : timer => globalThis.clearInterval(timer);
+  const nowMs = typeof options.nowMs === "function" ? options.nowMs : () => Date.now();
 
   function dependencies() {
     if (!dependenciesPromise) {
@@ -967,7 +975,7 @@ function createExpressionUI(options = {}) {
 
   function clearMemoryTimer() {
     if (state.memoryTimer) {
-      clearInterval(state.memoryTimer);
+      clearIntervalFn(state.memoryTimer);
       state.memoryTimer = null;
     }
   }
@@ -1053,14 +1061,20 @@ function createExpressionUI(options = {}) {
     state.memorySession = activeSession;
     state.screen = "memory-session";
     if (mode === "challenge") {
-      const deadline = Date.now() + 60000;
-      state.memoryTimer = setInterval(() => {
+      const deadline = nowMs() + 60000;
+      state.memoryTimer = setIntervalFn(() => {
         if (!isCurrent() || state.memorySession !== activeSession || state.screen !== "memory-session") {
           return clearMemoryTimer();
         }
-        activeSession.remainingSeconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
-        if (activeSession.remainingSeconds === 0) clearMemoryTimer();
-        emit();
+        activeSession.remainingSeconds = Math.max(0, Math.ceil((deadline - nowMs()) / 1000));
+        const countdown = state.container?.querySelector?.("[data-expression-countdown]");
+        if (countdown) countdown.textContent = String(activeSession.remainingSeconds);
+        // Keep challenge controls and their focus stable while the clock ticks.
+        // Re-render once only when the deadline changes the session UI.
+        if (activeSession.remainingSeconds === 0) {
+          clearMemoryTimer();
+          emit();
+        }
       }, 1000);
       state.memoryTimer?.unref?.();
     }
