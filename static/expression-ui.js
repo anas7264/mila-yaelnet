@@ -490,6 +490,8 @@ function createExpressionUI(options = {}) {
       };
     } else {
       state.currentExpression = null;
+      state.currentExpressionRevision = 0;
+      state.memoryHintDraft = "";
       state.draft = { mode: "create", expressionId: null, originalExpression: null, title: "", pastedText: "", pasteDirty: false, paragraphs: [], errors: [] };
     }
     state.screen = "editor";
@@ -610,6 +612,7 @@ function createExpressionUI(options = {}) {
 
     state.currentExpression = result.expression;
     state.currentExpressionRevision = result.revision;
+    state.memoryHintDraft = result.expression.memory?.personalHint || "";
     state.revision = result.revision;
     state.draft = null;
     state.editorSaving = false;
@@ -655,6 +658,7 @@ function createExpressionUI(options = {}) {
       if (result.ok) {
         state.currentExpression = result.expression;
         state.currentExpressionRevision = result.revision;
+        state.memoryHintDraft = result.expression.memory?.personalHint || "";
         state.revision = result.revision;
         state.screen = "details";
         state.message = "تم إنشاء نسخة مستقلة بلا تقدم سابق.";
@@ -842,6 +846,7 @@ function createExpressionUI(options = {}) {
     state.revision = result.revision;
     state.currentExpression = null;
     state.currentExpressionRevision = 0;
+    state.memoryHintDraft = "";
     state.screen = "library";
     state.message = "حُذف التعبير ويمكن استعادته من قائمة المحذوفة.";
     state.messageKind = "success";
@@ -869,6 +874,7 @@ function createExpressionUI(options = {}) {
     state.revision = result.revision;
     state.currentExpression = result.expression;
     state.currentExpressionRevision = result.revision;
+    state.memoryHintDraft = result.expression.memory?.personalHint || "";
     state.screen = "details";
     state.message = "تمت استعادة التعبير مع تقدمه المحفوظ.";
     state.messageKind = "success";
@@ -1260,6 +1266,8 @@ function createExpressionUI(options = {}) {
       state.deleted = [];
       state.message = "";
       state.currentExpression = null;
+      state.currentExpressionRevision = 0;
+      state.memoryHintDraft = "";
       state.draft = null;
       state.session = null;
       state.pendingProgressIds = new Set();
@@ -1410,6 +1418,8 @@ function createExpressionUI(options = {}) {
         case "expression-edit": return openEditor(data.expressionId || state.currentExpression?.id);
         case "expression-back-to-library":
           state.currentExpression = null;
+          state.currentExpressionRevision = 0;
+          state.memoryHintDraft = "";
           state.session = null;
           state.screen = "library";
           emit();
