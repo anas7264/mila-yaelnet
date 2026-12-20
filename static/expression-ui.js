@@ -525,6 +525,19 @@ function createExpressionUI(options = {}) {
 
     const { model } = await dependencies();
     if (!sameDraft()) return { ok: false, error: { code: "identity-changed" } };
+    if (draft.conflictPending) {
+      const confirm = options.confirm || globalThis.confirm;
+      const accepted = typeof confirm === "function" && confirm(
+        "هذه المسودة تحتوي تعديلات محلية. قد تستبدل عند إعادة الحفظ تغييرات متعارضة أُجريت في النسخة الأحدث. هل تريد تطبيق مسودتك؟"
+      );
+      if (!accepted) {
+        state.message = "لم يتم الحفظ. بقيت مسودتك محفوظة ويمكنك مراجعتها أو إلغاء التعديل.";
+        state.messageKind = "error";
+        emit();
+        return { ok: false, cancelled: true, error: { code: "conflict-not-confirmed" } };
+      }
+      draft.conflictPending = false;
+    }
 
     const form = event.target;
     if (draft.pasteDirty) {
@@ -1426,8 +1439,9 @@ function createExpressionUI(options = {}) {
             // Keep the learner's unsaved title and paragraph text. The next
             // save reconciles those edits against this freshly loaded baseline.
             draft.originalExpression = loaded.expression;
+            draft.conflictPending = true;
             state.screen = "editor";
-            state.message = "جُلبت أحدث نسخة مع الاحتفاظ بتعديلاتك غير المحفوظة. راجعها ثم احفظ مجددًا.";
+            state.message = "احتفظنا بتعديلاتك المحلية وجلبنا النسخة الأحدث. راجع المسودة؛ سيُطلب تأكيد قبل تطبيقها فوق النسخة الجديدة.";
             state.messageKind = "success";
             state.messageAction = "";
           } else if (state.memorySession && reviewExpression?.id === id) {
