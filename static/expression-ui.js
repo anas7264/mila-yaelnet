@@ -459,6 +459,7 @@ function createExpressionUI(options = {}) {
   }
 
   async function openEditor(expressionId = null) {
+    state.editorSaving = false;
     state.message = "";
     state.draft = null;
     if (expressionId) {
@@ -627,9 +628,22 @@ function createExpressionUI(options = {}) {
   }
 
   async function startSession(mode) {
+    const library = state.library;
+    const generation = state.identityGeneration;
+    const expression = state.currentExpression;
+    if (!library || !expression) return { ok: false, error: { code: "not-found" } };
+
     const { session } = await dependencies();
-    if (!state.currentExpression) return { ok: false, error: { code: "not-found" } };
-    state.session = await session.createExpressionSession({ expression: state.currentExpression, mode });
+    if (generation !== state.identityGeneration || library !== state.library ||
+        expression !== state.currentExpression) {
+      return { ok: false, error: { code: "identity-changed" } };
+    }
+    const createdSession = await session.createExpressionSession({ expression, mode });
+    if (generation !== state.identityGeneration || library !== state.library ||
+        expression !== state.currentExpression) {
+      return { ok: false, error: { code: "identity-changed" } };
+    }
+    state.session = createdSession;
     state.pendingProgressIds = new Set();
     state.progressError = "";
     state.progressSaving = false;
@@ -1042,7 +1056,10 @@ function createExpressionUI(options = {}) {
       state.currentExpressionRevision = 0;
       state.draft = null;
       state.session = null;
-      state.pendingProgressIds.clear();
+      state.pendingProgressIds = new Set();
+      state.progressSaving = false;
+      state.progressError = "";
+      state.editorSaving = false;
       state.screen = "library";
       emit();
       return library ? initialize() : { ok: false, error: { code: "identity-pending" } };
@@ -1063,7 +1080,10 @@ function createExpressionUI(options = {}) {
       state.currentExpression = null;
       state.draft = null;
       state.session = null;
-      state.pendingProgressIds.clear();
+      state.pendingProgressIds = new Set();
+      state.progressSaving = false;
+      state.progressError = "";
+      state.editorSaving = false;
       state.screen = "library";
       emit();
     },
@@ -1081,7 +1101,10 @@ function createExpressionUI(options = {}) {
       state.currentExpression = null;
       state.draft = null;
       state.session = null;
-      state.pendingProgressIds.clear();
+      state.pendingProgressIds = new Set();
+      state.progressSaving = false;
+      state.progressError = "";
+      state.editorSaving = false;
       state.screen = "library";
       emit();
     },
