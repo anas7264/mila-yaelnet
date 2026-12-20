@@ -832,6 +832,11 @@ function createExpressionUI(options = {}) {
 
   async function importBackupFile(file) {
     if (!file) return { ok: false, cancelled: true };
+    const library = state.library;
+    const generation = state.identityGeneration;
+    const isCurrent = () => generation === state.identityGeneration && library === state.library;
+    if (!library) return { ok: false, error: { code: "identity-pending" } };
+
     if (file.size > 8 * 1024 * 1024) {
       const result = { ok: false, error: { code: "invalid-backup" } };
       state.message = errorMessage(result, "النسخة الاحتياطية أكبر من الحد المسموح.");
@@ -839,16 +844,22 @@ function createExpressionUI(options = {}) {
       emit();
       return result;
     }
+
     let text;
     try { text = await file.text(); }
     catch {
       const result = { ok: false, error: { code: "invalid-backup" } };
-      state.message = errorMessage(result, "تعذر قراءة ملف النسخة الاحتياطية.");
-      state.messageKind = "error";
-      emit();
+      if (isCurrent()) {
+        state.message = errorMessage(result, "تعذر قراءة ملف النسخة الاحتياطية.");
+        state.messageKind = "error";
+        emit();
+      }
       return result;
     }
-    const current = await state.library.getState();
+    if (!isCurrent()) return { ok: false, error: { code: "identity-changed" } };
+
+    const current = await library.getState();
+    if (!isCurrent()) return { ok: false, error: { code: "identity-changed" } };
     if (!current.ok) {
       state.message = errorMessage(current, "تعذر قراءة المكتبة؛ لم تُستبدل البيانات الموجودة.");
       state.messageKind = "error";
@@ -856,10 +867,16 @@ function createExpressionUI(options = {}) {
       emit();
       return current;
     }
+
     const hasData = current.library.expressions.length > 0 || current.library.deletedExpressions.length > 0;
     const confirm = options.confirm || globalThis.confirm;
-    if (hasData && (typeof confirm !== "function" || !confirm("سيستبدل الاستيراد مكتبة التعابير الحالية في هذه المساحة. هل تريد المتابعة؟"))) return { ok: false, cancelled: true };
-    const result = await state.library.restoreBackup(text, { expectedRevision: current.revision });
+    if (hasData && (typeof confirm !== "function" || !confirm("سيستبدل الاستيراد مكتبة التعابير الحالية في هذه المساحة. هل تريد المتابعة؟"))) {
+      return { ok: false, cancelled: true };
+    }
+    if (!isCurrent()) return { ok: false, error: { code: "identity-changed" } };
+
+    const result = await library.restoreBackup(text, { expectedRevision: current.revision });
+    if (!isCurrent()) return { ...result, staleUI: true };
     if (!result.ok) {
       state.message = errorMessage(result, "تعذر استيراد النسخة. بقيت المكتبة الحالية كما هي.");
       state.messageKind = "error";
@@ -870,7 +887,8 @@ function createExpressionUI(options = {}) {
     state.revision = result.revision;
     state.message = "تم استيراد نسخة التعابير إلى هذه المساحة المحلية.";
     state.messageKind = "success";
-    await loadLists();
+    await loadLists(library);
+    if (!isCurrent()) return { ...result, staleUI: true };
     state.screen = "library";
     emit();
     return result;
