@@ -324,7 +324,7 @@ try {
         }, { once: true });
       });
     }
-    const cache = await caches.open("mila-yaelnet-v87");
+    const cache = await caches.open("mila-yaelnet-v88");
     return {
       active: ready.active?.state,
       controlled: Boolean(navigator.serviceWorker.controller),
