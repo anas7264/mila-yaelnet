@@ -242,7 +242,7 @@ function renderMemorySessionMarkup(state) {
   const ratings = session.revealed || session.selectedChoice || session.clozeChecked
     ? "<div class=\"mila-expression-rating-panel\"><p>كيف كان استرجاعك؟</p><button type=\"button\" class=\"button button-secondary\" data-action=\"expression-memory-rating\" data-rating=\"hard\">صعب</button><button type=\"button\" class=\"button button-secondary\" data-action=\"expression-memory-rating\" data-rating=\"good\">جيد</button><button type=\"button\" class=\"button button-primary\" data-action=\"expression-memory-rating\" data-rating=\"easy\">سهل</button></div>"
     : "";
-  return "<section class=\"mila-expression-library mila-expression-memory-session\" dir=\"rtl\">" + head + body + ratings + "</section>";
+  return "<section class=\"mila-expression-library mila-expression-memory-session\" dir=\"rtl\">" + head + renderOperationMessage(state) + body + ratings + "</section>";
 }
 
 function hintControlState(expression, paragraphId, answerTokens, hintState, engine) {
@@ -642,6 +642,7 @@ function createExpressionUI(options = {}) {
       } else {
         state.message = errorMessage(result, "تعذر نسخ التعبير.");
         state.messageKind = "error";
+        state.messageAction = result.error?.code === "revision-conflict" ? "expression-retry" : "";
       }
       if (isCurrent()) emit();
       return result;
@@ -1030,6 +1031,9 @@ function createExpressionUI(options = {}) {
     if (!result.ok) {
       state.message = errorMessage(result, "تعذر حفظ تقييم المراجعة.");
       state.messageKind = "error";
+      state.messageAction = result.error?.code === "revision-conflict"
+        ? (state.memorySession?.queue?.[state.memorySession.index] ? "expression-refresh-conflict" : "expression-retry")
+        : "";
       emit();
       return result;
     }
@@ -1078,6 +1082,7 @@ function createExpressionUI(options = {}) {
     if (!result.ok) {
       state.message = errorMessage(result, "تعذر حفظ التلميح الشخصي.");
       state.messageKind = "error";
+      state.messageAction = result.error?.code === "revision-conflict" ? "expression-refresh-conflict" : "";
       emit();
       return result;
     }
@@ -1103,6 +1108,7 @@ function createExpressionUI(options = {}) {
     if (!result.ok) {
       state.message = errorMessage(result, "تعذر تغيير حالة التعبير.");
       state.messageKind = "error";
+      state.messageAction = result.error?.code === "revision-conflict" ? "expression-retry" : "";
       emit();
       return result;
     }
@@ -1391,7 +1397,8 @@ function createExpressionUI(options = {}) {
           const library = state.library;
           const generation = state.identityGeneration;
           const draft = state.draft;
-          const id = draft?.mode === "edit" ? draft.expressionId : state.currentExpression?.id;
+          const reviewExpression = state.memorySession?.queue?.[state.memorySession.index];
+          const id = draft?.mode === "edit" ? draft.expressionId : state.currentExpression?.id || reviewExpression?.id;
           if (!library) return { ok: false, error: { code: "identity-pending" } };
           if (!id) {
             const refreshed = await initialize();
@@ -1421,6 +1428,12 @@ function createExpressionUI(options = {}) {
             draft.originalExpression = loaded.expression;
             state.screen = "editor";
             state.message = "جُلبت أحدث نسخة مع الاحتفاظ بتعديلاتك غير المحفوظة. راجعها ثم احفظ مجددًا.";
+            state.messageKind = "success";
+            state.messageAction = "";
+          } else if (state.memorySession && reviewExpression?.id === id) {
+            state.memorySession.queue[state.memorySession.index] = loaded.expression;
+            state.screen = "memory-session";
+            state.message = "تم تحديث التعبير الجاري مراجعته. أعد تقييمه للمتابعة.";
             state.messageKind = "success";
             state.messageAction = "";
           } else {
