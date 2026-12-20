@@ -148,25 +148,26 @@ function renderLibraryMarkup(state) {
 
 function renderEditorMarkup(state) {
   const draft = state.draft;
+  const disabled = state.editorSaving ? "disabled" : "";
   const formId = draft.mode === "edit" ? "expression-edit-form" : "expression-create-form";
   const errors = draft.errors.map(item => `<li>${escapeHTML(item.message || item.code || "خطأ في النص")}</li>`).join("");
-  const preview = draft.paragraphs.length ? `<section class="mila-expression-preview" aria-label="معاينة وتقسيم الفقرات"><div class="mila-expression-preview-head"><div><h2>معاينة الفقرات</h2><p>عدّل النص أو رتّب الفقرات قبل الحفظ.</p></div><button type="button" class="button button-secondary button-small" data-action="expression-add-paragraph">إضافة فقرة</button></div>
+  const preview = draft.paragraphs.length ? `<section class="mila-expression-preview" aria-label="معاينة وتقسيم الفقرات"><div class="mila-expression-preview-head"><div><h2>معاينة الفقرات</h2><p>عدّل النص أو رتّب الفقرات قبل الحفظ.</p></div><button type="button" class="button button-secondary button-small" data-action="expression-add-paragraph" ${disabled}>إضافة فقرة</button></div>
     ${draft.paragraphs.map((paragraph, index) => `<article class="mila-expression-paragraph-edit"><div class="mila-expression-paragraph-edit-heading"><strong>${escapeHTML(paragraphLabel(draft.paragraphs, index))}</strong><div class="mila-expression-paragraph-tools">
-      <button type="button" class="icon-action" data-action="expression-paragraph-up" data-paragraph-id="${escapeHTML(paragraph.id)}" aria-label="تحريك الفقرة إلى الأعلى" ${index === 0 ? "disabled" : ""}>↑</button>
-      <button type="button" class="icon-action" data-action="expression-paragraph-down" data-paragraph-id="${escapeHTML(paragraph.id)}" aria-label="تحريك الفقرة إلى الأسفل" ${index === draft.paragraphs.length - 1 ? "disabled" : ""}>↓</button>
-      <button type="button" class="icon-action" data-action="expression-paragraph-remove" data-paragraph-id="${escapeHTML(paragraph.id)}" aria-label="حذف ${escapeHTML(paragraphLabel(draft.paragraphs, index))}" ${draft.paragraphs.length <= 1 ? "disabled" : ""}>×</button>
-    </div></div><textarea class="control mila-expression-paragraph-input" rows="3" dir="auto" data-expression-input="paragraph" data-paragraph-id="${escapeHTML(paragraph.id)}" aria-label="${escapeHTML(paragraphLabel(draft.paragraphs, index))}" required>${escapeHTML(paragraph.sourceText)}</textarea></article>`).join("")}
+      <button type="button" class="icon-action" data-action="expression-paragraph-up" data-paragraph-id="${escapeHTML(paragraph.id)}" aria-label="تحريك الفقرة إلى الأعلى" ${index === 0 || state.editorSaving ? "disabled" : ""}>↑</button>
+      <button type="button" class="icon-action" data-action="expression-paragraph-down" data-paragraph-id="${escapeHTML(paragraph.id)}" aria-label="تحريك الفقرة إلى الأسفل" ${index === draft.paragraphs.length - 1 || state.editorSaving ? "disabled" : ""}>↓</button>
+      <button type="button" class="icon-action" data-action="expression-paragraph-remove" data-paragraph-id="${escapeHTML(paragraph.id)}" aria-label="حذف ${escapeHTML(paragraphLabel(draft.paragraphs, index))}" ${draft.paragraphs.length <= 1 || state.editorSaving ? "disabled" : ""}>×</button>
+    </div></div><textarea class="control mila-expression-paragraph-input" rows="3" dir="auto" data-expression-input="paragraph" data-paragraph-id="${escapeHTML(paragraph.id)}" aria-label="${escapeHTML(paragraphLabel(draft.paragraphs, index))}" ${disabled} required>${escapeHTML(paragraph.sourceText)}</textarea></article>`).join("")}
     </section>` : `<div class="mila-expression-preview-placeholder"><strong>ستظهر معاينة الفقرات هنا</strong><span>كل سطر غير فارغ يصبح فقرة مستقلة.</span></div>`;
   return `<section class="mila-expression-library" dir="rtl">
     <header class="mila-expression-page-head"><div><p class="mila-expression-eyebrow">${draft.mode === "edit" ? "تعديل محفوظ" : "قالب جديد"}</p><h1>${draft.mode === "edit" ? "تعديل التعبير" : "إنشاء تعبير"}</h1><p>احتفظ بالنص كما كتبته؛ يمكنك مراجعة كل فقرة قبل الحفظ.</p></div></header>
     ${renderOperationMessage(state)}
-    <form id="${formId}" class="mila-expression-editor">
-      <div class="mila-expression-field"><label for="expression-title">عنوان التعبير</label><input id="expression-title" name="title" class="control" maxlength="120" required data-expression-input="title" value="${escapeHTML(draft.title)}"></div>
-      <div class="mila-expression-field"><label for="expression-pasted-text">النص الكامل</label><textarea id="expression-pasted-text" class="control mila-expression-paste" dir="auto" rows="7" data-expression-input="pasted-text" placeholder="ألصق التعبير كاملًا، واجعل كل فقرة في سطر مستقل">${escapeHTML(draft.pastedText)}</textarea><small>تُقسّم الأسطر إلى فقرات. لا تُعدّل النص الأصلي تلقائيًا.</small></div>
-      <button type="button" class="button button-secondary" data-action="expression-parse-paste">تقسيم النص ومعاينته</button>
+    <form id="${formId}" class="mila-expression-editor" aria-busy="${state.editorSaving ? "true" : "false"}">
+      <div class="mila-expression-field"><label for="expression-title">عنوان التعبير</label><input id="expression-title" name="title" class="control" maxlength="120" required data-expression-input="title" value="${escapeHTML(draft.title)}" ${disabled}></div>
+      <div class="mila-expression-field"><label for="expression-pasted-text">النص الكامل</label><textarea id="expression-pasted-text" class="control mila-expression-paste" dir="auto" rows="7" data-expression-input="pasted-text" placeholder="ألصق التعبير كاملًا، واجعل كل فقرة في سطر مستقل" ${disabled}>${escapeHTML(draft.pastedText)}</textarea><small>تُقسّم الأسطر إلى فقرات. لا تُعدّل النص الأصلي تلقائيًا.</small></div>
+      <button type="button" class="button button-secondary" data-action="expression-parse-paste" ${disabled}>تقسيم النص ومعاينته</button>
       ${errors ? `<ul class="mila-expression-validation" role="alert">${errors}</ul>` : ""}
       ${preview}
-      <div class="mila-expression-form-actions"><button type="button" class="button button-quiet" data-action="expression-cancel-edit">إلغاء</button><button type="submit" class="button button-primary">${draft.mode === "edit" ? "حفظ التعديلات" : "حفظ التعبير"}</button></div>
+      <div class="mila-expression-form-actions"><button type="button" class="button button-quiet" data-action="expression-cancel-edit" ${disabled}>إلغاء</button><button type="submit" class="button button-primary" ${disabled}>${state.editorSaving ? "جارٍ الحفظ…" : draft.mode === "edit" ? "حفظ التعديلات" : "حفظ التعبير"}</button></div>
     </form>
   </section>`;
 }
@@ -311,6 +312,7 @@ function createExpressionUI(options = {}) {
     currentExpression: null,
     currentExpressionRevision: 0,
     draft: null,
+    editorSaving: false,
     session: null,
     pendingProgressIds: new Set(),
     progressSaving: false,
