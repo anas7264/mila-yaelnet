@@ -73,7 +73,7 @@
         import("/static/expression-library.js?v=2"),
         import("/static/expression-session.js?v=1"),
         import("/static/expression-memory.mjs?v=1"),
-        import("/static/expression-ui.js?v=7")
+        import("/static/expression-ui.js?v=8")
       ]).then(() => {
         // These legacy browser modules expose their APIs on window as a
         // deliberate side effect; they do not provide named ESM exports.
