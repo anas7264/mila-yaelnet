@@ -65,7 +65,7 @@ test("production page and service worker load the versioned catalogue without ch
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const sw = fs.readFileSync(path.join(root, "static/sw.js"), "utf8");
   assert.ok(html.includes('/static/catalog.js?v=3'));
-  assert.ok(sw.includes('const CACHE_NAME = "mila-yaelnet-v84"'));
+  assert.ok(sw.includes('const CACHE_NAME = "mila-yaelnet-v85"'));
   assert.ok(sw.includes('"/static/catalog.js?v=3"'));
   assert.ok(sw.includes('"/static/catalog-data.json?v=1"'));
   assert.ok(sw.includes('if (!(await cache.match("/static/catalog-data.json?v=1")))'));
