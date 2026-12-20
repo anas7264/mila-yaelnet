@@ -327,6 +327,7 @@ function createExpressionUI(options = {}) {
   // Ignore repeated submits while the same editor save is in flight. A second
   // click must not generate a second expression ID and create a duplicate.
   let submitInFlight = null;
+  let submitInFlightContext = null;
   let dependenciesPromise;
 
   function dependencies() {
@@ -1466,9 +1467,13 @@ function createExpressionUI(options = {}) {
     async handleSubmit(event) {
       if (event?.target?.id !== "expression-create-form" && event?.target?.id !== "expression-edit-form") return { ok: false, error: { code: "unknown-form" } };
       event.preventDefault?.();
-      if (submitInFlight) return submitInFlight;
       if (!state.library || !state.draft || state.screen !== "editor") {
         return { ok: false, error: { code: "editor-unavailable" } };
+      }
+      if (submitInFlight && submitInFlightContext?.draft === state.draft &&
+          submitInFlightContext.library === state.library &&
+          submitInFlightContext.generation === state.identityGeneration) {
+        return submitInFlight;
       }
 
       const context = {
@@ -1485,21 +1490,29 @@ function createExpressionUI(options = {}) {
         try {
           return await saveEditor(event, context);
         } catch (cause) {
-          if (context.generation === state.identityGeneration && context.library === state.library) {
+          if (context.generation === state.identityGeneration &&
+              context.library === state.library &&
+              context.draft === state.draft) {
             state.message = errorMessage({ error: { code: "save-failed" } }, cause?.message || "تعذر حفظ التعبير. بقيت بياناتك في المحرر.");
             state.messageKind = "error";
             emit();
           }
           return { ok: false, error: { code: "save-failed" } };
         } finally {
-          if (context.generation === state.identityGeneration && context.library === state.library) {
+          if (context.generation === state.identityGeneration &&
+              context.library === state.library &&
+              context.draft === state.draft) {
             state.editorSaving = false;
             emit();
           }
-          if (submitInFlight === pending) submitInFlight = null;
+          if (submitInFlight === pending) {
+            submitInFlight = null;
+            submitInFlightContext = null;
+          }
         }
       })();
       submitInFlight = pending;
+      submitInFlightContext = context;
       return pending;
     },
     async handleChange(event) {
