@@ -370,7 +370,7 @@ function createGeminiHandler(dependencies = {}) {
             delay: dependencies.retryDelay
           });
     } catch (error) {
-      void captureServerException(error, { route: "/api/ai", phase: "verify_access_token" }, { env });
+      await captureServerException(error, { route: "/api/ai", phase: "verify_access_token" }, { env, timeoutMs: 700 });
       return jsonResponse(res, 503, { ok: false, error: "auth_service_unavailable" });
     }
     if (!user || typeof user.id !== "string") return jsonResponse(res, 401, { ok: false, error: "invalid_session" });
@@ -383,7 +383,7 @@ function createGeminiHandler(dependencies = {}) {
             timeoutMs: dependencies.quotaTimeoutMs || 5000
           });
     } catch (error) {
-      void captureServerException(error, { route: "/api/ai", phase: "consume_ai_quota" }, { env });
+      await captureServerException(error, { route: "/api/ai", phase: "consume_ai_quota" }, { env, timeoutMs: 700 });
       quota = { allowed: false, unavailable: true };
     }
     if (quota?.unavailable) {
@@ -415,20 +415,20 @@ function createGeminiHandler(dependencies = {}) {
         })
       });
       if (!response.ok) {
-        if (response.status >= 500) void captureServerException(new Error("Gemini provider returned a server error"), { route: "/api/ai", phase: "provider_http_" + response.status }, { env });
+        if (response.status >= 500) await captureServerException(new Error("Gemini provider returned a server error"), { route: "/api/ai", phase: "provider_http_" + response.status }, { env, timeoutMs: 700 });
         return jsonResponse(res, response.status === 429 ? 429 : 502, { ok: false, error: response.status === 429 ? "provider_rate_limited" : "provider_unavailable" });
       }
       const providerPayload = await response.json();
       let data;
       try { data = JSON.parse(extractModelText(providerPayload)); } catch { data = null; }
       if (!validateAIResult(validated.task, data, validated.input)) {
-        void captureServerException(new Error("Gemini response failed schema validation"), { route: "/api/ai", phase: "invalid_provider_output" }, { env });
+        await captureServerException(new Error("Gemini response failed schema validation"), { route: "/api/ai", phase: "invalid_provider_output" }, { env, timeoutMs: 700 });
         return jsonResponse(res, 502, { ok: false, error: "invalid_provider_output" });
       }
       return jsonResponse(res, 200, { ok: true, source: "gemini", data, quota: { remaining: Number.isFinite(quota.remaining) ? quota.remaining : undefined } });
     } catch (error) {
       const reason = error?.name === "AbortError" ? "provider_timeout" : "provider_network_error";
-      void captureServerException(error, { route: "/api/ai", phase: reason }, { env });
+      await captureServerException(error, { route: "/api/ai", phase: reason }, { env, timeoutMs: 700 });
       return jsonResponse(res, 502, { ok: false, error: reason });
     } finally {
       clearTimeout(timeout);
