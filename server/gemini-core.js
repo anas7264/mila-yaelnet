@@ -11,6 +11,8 @@
  * access tokens, prompts, model responses, or API keys from this module.
  */
 
+const { captureServerException } = require("./error-monitoring");
+
 const MAX_BODY_CHARS = 12000;
 const TASKS = Object.freeze({
   explain_word: {
@@ -242,26 +244,91 @@ async function readRequestBody(req) {
   }
   throw new Error("invalid_body");
 }
-async function defaultVerifyToken(token, env, fetchImpl) {
+async function fetchWithTimeout(fetchImpl, url, init = {}, timeoutMs = 5000, options = {}) {
+  const Controller = options.AbortControllerImpl || globalThis.AbortController;
+  if (typeof Controller !== "function") throw new Error("AbortController is unavailable");
+  const controller = new Controller();
+  const delay = options.setTimeoutImpl || setTimeout;
+  const cancel = options.clearTimeoutImpl || clearTimeout;
+  let timeout;
+  const timeoutPromise = new Promise((_, reject) => {
+    timeout = delay(() => {
+      controller.abort();
+      const error = new Error("External request timed out");
+      error.name = "AbortError";
+      reject(error);
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([
+      fetchImpl(url, { ...init, signal: controller.signal }),
+      timeoutPromise
+    ]);
+  } finally {
+    cancel(timeout);
+  }
+}
+
+async function fetchWithSafeRetry(fetchImpl, url, init = {}, options = {}) {
+  const timeoutMs = Math.max(500, Math.min(10_000, Number(options.timeoutMs) || 5_000));
+  const retries = Math.max(0, Math.min(1, Number.isInteger(options.retries) ? options.retries : 1));
+  const pause = options.delay || (ms => new Promise(resolve => setTimeout(resolve, ms)));
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      const response = await fetchWithTimeout(fetchImpl, url, init, timeoutMs, options);
+      const retryableStatus = [429, 502, 503, 504].includes(response.status);
+      if (!retryableStatus || attempt >= retries) return response;
+      const retryAfter = Number(response.headers?.get?.("retry-after"));
+      const waitMs = Number.isFinite(retryAfter) && retryAfter > 0
+        ? Math.min(500, retryAfter * 1000)
+        : 150 * (attempt + 1);
+      await pause(waitMs);
+    } catch (error) {
+      if (attempt >= retries) throw error;
+      await pause(150 * (attempt + 1));
+    }
+  }
+}
+
+async function defaultVerifyToken(token, env, fetchImpl, options = {}) {
   const url = env.SUPABASE_URL;
   const publishableKey = env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY;
   if (!url || !publishableKey) return null;
-  const response = await fetchImpl(url.replace(/\/+$/, "") + "/auth/v1/user", {
-    method: "GET", headers: { apikey: publishableKey, Authorization: "Bearer " + token }
-  });
-  if (!response.ok) return null;
+  const response = await fetchWithSafeRetry(
+    fetchImpl,
+    url.replace(/\/+$/, "") + "/auth/v1/user",
+    {
+      method: "GET",
+      headers: { apikey: publishableKey, Authorization: "Bearer " + token }
+    },
+    { timeoutMs: options.timeoutMs || 5000, retries: 1, delay: options.delay }
+  );
+  if (!response.ok) {
+    if (response.status >= 500 || response.status === 429) {
+      throw new Error("Supabase Auth temporarily unavailable (HTTP " + response.status + ")");
+    }
+    return null;
+  }
   const user = await response.json();
   return isRecord(user) && typeof user.id === "string" ? user : null;
 }
-async function defaultConsumeQuota(userId, token, env, fetchImpl) {
+
+async function defaultConsumeQuota(userId, token, env, fetchImpl, options = {}) {
   const url = env.SUPABASE_URL;
   const key = env.SUPABASE_PUBLISHABLE_KEY || env.SUPABASE_ANON_KEY;
   if (!url || !key) return { allowed: false, unavailable: true };
-  const response = await fetchImpl(url.replace(/\/+$/, "") + "/rest/v1/rpc/consume_gemini_ai_quota", {
-    method: "POST",
-    headers: { apikey: key, Authorization: "Bearer " + token, "Content-Type": "application/json" },
-    body: "{}"
-  });
+  // This POST consumes a quota reservation. It is deliberately NOT retried:
+  // a timed-out response may still have committed the reservation in Postgres.
+  const response = await fetchWithTimeout(
+    fetchImpl,
+    url.replace(/\/+$/, "") + "/rest/v1/rpc/consume_gemini_ai_quota",
+    {
+      method: "POST",
+      headers: { apikey: key, Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: "{}"
+    },
+    options.timeoutMs || 5000
+  );
   if (!response.ok) return { allowed: false, unavailable: true };
   const payload = await response.json();
   const result = Array.isArray(payload) ? payload[0] : payload;
@@ -298,17 +365,33 @@ function createGeminiHandler(dependencies = {}) {
     try {
       user = dependencies.verifyAccessToken
         ? await dependencies.verifyAccessToken(token)
-        : await defaultVerifyToken(token, env, fetchImpl);
-    } catch { user = null; }
+        : await defaultVerifyToken(token, env, fetchImpl, {
+            timeoutMs: dependencies.authTimeoutMs || 5000,
+            delay: dependencies.retryDelay
+          });
+    } catch (error) {
+      void captureServerException(error, { route: "/api/ai", phase: "verify_access_token" }, { env });
+      return jsonResponse(res, 503, { ok: false, error: "auth_service_unavailable" });
+    }
     if (!user || typeof user.id !== "string") return jsonResponse(res, 401, { ok: false, error: "invalid_session" });
 
     let quota;
     try {
       quota = dependencies.consumeQuota
         ? await dependencies.consumeQuota(user.id, token)
-        : await defaultConsumeQuota(user.id, token, env, fetchImpl);
-    } catch { quota = { allowed: false, unavailable: true }; }
-    if (quota?.unavailable) return jsonResponse(res, 503, { ok: false, error: "quota_service_unavailable" });
+        : await defaultConsumeQuota(user.id, token, env, fetchImpl, {
+            timeoutMs: dependencies.quotaTimeoutMs || 5000
+          });
+    } catch (error) {
+      void captureServerException(error, { route: "/api/ai", phase: "consume_ai_quota" }, { env });
+      quota = { allowed: false, unavailable: true };
+    }
+    if (quota?.unavailable) {
+      void captureServerException(new Error("AI quota service unavailable"), {
+        route: "/api/ai", phase: "quota_service_unavailable"
+      }, { env });
+      return jsonResponse(res, 503, { ok: false, error: "quota_service_unavailable" });
+    }
     if (quota?.allowed !== true) return jsonResponse(res, 429, { ok: false, error: "daily_ai_quota_exceeded" });
 
     const model = typeof env.GEMINI_MODEL === "string" && /^[a-zA-Z0-9.-]{3,80}$/.test(env.GEMINI_MODEL)
@@ -331,14 +414,21 @@ function createGeminiHandler(dependencies = {}) {
           store: false
         })
       });
-      if (!response.ok) return jsonResponse(res, response.status === 429 ? 429 : 502, { ok: false, error: response.status === 429 ? "provider_rate_limited" : "provider_unavailable" });
+      if (!response.ok) {
+        if (response.status >= 500) void captureServerException(new Error("Gemini provider returned a server error"), { route: "/api/ai", phase: "provider_http_" + response.status }, { env });
+        return jsonResponse(res, response.status === 429 ? 429 : 502, { ok: false, error: response.status === 429 ? "provider_rate_limited" : "provider_unavailable" });
+      }
       const providerPayload = await response.json();
       let data;
       try { data = JSON.parse(extractModelText(providerPayload)); } catch { data = null; }
-      if (!validateAIResult(validated.task, data, validated.input)) return jsonResponse(res, 502, { ok: false, error: "invalid_provider_output" });
+      if (!validateAIResult(validated.task, data, validated.input)) {
+        void captureServerException(new Error("Gemini response failed schema validation"), { route: "/api/ai", phase: "invalid_provider_output" }, { env });
+        return jsonResponse(res, 502, { ok: false, error: "invalid_provider_output" });
+      }
       return jsonResponse(res, 200, { ok: true, source: "gemini", data, quota: { remaining: Number.isFinite(quota.remaining) ? quota.remaining : undefined } });
     } catch (error) {
       const reason = error?.name === "AbortError" ? "provider_timeout" : "provider_network_error";
+      void captureServerException(error, { route: "/api/ai", phase: reason }, { env });
       return jsonResponse(res, 502, { ok: false, error: reason });
     } finally {
       clearTimeout(timeout);
@@ -346,4 +436,4 @@ function createGeminiHandler(dependencies = {}) {
   };
 }
 
-module.exports = { createGeminiHandler, validateAIRequest, validateAIResult };
+module.exports = { createGeminiHandler, validateAIRequest, validateAIResult, fetchWithTimeout, fetchWithSafeRetry, defaultVerifyToken, defaultConsumeQuota };

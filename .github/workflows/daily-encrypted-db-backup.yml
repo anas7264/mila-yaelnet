@@ -1,0 +1,71 @@
+name: Daily encrypted Supabase backup
+
+on:
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mila-supabase-daily-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Export and encrypt PostgreSQL backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install PostgreSQL and GPG clients
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client gnupg
+
+      - name: Validate required backup secrets
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          BACKUP_GPG_PUBLIC_KEY: ${{ secrets.BACKUP_GPG_PUBLIC_KEY }}
+          BACKUP_GPG_RECIPIENT: ${{ secrets.BACKUP_GPG_RECIPIENT }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ] || [ -z "$BACKUP_GPG_PUBLIC_KEY" ] || [ -z "$BACKUP_GPG_RECIPIENT" ]; then
+            echo "::error::Add SUPABASE_DB_URL, BACKUP_GPG_PUBLIC_KEY and BACKUP_GPG_RECIPIENT repository secrets before enabling scheduled backups."
+            exit 1
+          fi
+          node scripts/prepare-db-backup-env.cjs
+
+      - name: Import the encryption public key
+        env:
+          BACKUP_GPG_PUBLIC_KEY: ${{ secrets.BACKUP_GPG_PUBLIC_KEY }}
+          BACKUP_GPG_RECIPIENT: ${{ secrets.BACKUP_GPG_RECIPIENT }}
+        run: |
+          printf '%s' "$BACKUP_GPG_PUBLIC_KEY" | gpg --batch --import
+          gpg --batch --list-keys "$BACKUP_GPG_RECIPIENT" >/dev/null
+
+      - name: Create an encrypted database dump
+        env:
+          BACKUP_GPG_RECIPIENT: ${{ secrets.BACKUP_GPG_RECIPIENT }}
+        run: |
+          set -euo pipefail
+          stamp="$(date -u +%Y-%m-%dT%H-%M-%SZ)"
+          raw="$RUNNER_TEMP/mila-$stamp.dump"
+          encrypted="$RUNNER_TEMP/mila-$stamp.dump.gpg"
+          pg_dump --no-password --format=custom --compress=9 --no-owner --no-acl --file="$raw"
+          test -s "$raw"
+          gpg --batch --yes --trust-model always --recipient "$BACKUP_GPG_RECIPIENT" --output "$encrypted" --encrypt "$raw"
+          test -s "$encrypted"
+          sha256sum "$encrypted" > "$encrypted.sha256"
+          rm -f "$raw"
+
+      - name: Upload ciphertext only
+        uses: actions/upload-artifact@v4
+        with:
+          name: mila-supabase-encrypted-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/*.dump.gpg
+            ${{ runner.temp }}/*.dump.gpg.sha256
+          if-no-files-found: error
+          retention-days: 14

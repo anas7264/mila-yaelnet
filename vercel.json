@@ -10,7 +10,7 @@
     },
     {
       "source": "/health",
-      "destination": "/health.json"
+      "destination": "/api/health"
     }
   ],
   "headers": [

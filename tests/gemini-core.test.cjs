@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createGeminiHandler, validateAIRequest, validateAIResult } = require("../server/gemini-core.js");
+const { createGeminiHandler, validateAIRequest, validateAIResult, fetchWithSafeRetry, defaultVerifyToken, defaultConsumeQuota } = require("../server/gemini-core.js");
 
 function responseRecorder() {
   return {
@@ -220,4 +220,76 @@ test("new AI learning tasks enforce bounded inputs and source-grounded outputs",
   ], nextStepArabic: "اكتب المقدمة بأسلوبك." };
   assert.equal(validateAIResult("essay_plan", plan, planInput.input), true);
   assert.equal(validateAIResult("essay_plan", { ...plan, paragraphs: plan.paragraphs.slice(1) }, planInput.input), false);
+});
+
+
+test("Supabase Auth GET retries one transient failure with a bounded timeout", async () => {
+  let calls = 0;
+  const user = await defaultVerifyToken(
+    TOKEN,
+    { SUPABASE_URL: "https://example.supabase.co", SUPABASE_PUBLISHABLE_KEY: "public-key" },
+    async (url, init) => {
+      calls += 1;
+      assert.equal(url, "https://example.supabase.co/auth/v1/user");
+      assert.equal(init.method, "GET");
+      assert.ok(init.signal instanceof AbortSignal);
+      if (calls === 1) return { ok: false, status: 503, headers: { get: () => null } };
+      return { ok: true, status: 200, json: async () => ({ id: "u1" }) };
+    },
+    { timeoutMs: 1000, delay: async () => {} }
+  );
+  assert.equal(calls, 2);
+  assert.equal(user.id, "u1");
+});
+
+test("read-only GET retries a transient network failure once", async () => {
+  let calls = 0;
+  const response = await fetchWithSafeRetry(
+    async (_url, init) => {
+      calls += 1;
+      assert.ok(init.signal instanceof AbortSignal);
+      if (calls === 1) throw new Error("temporary network failure");
+      return { ok: true, status: 200 };
+    },
+    "https://example.invalid/health",
+    { method: "GET" },
+    { timeoutMs: 1000, retries: 1, delay: async () => {} }
+  );
+  assert.equal(calls, 2);
+  assert.equal(response.status, 200);
+});
+
+test("quota reservation POST has a timeout but is never retried", async () => {
+  let calls = 0;
+  const fetchImpl = async (_url, init) => {
+    calls += 1;
+    return new Promise((_resolve, reject) => {
+      init.signal.addEventListener("abort", () => {
+        const error = new Error("aborted");
+        error.name = "AbortError";
+        reject(error);
+      }, { once: true });
+    });
+  };
+  await assert.rejects(
+    defaultConsumeQuota("u1", TOKEN, {
+      SUPABASE_URL: "https://example.supabase.co",
+      SUPABASE_PUBLISHABLE_KEY: "public-key"
+    }, fetchImpl, { timeoutMs: 25 }),
+    error => error.name === "AbortError"
+  );
+  assert.equal(calls, 1);
+});
+
+test("temporary Supabase token-verification failure is reported as unavailable, not invalid credentials", async () => {
+  const handler = createGeminiHandler({
+    env: { GEMINI_API_KEY: "secret" },
+    verifyAccessToken: async () => { throw new Error("auth service timeout"); },
+    consumeQuota: async () => ({ allowed: true }),
+    fetchImpl: async () => { throw new Error("provider must not run"); }
+  });
+  const res = responseRecorder();
+  await handler(request({ task: "explain_word", input: { wordHebrew: "שלום" } }), res);
+  assert.equal(res.statusCode, 503);
+  assert.equal(res.body.error, "auth_service_unavailable");
 });
