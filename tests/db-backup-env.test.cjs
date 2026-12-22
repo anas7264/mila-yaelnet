@@ -31,7 +31,7 @@ test("backup connection preparation rejects missing credentials and newline inje
   const envFile = path.join(directory, "github-env");
   try {
     assert.throws(() => prepareDatabaseEnvironment("", envFile), /SUPABASE_DB_URL/);
-    assert.throws(() => prepareDatabaseEnvironment("postgresql://user:pass%0Aevil@db.example.com:5432/postgres", envFile), /line breaks/);
+    assert.throws(() => prepareDatabaseEnvironment("postgresql://user:pass%0Aevil@db.example.com:5432/postgres", envFile), /newline/);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
