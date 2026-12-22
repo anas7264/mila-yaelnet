@@ -481,8 +481,8 @@ test("static release includes every PWA icon and required Flask-free route rewri
   const rewrites = new Map(config.rewrites.map(item => [item.source, item.destination]));
   assert.equal(rewrites.get("/manifest"), "/static/manifest.webmanifest");
   assert.equal(rewrites.get("/sw.js"), "/static/sw.js");
-  assert.equal(rewrites.get("/health"), "/health.json");
-  assert.ok(fs.existsSync(path.join(root, "health.json")));
+  assert.equal(rewrites.get("/health"), "/api/health");
+  assert.ok(fs.existsSync(path.join(root, "api/health.js")));
   assert.match(fs.readFileSync(path.join(root, "static/app.js"), "utf8"), /serviceWorker\.register\("\/sw\.js"/);
 });
 

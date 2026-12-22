@@ -1,6 +1,6 @@
 "use strict";
 
-const { parsePublicDsn } = require("./monitoring-config");
+const { parsePublicDsn } = require("../api/monitoring-config");
 const { fetchWithTimeout } = require("./gemini-core");
 
 function queryDeep(req) {
